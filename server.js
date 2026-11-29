@@ -34,6 +34,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const ROOT = __dirname;
 try { process.loadEnvFile(path.join(ROOT, '.env')); } catch (e) { /* no .env file: use real env vars */ }
@@ -71,13 +72,30 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 // Only these files/folders are ever served.
-const PUBLIC_FILES = /^(index\.html|manifest\.webmanifest|(css|js|icons)\/[\w.-]+)$/;
+const PUBLIC_FILES = /^(index\.html|manifest\.webmanifest|sw\.js|(css|js|icons)\/[\w.-]+)$/;
+
+// The offline app cache (sw.js) gets the list of app files plus a hash of their
+// contents, so every change to the app ships as a new, complete offline copy.
+function appFiles() {
+  const list = ['index.html', 'manifest.webmanifest'];
+  for (const dir of ['css', 'js', 'icons']) {
+    for (const f of fs.readdirSync(path.join(ROOT, dir)).sort()) if (PUBLIC_FILES.test(dir + '/' + f)) list.push(dir + '/' + f);
+  }
+  return list;
+}
+function serviceWorker() {
+  const files = appFiles();
+  const hash = crypto.createHash('sha256');
+  for (const f of files) hash.update(f).update(fs.readFileSync(path.join(ROOT, f)));
+  const build = JSON.stringify({ id: hash.digest('hex').slice(0, 12), files });
+  return fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').replace(/\/\*BUILD\*\/[\s\S]*?\/\*END\*\//, build);
+}
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; frame-ancestors 'none'",
 };
 
 function send(res, status, body, type = 'application/json', extra = {}) {
@@ -196,6 +214,10 @@ function serveStatic(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname).replace(/^\/+/, '') || 'index.html'; } catch (e) { return send(res, 400, 'Bad path', 'text/plain'); }
   if (!PUBLIC_FILES.test(rel)) return send(res, 404, 'Not found', 'text/plain');
+  if (rel === 'sw.js') {
+    try { return send(res, 200, serviceWorker(), TYPES['.js'], { 'Cache-Control': 'no-cache' }); }
+    catch (e) { return send(res, 500, 'Offline cache unavailable', 'text/plain'); }
+  }
   const file = path.join(ROOT, rel);
   fs.readFile(file, (err, data) => {
     if (err) return send(res, 404, 'Not found', 'text/plain');

@@ -60,6 +60,12 @@ code { font-family: var(--body); background: #f3e3c6; padding: 0 4px; }
   background: #eee; color: var(--muted);
 }
 .qwen-badge.on { background: #6247ea; color: #fff; }
+/* Connection states: informative, never alarming (no red: nothing is lost offline). */
+.qwen-badge.slow { background: #fff3cd; color: #7a5b00; }
+.qwen-badge.waking { background: #e3f2fd; color: #1e5a8a; animation: lu-breathe 2.4s ease-in-out infinite; }
+.qwen-badge.off { background: #efe6d6; color: var(--ink); }
+@keyframes lu-breathe { 50% { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .qwen-badge.waking { animation: none; } }
 
 /* ---------- Layout ---------- */
 .layout {
@@ -201,6 +207,7 @@ kbd { font-family: var(--body); border: 2px solid var(--brown); border-bottom-wi
 .h-xp { margin-left: auto; color: #2e7d32; }
 .h-text { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .h-reply { margin: 6px 0 0; color: #6247ea; }
+.h-pending { margin: 6px 0 0; color: var(--muted); font-style: italic; }
 
 /* ---------- XP table + forms ---------- */
 .note { color: var(--ink); background: #fff3e0; border-left: 4px solid var(--orange); padding: 6px 10px; margin: 0 0 10px; }

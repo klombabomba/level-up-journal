@@ -85,9 +85,13 @@ needed: C# serves the files and talks to Qwen itself.
 | `js/parser.js` | Rule-based entry parser (keywords + durations + feelings); how it works is in the header comment |
 | `js/game.js` | XP formula, levels, missed-day penalties, which pose/face the character shows |
 | `js/sprite.js` | Pixel character parts, rig, 6 poses, 7 faces, scene, particles |
-| `js/qwen.js` | Optional Qwen parsing (validated JSON) |
-| `js/app.js` | UI rendering and events |
-| `server.js` | Static server + Qwen proxy, no dependencies |
+| `js/qwen.js` | Optional AI parsing (validated JSON, timeouts, failure types) |
+| `js/net.js` | Connection monitor: online / slow / waking / offline / no AI |
+| `js/app.js` | UI rendering and events, local-first submit, offline outbox, drafts |
+| `sw.js` | Offline app cache (stamped with a build hash by `server.js`) |
+| `server.js` | Static server + AI proxy, no dependencies |
+
+Offline behaviour and its tradeoffs: [docs/OFFLINE.md](docs/OFFLINE.md).
 
 ## How XP works
 

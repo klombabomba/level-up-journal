@@ -42,8 +42,11 @@ LU.Store = (function () {
     return fresh();
   }
 
+  // Returns false when the browser refused to write (storage full or blocked),
+  // so the UI can warn instead of silently losing the entry.
   function save(state) {
-    try { localStorage.setItem(C.STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(C.STORAGE_KEY, JSON.stringify(state)); return true; }
+    catch (e) { console.error('Save failed:', e); return false; }
   }
 
   // Copy in-app tuning onto CONFIG so the rest of the code reads one place.
@@ -131,7 +134,7 @@ LU.Game = (function () {
     }
 
     const entry = {
-      id: Date.now().toString(36), day, ts: Date.now(), text, mood: parsed.mood || 'neutral',
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), day, ts: Date.now(), text, mood: parsed.mood || 'neutral',
       source: parsed.source || 'rules', activities, bonus, total, reply: '',
     };
     state.entries.push(entry);
@@ -142,6 +145,40 @@ LU.Game = (function () {
       .map(a => ({ topicId: a.topicId, level: topicLevel(state, a.topicId).level }));
     entry.reply = parsed.reply || ruleReply(state, entry, cameBack, after > before, parsed.skipped);
     return { entry, levelUp: after > before ? after : 0, topicUps, cameBack };
+  }
+
+  /* Merge a late AI reading into an entry that was scored offline.
+   * XP never goes down: per skill keep the higher score, add skills only the
+   * AI found, take the AI's reply, and fill in the mood if offline said neutral.
+   * Returns null when the entry no longer exists (reset or import meanwhile). */
+  function upgradeEntry(state, id, parsed) {
+    const entry = state.entries.find(e => e.id === id);
+    if (!entry) return null;
+    // Score as if this entry were not there yet, like when it was first written (fair rarity bonus).
+    const others = Object.assign({}, state, { entries: state.entries.filter(e => e !== entry) });
+    const before = overallLevel(state).level;
+    let gained = 0;
+    for (const a of parsed.activities) {
+      const t = topicById(state, a.topicId);
+      if (!t) continue;
+      const b = activityXp(others, t, a, entry.day);
+      const cur = entry.activities.find(x => x.topicId === t.id);
+      const delta = b.xp - (cur ? cur.xp : 0);
+      if (delta <= 0) continue;
+      const next = { topicId: t.id, minutes: a.minutes, assumed: false, feeling: a.feeling || 'neutral', xp: b.xp, breakdown: b };
+      if (cur) Object.assign(cur, next); else entry.activities.push(next);
+      state.topicXp[t.id] = (state.topicXp[t.id] || 0) + delta;
+      t.tracked = true;
+      gained += delta;
+    }
+    state.xp += gained;
+    entry.total += gained;
+    if (entry.mood === 'neutral' && parsed.mood) entry.mood = parsed.mood;
+    if (parsed.reply) entry.reply = parsed.reply;
+    entry.source = 'qwen';
+    delete entry.pendingAi;
+    const after = overallLevel(state).level;
+    return { entry, gained, levelUp: after > before ? after : 0 };
   }
 
   /* Consecutive missed days ending yesterday (0 if you journaled today or yesterday). */
@@ -253,7 +290,7 @@ LU.Game = (function () {
   }
 
   return {
-    today, topicById, levelInfo, overallLevel, topicLevel, activityXp, preview, addEntry,
+    today, topicById, levelInfo, overallLevel, topicLevel, activityXp, preview, addEntry, upgradeEntry,
     applyPenalties, missedStreak, journalStreak, characterState, fmtMinutes, journaledDays,
   };
 })();

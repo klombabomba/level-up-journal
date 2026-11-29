@@ -10,10 +10,21 @@
 
   let state = LU.Store.load();
   LU.Store.applyTuning(state);
-  let qwen = { ok: false };
   let lastResult = null;
 
-  const save = () => LU.Store.save(state);
+  // Writes can fail (storage full or blocked). Say so loudly, once per session.
+  let warnedSave = false;
+  function save() {
+    const ok = LU.Store.save(state);
+    if (!ok && !warnedSave) {
+      warnedSave = true;
+      alert('Your journal could not be saved on this device (storage is full or blocked). Use Settings > Export to keep a copy, then free some space.');
+    }
+    return ok;
+  }
+  // Another tab may have saved since we loaded: always start a change from the stored copy.
+  function fresh() { state = LU.Store.load(); LU.Store.applyTuning(state); return state; }
+  const pendingCount = () => state.entries.filter(e => e.pendingAi).length;
 
   /* ---------------- Rendering ---------------- */
   function renderCharacter() {
@@ -88,7 +99,8 @@
           <span class="h-xp">+${e.total} XP</span></div>
         <p class="h-text">${esc(e.text)}</p>
         <div class="chips">${chips}</div>
-        ${e.reply ? `<p class="h-reply">${esc(state.name)}: “${esc(e.reply)}”</p>` : ''}</li>`;
+        ${e.reply ? `<p class="h-reply">${esc(state.name)}: “${esc(e.reply)}”</p>` : ''}
+        ${e.pendingAi ? `<p class="h-pending">Saved offline. ${esc(state.name)} will read this and reply when you're back online.</p>` : ''}</li>`;
     }).join('') || '<li class="muted">Your diary is empty. Write your first entry above.</li>';
   }
 
@@ -122,24 +134,41 @@
       `<label>${label}<input type="number" min="0" step="${step}" data-sec="${sec}" data-key="${key}" value="${C[sec][key]}"></label>`).join('');
   }
 
+  // Calm, specific wording for every connection state. Nothing here blocks writing.
+  const NET_TEXT = {
+    unknown: ['Checking…', '', 'Your entries always save on this device.'],
+    online: ['AI: online', 'on', ''],
+    slow: ['Slow connection', 'slow', 'Slow connection. If your buddy takes long, your XP counts right away and the reply follows.'],
+    waking: ['AI waking up…', 'waking', 'The AI is starting up (about a minute). Write anyway: XP counts now, the reply follows.'],
+    offline: ['Offline · saved here', 'off', "You're offline. Entries save on this device and count now; your buddy replies when you're back."],
+    noai: ['Offline reader', '', 'Offline reader'],
+  };
+
   function renderSettings() {
     $('#nameInput').value = state.name;
     $('#useQwen').checked = state.useQwen;
     $('#offsetLabel').textContent = state.dayOffset;
+    const net = LU.Net.status(), quota = LU.Net.quota();
+    const aiKnown = net !== 'noai' && net !== 'unknown';
+    const out = aiKnown && !!quota && quota.remaining === 0;
+    const pending = state.useQwen && net !== 'noai' ? pendingCount() : 0;
+    const [label, cls, hint] = !state.useQwen ? ['AI: off · offline reader', '', 'Offline reader'] : NET_TEXT[net];
     const badge = $('#qwenBadge');
-    const on = qwen.ok && state.useQwen;
-    badge.textContent = on ? 'AI: online' : qwen.ok ? 'AI: off · offline reader' : 'Offline reader';
-    badge.classList.toggle('on', on);
-    $('#qwenNote').innerHTML = qwen.ok && qwen.quota
-      ? `You get ${qwen.quota.limit} AI replies per day; after that the offline reader takes over. Your journal is stored only on this device. Each entry is sent to the AI to get a reply and is not saved on the server.`
-      : qwen.ok
+    badge.textContent = label + (pending ? ` · ${pending} waiting` : '');
+    badge.className = 'qwen-badge' + (cls ? ' ' + cls : '');
+    badge.title = pending ? `${pending} entr${pending === 1 ? 'y is' : 'ies are'} saved and waiting for your buddy's reply.` : '';
+    $('#qwenNote').innerHTML = aiKnown && quota
+      ? `You get ${quota.limit} AI replies per day; after that the offline reader takes over. Your journal is stored only on this device. Each entry is sent to the AI to get a reply and is not saved on the server. Entries written offline count right away and get their reply when you reconnect (within 2 days).`
+      : aiKnown
       ? 'The AI is connected. Your key stays in the .env file, never in the page.'
       : location.protocol === 'file:'
         ? 'You opened the file directly, so the built-in offline reader handles your entries. For AI replies use the desktop app or run <code>node server.js</code> with a key in <code>.env</code>.'
+        : net === 'unknown' ? 'Checking the connection…'
         : 'No API key found in <code>.env</code>, so the built-in offline reader is used. See README.';
-    $('#parserHint').textContent = !on ? 'Offline reader'
-      : qwen.quota ? `AI replies left today: ${qwen.quota.remaining}/${qwen.quota.limit}`
-      : 'Your buddy reads and replies';
+    $('#parserHint').textContent = !state.useQwen ? 'Offline reader'
+      : out ? 'AI replies are used up for today. The offline reader counts your XP until tomorrow.'
+      : net === 'online' ? (quota ? `AI replies left today: ${quota.remaining}/${quota.limit}` : 'Your buddy reads and replies')
+      : hint;
   }
 
   function renderDate() {
@@ -182,29 +211,54 @@
       : '<span class="muted">No activity detected yet: try “studied 2 hours” or “ran 20 min”.</span>';
   }
 
+  // Wait for a promise, but stop waiting after `ms` (the promise itself keeps running).
+  const within = (p, ms) => Promise.race([
+    p.then(value => ({ value }), error => ({ error })),
+    new Promise(r => setTimeout(() => r({ timeout: true }), ms)),
+  ]);
+
+  /* Local-first: the entry is saved and scored on this device no matter what.
+   * Good connection: wait a few seconds for the AI, as before.
+   * Slow, flaky, waking or offline: score with the offline reader now and mark
+   * the entry "pending"; the AI reply is merged in later (see the outbox). */
   async function submit() {
     const box = $('#entry'), btn = $('#submitEntry');
     const text = box.value.trim();
     if (!text) { LU.Sfx.play('error'); box.classList.add('shake'); setTimeout(() => box.classList.remove('shake'), 400); return; }
+    if (btn.disabled) return;
+    saveDraft(); // if the app is closed while we wait, the words are still there
     btn.disabled = true; btn.textContent = 'Thinking…';
 
-    let parsed, limitHit = false;
-    if (qwen.ok && state.useQwen && !(qwen.quota && qwen.quota.remaining === 0)) {
-      try { parsed = await LU.Qwen.parse(text, state.topics, state.name); if (parsed.quota) qwen.quota = parsed.quota; }
-      catch (e) {
-        console.warn('AI failed, using offline reader:', e.message);
-        if (e.quota) qwen.quota = e.quota;
-        limitHit = e.status === 429;
-      }
-    } else if (qwen.quota && qwen.quota.remaining === 0) limitHit = true;
-    if (!parsed) parsed = LU.Parser.parse(text, state.topics);
+    const quota = LU.Net.quota();
+    const aiPossible = state.useQwen && LU.Net.status() !== 'noai' && location.protocol !== 'file:';
+    const outOfReplies = aiPossible && !!quota && quota.remaining === 0;
+    let parsed = null, late = null, limitHit = outOfReplies, failKind = null;
 
-    const res = G.addEntry(state, text, parsed);
+    if (aiPossible && !outOfReplies && LU.Net.budget() > 0) {
+      const call = LU.Qwen.parse(text, state.topics, state.name);
+      const r = await within(call, LU.Net.budget());
+      if (r.value) parsed = r.value;
+      else if (r.timeout) late = call; // keep the request alive; merge its answer when it lands
+      else {
+        failKind = r.error.kind || 'server';
+        console.warn('AI failed, using offline reader:', r.error.message);
+        limitHit = failKind === 'quota';
+      }
+    }
+    // Queue for a later reply unless the AI can never answer this one.
+    const queue = !parsed && aiPossible && !limitHit && failKind !== 'bad';
+
+    fresh();
+    const res = G.addEntry(state, text, parsed || LU.Parser.parse(text, state.topics));
     if (limitHit) res.entry.reply += ' (AI replies are used up for today, so this one came from my offline brain.)';
+    // While a late request is still running, hold off the outbox so the reply isn't paid for twice.
+    if (queue) res.entry.pendingAi = { since: Date.now(), tries: 0, next: late ? Date.now() + 90000 : 0 };
     lastResult = res;
     save();
-    box.value = ''; $('#preview').innerHTML = '';
+    box.value = ''; $('#preview').innerHTML = ''; clearDraft();
     btn.disabled = false; btn.textContent = 'Write entry';
+    if (late) late.then(p => applyUpgrade(res.entry.id, p), e => outboxFailed(res.entry.id, e));
+    else if (queue) drainOutbox();
 
     renderAll();
     renderResult(res);
@@ -218,6 +272,108 @@
     }
   }
 
+  /* ---------------- Outbox: AI replies for entries written offline ----------------
+   * The queue is simply the entries marked `pendingAi`, stored inside the journal,
+   * so it survives closing the app and can never drift out of step with the entries.
+   * Newest first (the reply people care about most), one request at a time, spaced
+   * for the server's rate limit, stopping when the daily replies run out. Only one
+   * tab sends at a time (Web Locks), so no reply is paid for twice. */
+  const OUTBOX = { GAP_MS: 4000, MAX_TRIES: 6, MAX_AGE_MS: 48 * 3600e3, BASE_RETRY_MS: 30000, MAX_RETRY_MS: 30 * 60000 };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let draining = false, drainTimer = null;
+
+  function applyUpgrade(id, parsed) {
+    fresh();
+    const u = G.upgradeEntry(state, id, parsed);
+    if (!u) return;
+    save();
+    if (lastResult && lastResult.entry.id === id) { lastResult.entry = u.entry; renderResult(lastResult); }
+    renderAll();
+    if (u.entry.reply) say(u.entry.reply, 6000);
+    floatText(u.gained ? `+${u.gained} XP · ${state.name} caught up` : `${state.name} replied`, 'good');
+    if (u.gained) LU.Sfx.play('coin');
+    if (u.levelUp) { LU.Sfx.play('levelUp'); LU.Sprite.burst('up'); setTimeout(() => floatText(`LEVEL UP! LV ${u.levelUp}`, 'up'), 500); }
+  }
+
+  // Record a failed try. Returns true when sending should stop for now.
+  function outboxFailed(id, err) {
+    fresh();
+    const e = state.entries.find(x => x.id === id);
+    if (!e || !e.pendingAi) return false;
+    const kind = err.kind || 'server', p = e.pendingAi;
+    if (kind === 'bad' || p.tries + 1 >= OUTBOX.MAX_TRIES) delete e.pendingAi; // give up; the offline score stays
+    else if (kind === 'rate') p.next = Date.now() + 5000;
+    // Not this entry's fault: wait for the connection / tomorrow's replies, don't count a try.
+    else if (kind === 'quota' || kind === 'network') p.next = 0;
+    else {
+      p.tries++;
+      p.next = Date.now() + Math.min(OUTBOX.MAX_RETRY_MS, OUTBOX.BASE_RETRY_MS * 2 ** p.tries) * (0.8 + Math.random() * 0.4);
+    }
+    save(); renderSettings(); renderHistory();
+    if (kind !== 'network' && kind !== 'quota') scheduleDrain();
+    return kind === 'network' || kind === 'quota';
+  }
+
+  // A reply to a 3-day-old "today" would feel odd: after 2 days keep the offline reply.
+  function expireOld() {
+    let changed = false;
+    for (const e of state.entries) {
+      if (e.pendingAi && Date.now() - e.pendingAi.since > OUTBOX.MAX_AGE_MS) { delete e.pendingAi; changed = true; }
+    }
+    if (changed) save();
+  }
+
+  function withLock(fn) {
+    if (navigator.locks && navigator.locks.request) {
+      return navigator.locks.request('levelup-outbox', { ifAvailable: true }, lock => (lock ? fn() : null));
+    }
+    return fn();
+  }
+
+  const canSend = () => ['online', 'slow'].includes(LU.Net.status()) && !(LU.Net.quota() && LU.Net.quota().remaining === 0);
+
+  async function drainOutbox() {
+    if (draining || !state.useQwen || !canSend()) return;
+    draining = true;
+    try {
+      await withLock(async () => {
+        for (;;) {
+          fresh(); expireOld();
+          if (!canSend()) break;
+          const due = state.entries.filter(e => e.pendingAi && e.pendingAi.next <= Date.now()).sort((a, b) => b.ts - a.ts)[0];
+          if (!due) break;
+          try { applyUpgrade(due.id, await LU.Qwen.parse(due.text, state.topics, state.name)); }
+          catch (err) { if (outboxFailed(due.id, err)) break; }
+          await sleep(OUTBOX.GAP_MS);
+        }
+      });
+    } finally {
+      draining = false;
+      scheduleDrain();
+      renderSettings();
+    }
+  }
+
+  // Wake up for the next retry, but only while the app is visible (battery).
+  function scheduleDrain() {
+    clearTimeout(drainTimer);
+    if (document.hidden) return;
+    const next = Math.min(...state.entries.filter(e => e.pendingAi).map(e => e.pendingAi.next));
+    if (isFinite(next)) drainTimer = setTimeout(drainOutbox, Math.max(5000, next - Date.now()));
+  }
+
+  /* ---------------- Drafts: never lose half-written words ---------------- */
+  const DRAFT_KEY = 'levelup.draft';
+  function saveDraft() {
+    try { const v = $('#entry').value; if (v.trim()) localStorage.setItem(DRAFT_KEY, v); else localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ }
+  }
+  function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ } }
+  function restoreDraft() {
+    let v = null;
+    try { v = localStorage.getItem(DRAFT_KEY); } catch (e) { /* ignore */ }
+    if (v && !$('#entry').value) { $('#entry').value = v; updatePreview(); }
+  }
+
   function renderResult(res) {
     const e = res.entry;
     const rows = e.activities.map(a => {
@@ -228,13 +384,19 @@
     }).join('');
     $('#result').hidden = false;
     $('#result').innerHTML = `
-      <div class="result-head">+${e.total} XP <span class="muted">via ${e.source === 'qwen' ? 'AI' : 'offline reader'} · mood ${e.mood}</span></div>
+      <div class="result-head">+${e.total} XP <span class="muted">via ${e.source === 'qwen' ? 'AI' : 'offline reader'} · mood ${e.mood}${e.pendingAi ? ' · reply comes when you reconnect' : ''}</span></div>
       ${rows ? `<table class="breakdown"><thead><tr><th>Skill</th><th>Time</th><th>base × hours × difficulty × hard-for-me × feeling × rarity</th><th>XP</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
       ${e.bonus ? `<p class="muted">+${e.bonus} daily journal bonus</p>` : ''}`;
   }
 
   /* ---------------- Events ---------------- */
-  $('#entry').addEventListener('input', () => { clearTimeout(previewTimer); previewTimer = setTimeout(updatePreview, 150); });
+  let draftTimer;
+  $('#entry').addEventListener('input', () => {
+    clearTimeout(previewTimer); previewTimer = setTimeout(updatePreview, 150);
+    clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 400);
+    LU.Net.warm(); // wake a sleeping server while the user is still typing
+  });
+  $('#entry').addEventListener('focus', () => LU.Net.warm());
   // Send with Ctrl+Enter, or by tapping Right Shift on its own
   // (holding Right Shift to type a capital letter does NOT send).
   let rightShiftAlone = false;
@@ -293,7 +455,7 @@
 
   // Settings
   $('#nameInput').addEventListener('change', e => { state.name = e.target.value.trim() || 'Buddy'; save(); renderCharacter(); });
-  $('#useQwen').addEventListener('change', e => { state.useQwen = e.target.checked; save(); renderSettings(); });
+  $('#useQwen').addEventListener('change', e => { state.useQwen = e.target.checked; save(); renderSettings(); renderHistory(); drainOutbox(); });
   $('#skipDay').addEventListener('click', () => {
     state.dayOffset++;
     const p = G.applyPenalties(state); save(); renderAll();
@@ -379,7 +541,29 @@
   renderAll();
   if (penalties.length) setTimeout(() => showPenalty(penalties), 400);
 
-  LU.Qwen.health().then(h => { qwen = h; renderSettings(); });
+  restoreDraft();
+
+  // Connection changes: re-render the badge, and send waiting entries when we're back.
+  LU.Net.on(net => { renderSettings(); if (net === 'online' || net === 'slow') drainOutbox(); });
+  LU.Net.check();
+
+  // Another tab (or the home-screen app next to Safari) saved: take its copy instead of overwriting it later.
+  window.addEventListener('storage', e => {
+    if (e.key === C.STORAGE_KEY && e.newValue) { fresh(); renderAll(); }
+  });
+  // A phone can kill a hidden app without warning: save the draft and stop timers when hidden.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { saveDraft(); clearTimeout(drainTimer); } else drainOutbox();
+  });
+  window.addEventListener('pagehide', saveDraft);
+
+  // Ask the browser not to clear our storage under pressure (granted silently or ignored).
+  if (state.entries.length && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  // Keep the app itself on the device so it opens offline (needs https or localhost; not in the desktop app).
+  if ('serviceWorker' in navigator && window.isSecureContext && location.hostname !== 'levelup.local') {
+    navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline cache unavailable:', e.message));
+  }
 
   // Re-check at midnight / while the tab stays open.
   setInterval(() => {

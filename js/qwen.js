@@ -5,44 +5,47 @@
  * ai-prompt.txt, adds the API key and calls the model. The browser never
  * sees the key. Opened as a plain file, without a key, or after the
  * daily limit, the app falls back to the offline rule-based reader.
+ * Connection state and the device ID live in net.js.
  * ===================================================================== */
 LU.Qwen = (function () {
-  // Anonymous random ID per browser/phone, used only for the daily AI-reply cap.
-  function deviceId() {
-    let id = null;
-    try { id = localStorage.getItem('levelup.device'); } catch (e) { /* storage blocked */ }
-    if (!id || !/^[a-f0-9-]{36}$/.test(id)) {
-      id = (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-        const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16);
-      })).toLowerCase();
-      try { localStorage.setItem('levelup.device', id); } catch (e) { /* ignore */ }
-    }
-    return id;
-  }
-
-  async function health() {
-    if (location.protocol === 'file:') return { ok: false };
-    try {
-      const r = await fetch('/api/health', { headers: { 'X-Device-Id': deviceId() } });
-      const j = await r.json();
-      return { ok: !!(j.ai || j.qwen), model: j.model, quota: j.quota || null };
-    } catch (e) { return { ok: false }; }
-  }
-
   function extractJson(text) {
     const s = text.indexOf('{'), e = text.lastIndexOf('}');
     if (s < 0 || e < s) throw new Error('No JSON in AI reply');
     return JSON.parse(text.slice(s, e + 1));
   }
 
+  // Why a call failed, so the outbox knows whether to retry:
+  //   network - never reached the server (retry later)   server - AI/host error (retry later)
+  //   rate    - sent too fast (retry in a few seconds)   quota  - daily replies used up
+  //   bad     - the server rejected the entry (never retry)
+  function failKind(status, error) {
+    if (status === 429) return error === 'slow down' ? 'rate' : 'quota';
+    if (status === 400 || status === 413) return 'bad';
+    return 'server';
+  }
+
+  // Hard cap so a dead connection never leaves a request hanging forever.
+  const MAX_WAIT_MS = 75000;
+
   async function parse(text, topics, name) {
-    const r = await fetch('/api/entry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Device-Id': deviceId() },
-      body: JSON.stringify({ text, name, topics: topics.map(t => ({ id: t.id, name: t.name, keywords: t.keywords.slice(0, 6) })) }),
-    });
+    const t0 = performance.now();
+    let r;
+    try {
+      r = await LU.Net.timedFetch('/api/entry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Device-Id': LU.Net.deviceId() },
+        body: JSON.stringify({ text, name, topics: topics.map(t => ({ id: t.id, name: t.name, keywords: t.keywords.slice(0, 6) })) }),
+      }, MAX_WAIT_MS);
+    } catch (e) {
+      LU.Net.unreachable();
+      throw Object.assign(new Error('Network: ' + e.message), { kind: 'network' });
+    }
+    // The AI's thinking time is part of this, so only count fast-ish answers as a network signal.
+    const ms = performance.now() - t0;
+    LU.Net.reachable(ms < 10000 ? ms / 2 : null, r.ok);
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(j.error || 'AI HTTP ' + r.status), { status: r.status, quota: j.quota || null });
+    LU.Net.setQuota(j.quota);
+    if (!r.ok) throw Object.assign(new Error(j.error || 'AI HTTP ' + r.status), { status: r.status, kind: failKind(r.status, j.error), quota: j.quota || null });
     const data = extractJson(j.content);
 
     // Validate everything coming back from the model.
@@ -64,5 +67,5 @@ LU.Qwen = (function () {
     return { activities, mood, reply, source: 'qwen', quota: j.quota || null };
   }
 
-  return { health, parse };
+  return { parse };
 })();
