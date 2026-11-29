@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Level Up Journal</title>
+  <!-- iPhone "Add to Home Screen": full-screen app with Buddy's icon -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Level Up">
+  <meta name="theme-color" content="#fbf1df">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">LV</span>
+      <div><h1>Level Up</h1><p>a journal where your life is the game</p></div>
+    </div>
+    <div class="top-actions">
+      <button class="sfx-toggle" id="sfxToggle" aria-pressed="true">SFX ON</button>
+      <div class="qwen-badge" id="qwenBadge">Checking…</div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- ============ Character side ============ -->
+    <section class="card hero">
+      <div class="hero-head">
+        <div>
+          <span class="tag">your pixel self</span>
+          <h2 id="charName">Buddy</h2>
+        </div>
+        <div class="today" id="todayLabel"></div>
+      </div>
+
+      <div class="stage" id="stage">
+        <canvas id="scene" width="80" height="56" aria-label="Your pixel character"></canvas>
+        <div class="bubble" id="bubble"></div>
+        <div class="fx" id="fx"></div>
+      </div>
+      <p class="status" id="status"></p>
+      <p class="hint grab-hint">Tip: grab Buddy and throw him around.</p>
+
+      <div class="level">
+        <div class="level-row">
+          <span class="lv-label">LEVEL</span>
+          <span class="lv-num" id="lvNum">1</span>
+          <span class="xp-text" id="xpText"></span>
+        </div>
+        <div class="bar"><div class="bar-fill" id="xpFill"></div></div>
+      </div>
+
+      <div class="streak">
+        <div class="section-title">Last 14 days <span class="muted" id="streakInfo"></span></div>
+        <div class="days" id="days"></div>
+      </div>
+
+      <div class="topics">
+        <div class="section-title">Skills <button class="link" id="manageTopics">edit skills</button></div>
+        <ul id="topicList"></ul>
+      </div>
+    </section>
+
+    <!-- ============ Journal side ============ -->
+    <section class="card book">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="journal" role="tab">Journal</button>
+        <button class="tab" data-tab="table" role="tab">XP table</button>
+        <button class="tab" data-tab="settings" role="tab">Settings</button>
+      </nav>
+
+      <div class="panel active" id="panel-journal">
+        <label for="entry" class="page-date" id="entryDate"></label>
+        <textarea id="entry" rows="6" placeholder="Dear diary… today I went for a run for 30 min and studied for 3 hours. Studying was hard but I feel proud."></textarea>
+        <div class="preview" id="preview"></div>
+        <div class="actions">
+          <button class="btn primary" id="submitEntry">Write entry</button>
+          <span class="hint kbd-hint">or tap <kbd>Right Shift</kbd></span>
+          <span class="hint" id="parserHint"></span>
+        </div>
+        <div class="result" id="result" hidden></div>
+        <h3 class="section-title">Diary</h3>
+        <ol class="history" id="history"></ol>
+      </div>
+
+      <div class="panel" id="panel-table">
+        <p class="note"><b>Formula:</b> <code>XP = base/h × hours × difficulty × hard-for-me × feeling × rarity</code>.
+          Hours past 4 count half. Writing your first entry of the day gives a small bonus.</p>
+        <p class="note"><b>Difficulty (2026 baseline, 0–5):</b> physical skills are anchored to MET energy values from the
+          2024 Adult Compendium of Physical Activities; mental skills are estimates of sustained focus and how hard the habit
+          is to stick with. <b>Hard for me (1–5)</b> is your personal rating: things you avoid earn more. Skills you rarely do
+          get a rarity bonus automatically. Edit anything.</p>
+        <div class="table-wrap">
+          <table class="xp-table">
+            <thead><tr><th>Skill / basis</th><th>Keywords <span class="muted">(word* = prefix)</span></th><th>Difficulty</th><th>Hard for me</th><th>Pose</th><th>Show</th><th></th></tr></thead>
+            <tbody id="topicRows"></tbody>
+          </table>
+        </div>
+        <div class="actions">
+          <button class="btn" id="addTopic">+ Add skill</button>
+          <button class="btn ghost" id="resetTopics">Reset table</button>
+        </div>
+        <h3 class="section-title">Tuning</h3>
+        <div class="grid-form" id="tuning"></div>
+      </div>
+
+      <div class="panel" id="panel-settings">
+        <div class="grid-form">
+          <label>Character name <input id="nameInput" maxlength="24"></label>
+          <label class="check"><input type="checkbox" id="useQwen"> Let the AI read entries and reply (needs an API key in <code>.env</code>)</label>
+        </div>
+        <p class="note" id="qwenNote"></p>
+        <h3 class="section-title">Test tools</h3>
+        <p class="note">Pretend a day passed without journaling to see the penalty. Current offset: <b id="offsetLabel">0</b> days.</p>
+        <div class="actions">
+          <button class="btn" id="skipDay">Skip a day →</button>
+          <button class="btn ghost" id="resetOffset">Back to real date</button>
+        </div>
+        <h3 class="section-title">Data</h3>
+        <div class="actions">
+          <button class="btn" id="exportData">Export JSON</button>
+          <label class="btn">Import JSON<input type="file" id="importData" accept="application/json" hidden></label>
+          <button class="btn danger" id="resetAll">Reset everything</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script src="js/parser.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/sfx.js"></script>
+  <script src="js/sprite.js"></script>
+  <script src="js/qwen.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

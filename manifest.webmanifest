@@ -1,0 +1,15 @@
+{
+  "name": "Level Up Journal",
+  "short_name": "Level Up",
+  "description": "A journal where your life is the game.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fbf1df",
+  "theme_color": "#fbf1df",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

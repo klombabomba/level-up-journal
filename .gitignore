@@ -1,0 +1,15 @@
+# Secrets: never upload
+.env
+.env.*
+!.env.example
+
+# Build output of the Windows app
+desktop/**/bin/
+desktop/**/obj/
+desktop/publish/
+.vs/
+*.user
+
+# Local tooling
+.claude/
+node_modules/

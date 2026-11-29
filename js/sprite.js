@@ -1,0 +1,944 @@
+/* =====================================================================
+ * Pixel character + rig + scenes + animations.
+ * ---------------------------------------------------------------------
+ * The character is split into body parts (head, torso, arms, legs), each
+ * a small pixel grid (one char = one pixel, '.' = transparent). An
+ * animation is a function of time that sets up a "rig": per-part offsets,
+ * rotations (0/90/180/270) and flips, plus props drawn around the body.
+ * Faces are drawn as rectangles on top of the head.
+ *
+ * Every animation has:   label  – name shown in the UI
+ *                        scene  – which background/location it plays in
+ *                        face   – default face when the mood is neutral
+ *                        draw   – (ctx, t, face) draws props + character
+ * Add a new skill animation by adding one entry to ANIMS below.
+ *
+ * The canvas is 80x56 logical pixels, scaled up with CSS
+ * (image-rendering: pixelated) so every pixel stays crisp.
+ * ===================================================================== */
+LU.Sprite = (function () {
+  const W = 80, H = 56, FLOOR = 46;
+
+  // Palette sampled from the reference character (+ a few prop colours).
+  const PAL = {
+    O: '#8b5524', S: '#ffad60', s: '#c8843f', h: '#e0ac6a', H: '#ffe29e',
+    W: '#ffffff', K: '#000000', M: '#a86b3e', m: '#8a5a32',
+    d: '#e0e0e0', b: '#b0bec5', B: '#78909c', N: '#455a64',
+    P: '#ff8a80', T: '#7fc8ff', G: '#90a4ae', g: '#cfd8dc',
+    R: '#d84315', r: '#ff7043', D: '#4e2a12',
+  };
+
+  const pad = rows => { const w = Math.max(...rows.map(r => r.length)); return rows.map(r => r.padEnd(w, '.')); };
+
+  /* ---------- Body part + prop grids ---------- */
+  const PARTS = {
+    head: pad([
+      '....ssssssssssO.',
+      '...shSSSSSSSSSSO',
+      '..shSSSSSSSSSSSO',
+      '..shSSSSSSSSSSSO',
+      '..shSSSSSSSSSSSO',
+      '.OhSSSSSSSSSSSSO',
+      'OHOSSSSSSSSSSSSO',
+      'OSOSSSSSSSSSSSSO',
+      'OSSOSSSSSSSSSSSO',
+      '.OOSSSSSSSSSSSSO',
+      '..OSSSSSSSSSSSSO',
+      '..OsSSSSSSSSSSO.',
+      '...OsSSSSSSSSsO.',
+      '...OOssssssssOO.',
+    ]),
+    torso: pad([
+      'OSSSSSSSSSSO',
+      'OSSSSHHHSSSO',
+      'OSSSHHHHHSSO',
+      'OSSSHHHHHSSO',
+      'OSSSSHHHSSSO',
+      'OBbdWWWWWWBO',
+      'OBBbdWWWWBBO',
+      '.ONNNNNNNNO.',
+    ]),
+    arm: pad(['.OO.', 'OSSO', 'OHSO', 'OHSO', 'OSSO', 'OSSO', 'OSSO', '.OO.']),
+    leg: pad(['OSSO', 'OSSO', 'OSSO', 'OSSSO', 'OOOOO']),
+    legSquat: pad(['OSSSO', 'OSSSSO', 'OOOOOO']),
+    legsCross: pad([
+      '..OOOOOOOOOOOO..',
+      '.OSSSSSSSSSSSSO.',
+      'OSSSSOSSSSOSSSSO',
+      'OSSSSSOOOOSSSSSO',
+      '.OOOOO....OOOOO.',
+    ]),
+    dumbbell: pad(['GG..GG', 'GgbbgG', 'GG..GG']),
+    guitar: pad([
+      '..OOOOO..',
+      '.OrRRRRO.',
+      'ORRRRRRRO',
+      'ORRRDDRRO',
+      'ORRRDDRRO',
+      '.ORRRRRO.',
+      '..OOOOO..',
+    ]),
+    z: pad(['####', '..#.', '.#..', '####']),
+    note: pad(['.##', '.#.', '.#.', '##.']),
+    bulb: pad(['.##.', '#..#', '#..#', '.##.', '.##.']),
+  };
+
+  // 5x5 glyphs for the language-learning speech bubble.
+  const GLYPHS = [
+    ['.###.', '#...#', '#####', '#...#', '#...#'],
+    ['..#..', '#####', '..#..', '.####', '#.#.#'],
+    ['#.#.#', '.###.', '..#..', '.###.', '#.#.#'],
+    ['..#..', '#####', '.#.#.', '..#..', '##.##'],
+  ];
+
+  /* ---------- Faces: [x, y, w, h, paletteKey] relative to head ---------- */
+  const EYES_OPEN = [[5, 4, 4, 3, 'W'], [11, 4, 3, 3, 'W']];
+  const NOSE = [[12, 7, 1, 1, 'M']];
+  const BROWS = [[5, 2, 4, 1, 'O'], [11, 2, 4, 1, 'O']];
+  const FACES = {
+    neutral: [...BROWS, ...EYES_OPEN, [7, 4, 2, 2, 'K'], [12, 4, 2, 2, 'K'], ...NOSE, [7, 10, 5, 1, 'M'], [8, 10, 3, 1, 'm']],
+    smile: [...BROWS, ...EYES_OPEN, [7, 4, 2, 2, 'K'], [12, 4, 2, 2, 'K'], ...NOSE,
+      [6, 9, 1, 1, 'M'], [7, 10, 5, 1, 'M'], [12, 9, 1, 1, 'M'], [8, 10, 3, 1, 'm'], [4, 8, 2, 1, 'P'], [13, 8, 2, 1, 'P']],
+    sad: [[5, 3, 2, 1, 'O'], [7, 2, 2, 1, 'O'], [11, 2, 2, 1, 'O'], [13, 3, 2, 1, 'O'], ...EYES_OPEN,
+      [6, 5, 2, 2, 'K'], [11, 5, 2, 2, 'K'], ...NOSE, [8, 10, 3, 1, 'M'], [7, 11, 1, 1, 'M'], [11, 11, 1, 1, 'M'], [5, 7, 1, 2, 'T']],
+    lazy: [[5, 3, 4, 1, 'O'], [11, 3, 4, 1, 'O'], [5, 5, 4, 2, 'W'], [11, 5, 3, 2, 'W'], [5, 4, 4, 1, 'O'], [11, 4, 3, 1, 'O'],
+      [7, 5, 2, 2, 'K'], [12, 5, 2, 2, 'K'], ...NOSE, [8, 10, 4, 1, 'M']],
+    sleep: [[5, 3, 4, 1, 'O'], [11, 3, 4, 1, 'O'], [5, 5, 1, 1, 'O'], [6, 6, 2, 1, 'O'], [8, 5, 1, 1, 'O'],
+      [11, 5, 1, 1, 'O'], [12, 6, 1, 1, 'O'], [13, 5, 1, 1, 'O'], ...NOSE, [9, 10, 2, 1, 'M']],
+    calm: [...BROWS, [5, 6, 1, 1, 'O'], [6, 5, 2, 1, 'O'], [8, 6, 1, 1, 'O'], [11, 6, 1, 1, 'O'], [12, 5, 1, 1, 'O'], [13, 6, 1, 1, 'O'],
+      ...NOSE, [7, 9, 1, 1, 'M'], [8, 10, 3, 1, 'M'], [11, 9, 1, 1, 'M'], [4, 8, 2, 1, 'P'], [13, 8, 2, 1, 'P']],
+    effort: [[5, 2, 2, 1, 'O'], [7, 3, 2, 1, 'O'], [11, 3, 2, 1, 'O'], [13, 2, 2, 1, 'O'],
+      [5, 4, 2, 1, 'O'], [7, 5, 2, 1, 'O'], [5, 6, 2, 1, 'O'], [13, 4, 2, 1, 'O'], [11, 5, 2, 1, 'O'], [13, 6, 2, 1, 'O'],
+      ...NOSE, [7, 9, 5, 1, 'M'], [7, 10, 5, 1, 'W'], [7, 11, 5, 1, 'M'], [3, 2, 1, 2, 'T']],
+    focus: [...BROWS, ...EYES_OPEN, [7, 5, 2, 2, 'K'], [12, 5, 2, 2, 'K'], ...NOSE, [8, 10, 3, 1, 'M']],
+    talk: [...BROWS, ...EYES_OPEN, [7, 4, 2, 2, 'K'], [12, 4, 2, 2, 'K'], ...NOSE, [8, 9, 3, 3, 'm'], [8, 9, 3, 1, 'M']],
+    shock: [[5, 1, 4, 1, 'O'], [11, 1, 4, 1, 'O'], ...EYES_OPEN, [7, 5, 1, 1, 'K'], [12, 5, 1, 1, 'K'], ...NOSE,
+      [8, 9, 3, 3, 'm'], [9, 10, 1, 1, 'K'], [3, 2, 1, 2, 'T']],
+    dizzy: [...BROWS, [5, 4, 1, 1, 'O'], [8, 4, 1, 1, 'O'], [6, 5, 2, 1, 'O'], [5, 6, 1, 1, 'O'], [8, 6, 1, 1, 'O'],
+      [11, 4, 1, 1, 'O'], [13, 4, 1, 1, 'O'], [12, 5, 1, 1, 'O'], [11, 6, 1, 1, 'O'], [13, 6, 1, 1, 'O'], ...NOSE,
+      [7, 10, 1, 1, 'M'], [8, 11, 1, 1, 'M'], [9, 10, 1, 1, 'M'], [10, 11, 1, 1, 'M'], [11, 10, 1, 1, 'M']],
+  };
+  const BLINK = [[5, 2, 4, 1, 'O'], [11, 2, 4, 1, 'O'], [5, 5, 4, 1, 'O'], [11, 5, 3, 1, 'O']];
+
+  /* ---------- Drawing helpers ---------- */
+  const cache = {};
+  function transformed(name, rot = 0, flip = false) {
+    const key = name + rot + flip;
+    if (cache[key]) return cache[key];
+    let g = PARTS[name].map(r => r.split(''));
+    if (flip) g = g.map(r => r.slice().reverse());
+    for (let i = 0; i < ((rot / 90) % 4 + 4) % 4; i++) {           // rotate 90° clockwise
+      const h = g.length, w = g[0].length, n = [];
+      for (let x = 0; x < w; x++) { const row = []; for (let y = h - 1; y >= 0; y--) row.push(g[y][x]); n.push(row); }
+      g = n;
+    }
+    return (cache[key] = g);
+  }
+  function rect(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+  function blit(ctx, name, x, y, o = {}) {
+    const g = transformed(name, o.rot || 0, !!o.flip);
+    for (let j = 0; j < g.length; j++) for (let i = 0; i < g[j].length; i++) {
+      const c = g[j][i];
+      if (c !== '.') rect(ctx, x + i, y + j, 1, 1, o.color || PAL[c] || c);
+    }
+  }
+  function glyph(ctx, rows, x, y, color) {
+    rows.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') rect(ctx, x + i, y + j, 1, 1, color); }));
+  }
+  function line(ctx, x0, y0, x1, y1, color) {           // Bresenham
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (let i = 0; i < 200; i++) {
+      rect(ctx, x0, y0, 1, 1, color);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  function ring(ctx, cx, cy, r, color) {
+    for (let a = 0; a < 64; a++) rect(ctx, cx + Math.cos(a / 64 * Math.PI * 2) * r, cy + Math.sin(a / 64 * Math.PI * 2) * r, 1, 1, color);
+  }
+  const wrap = (v, m) => ((v % m) + m) % m;
+  const blinkAt = t => (t % 3700) < 140;
+  const every = (t, ms, n = 2) => Math.floor(t / ms) % n;
+
+  /* ---------- Character (rig -> pixels) ---------- */
+  // Origin (ox, oy) = top-left of head. Torso sits at (ox+2, oy+14).
+  function drawCharacter(ctx, ox, oy, rig) {
+    const tx = ox + 2, ty = oy + 14 + (rig.torsoDy || 0);
+    const L = rig.legL || {}, R = rig.legR || {};
+    if (!rig.legsGrid) {
+      blit(ctx, L.grid || 'leg', tx + 1 + (L.dx || 0), ty + 8 + (L.dy || 0));
+      blit(ctx, R.grid || 'leg', tx + 6 + (R.dx || 0) - (R.grid === 'legSquat' ? 1 : 0), ty + 8 + (R.dy || 0), { flip: true });
+    }
+    blit(ctx, 'torso', tx, ty);
+    if (rig.legsGrid) blit(ctx, rig.legsGrid, tx - 2, ty + 7);
+
+    const hx = ox + (rig.headDx || 0), hy = oy + (rig.headDy || 0);
+    blit(ctx, 'head', hx, hy);
+    const f = FACES[rig.face] || FACES.neutral;
+    const face = rig.blink && !['sleep', 'calm'].includes(rig.face) ? BLINK.concat(f.filter(r => r[1] >= 7)) : f;
+    for (const [x, y, w, h, c] of face) rect(ctx, hx + x, hy + y, w, h, PAL[c]);
+    const info = { tx, ty, hx, hy };
+    if (rig.hat) rig.hat(ctx, info);
+    if (rig.mid) rig.mid(ctx, info);                      // props between body and arms (held objects)
+
+    const aL = rig.armL || {}, aR = rig.armR || {};
+    if (!aL.hide) blit(ctx, 'arm', aL.x != null ? aL.x : tx - 3 + (aL.dx || 0), aL.y != null ? aL.y : ty + 1 + (aL.dy || 0), { rot: aL.rot });
+    if (!aR.hide) blit(ctx, 'arm', aR.x != null ? aR.x : tx + 11 + (aR.dx || 0), aR.y != null ? aR.y : ty + 1 + (aR.dy || 0), { rot: aR.rot, flip: true });
+    return info;
+  }
+
+  const STAND_X = 32, STAND_Y = FLOOR - 27, DESK_TOP = 38;
+
+  /* ---------- Shared furniture ---------- */
+  // A desk whose top surface (y 38-41) is visible, so items on it sit in front of the arms.
+  function desk(ctx, top = '#c97b4a', front = '#a0522d') {
+    rect(ctx, 12, DESK_TOP, 56, 4, top); rect(ctx, 12, DESK_TOP, 56, 1, '#e0a070');
+    rect(ctx, 12, DESK_TOP + 4, 56, 1, '#7a3e22');
+    rect(ctx, 14, DESK_TOP + 5, 52, FLOOR - DESK_TOP - 5, front);
+    rect(ctx, 20, DESK_TOP + 6, 12, 1, '#7a3e22'); rect(ctx, 48, DESK_TOP + 6, 12, 1, '#7a3e22');
+  }
+
+  // Seated at a desk. mode: 'type' (both hands typing) | 'write' (right hand moves along the desk).
+  function seated(ctx, t, face, o = {}) {
+    const oy = STAND_Y + 1, tx = STAND_X + 2, ty = oy + 14, top = DESK_TOP;
+    rect(ctx, tx - 1, ty - 2, 14, 10, '#6d4c41'); rect(ctx, tx, ty - 1, 12, 8, '#8d6e63'); // chair back
+    if (o.behind) o.behind(ctx, t);
+    const nod = (t % 4200) < 350 ? 1 : 0;
+    let armL, armR;
+    if (o.mode === 'write') {
+      const p = (t % 2400) / 2400;
+      armL = { x: tx - 3, y: top - 3, rot: 270 };
+      armR = { x: tx + 7 + Math.round(p * 6) - 3, y: top - 3 - every(t, 140), rot: 90 };
+    } else {
+      const k = every(t, 170);
+      armL = { x: tx - 3, y: top - 3 - k, rot: 270 };
+      armR = { x: tx + 7, y: top - 3 - (1 - k), rot: 90 };
+    }
+    const info = drawCharacter(ctx, STAND_X, oy, { face, blink: blinkAt(t), headDy: nod, armL, armR, hat: o.hat });
+    desk(ctx, o.deskTop, o.deskFront);
+    if (o.front) o.front(ctx, t, Object.assign(info, { handR: armR.x, top }));
+  }
+
+  /* ---------- Desk props ---------- */
+  function openBook(ctx, x, y, t, cover = '#c62828') {
+    rect(ctx, x - 1, y, 14, 3, cover);
+    rect(ctx, x, y, 6, 2, '#fffdf5'); rect(ctx, x + 6, y, 6, 2, '#f5f0e0');
+    rect(ctx, x + 6, y, 1, 3, '#8d6e63');
+    for (let i = 0; i < 2; i++) { rect(ctx, x + 1, y + i, 4, 1, i ? '#cfc6b0' : '#bdb39c'); rect(ctx, x + 8, y + i, 4, 1, i ? '#cfc6b0' : '#bdb39c'); }
+    const p = (t % 3000) / 3000;                              // page turn
+    if (p > 0.85) { const k = (p - 0.85) / 0.15; rect(ctx, x + 6 - Math.round(Math.sin(k * Math.PI) * 4), y - Math.round(Math.sin(k * Math.PI) * 3), 3, 2, '#ffffff'); }
+  }
+  function lamp(ctx, x, on = true) {
+    rect(ctx, x, DESK_TOP - 1, 6, 1, '#37474f'); rect(ctx, x + 2, DESK_TOP - 9, 1, 8, '#37474f');
+    rect(ctx, x, DESK_TOP - 12, 6, 3, '#ffb300'); rect(ctx, x + 1, DESK_TOP - 13, 4, 1, '#ffb300');
+    if (on) { ctx.fillStyle = 'rgba(255,236,150,.18)'; ctx.beginPath(); ctx.moveTo(x, DESK_TOP - 9); ctx.lineTo(x + 6, DESK_TOP - 9); ctx.lineTo(x + 12, DESK_TOP); ctx.lineTo(x - 6, DESK_TOP); ctx.fill(); }
+  }
+  function mug(ctx, x, t) {
+    rect(ctx, x, DESK_TOP - 3, 4, 4, '#ef5350'); rect(ctx, x + 4, DESK_TOP - 2, 1, 2, '#ef5350');
+    const s = every(t, 300, 3);
+    rect(ctx, x + 1 + (s % 2), DESK_TOP - 5 - s, 1, 1, 'rgba(255,255,255,.8)');
+    rect(ctx, x + 2 - (s % 2), DESK_TOP - 7 - s, 1, 1, 'rgba(255,255,255,.6)');
+  }
+  function bookStack(ctx, x) {
+    ['#1e88e5', '#43a047', '#fb8c00', '#8e24aa'].forEach((c, i) => rect(ctx, x + (i % 2), DESK_TOP - 2 - i * 2, 8, 2, c));
+  }
+  function monitor(ctx, x, y, w, h) {
+    rect(ctx, x - 1, y - 1, w + 2, h + 2, '#263238');
+    rect(ctx, x + Math.floor(w / 2) - 1, y + h + 1, 2, DESK_TOP - (y + h + 1), '#37474f');
+    rect(ctx, x + Math.floor(w / 2) - 4, DESK_TOP - 1, 8, 1, '#37474f');
+  }
+  function cube(ctx, cx, cy, s, t, color) {
+    const a = t / 900, b = 0.5 + Math.sin(t / 2000) * 0.3;
+    const V = [];
+    for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) V.push([x, y, z]);
+    const P = V.map(([x, y, z]) => {
+      const X = x * Math.cos(a) - z * Math.sin(a), Z = x * Math.sin(a) + z * Math.cos(a);
+      const Y = y * Math.cos(b) - Z * Math.sin(b);
+      return [cx + X * s, cy + Y * s];
+    });
+    for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++)
+      if (V[i].reduce((n, v, k) => n + (v !== V[j][k] ? 1 : 0), 0) === 1) line(ctx, P[i][0], P[i][1], P[j][0], P[j][1], color);
+  }
+
+  /* ---------- Painting shown on the easel (revealed pixel by pixel) ---------- */
+  const PAINT_W = 14, PAINT_H = 11;
+  function paintColor(x, y) {
+    const dx = x - 10, dy = y - 3;
+    if (dx * dx + dy * dy <= 5) return '#ffca28';
+    if (y > 6 + Math.round(Math.sin(x / 2.5) * 1.5)) return y > 8 ? '#2e7d32' : '#66bb6a';
+    return y < 3 ? '#64b5f6' : '#90caf9';
+  }
+
+  /* =====================================================================
+   * SCENES (backgrounds / locations)
+   * ===================================================================== */
+  function room(ctx, wall, rail, floor, floorLine) {
+    rect(ctx, 0, 0, W, H, wall);
+    rect(ctx, 0, FLOOR - 16, W, 1, rail);
+    rect(ctx, 0, FLOOR, W, H - FLOOR, floor);
+    rect(ctx, 0, FLOOR, W, 1, floorLine);
+    for (let x = 6; x < W; x += 17) rect(ctx, x, FLOOR + 4, 1, H - FLOOR - 4, floorLine);
+  }
+  function windowFrame(ctx, x, y, w, h, night, frame = '#8b5524') {
+    rect(ctx, x, y, w, h, frame);
+    rect(ctx, x + 1, y + 1, w - 2, h - 2, night ? '#1a237e' : '#90caf9');
+    if (night) { rect(ctx, x + w - 6, y + 3, 3, 3, '#fff59d'); rect(ctx, x + 3, y + 4, 1, 1, '#fff'); rect(ctx, x + 6, y + h - 5, 1, 1, '#fff'); }
+    else { rect(ctx, x + 3, y + 3, 3, 3, '#fff59d'); rect(ctx, x + w - 9, y + h - 6, 6, 2, '#fff'); }
+    rect(ctx, x + Math.floor(w / 2), y + 1, 1, h - 2, frame); rect(ctx, x + 1, y + Math.floor(h / 2), w - 2, 1, frame);
+  }
+  function plant(ctx, x, y) {
+    rect(ctx, x, y + 6, 6, 5, '#8d6e63'); rect(ctx, x - 1, y + 6, 8, 1, '#6d4c41');
+    for (const [dx, dy] of [[2, 0], [0, 2], [4, 1], [1, 4], [3, 3], [5, 4], [-1, 5], [6, 2]]) rect(ctx, x + dx, y + dy, 2, 2, '#43a047');
+  }
+  function shelf(ctx, x, y, w) {
+    rect(ctx, x, y + 6, w, 1, '#6d4c41');
+    const cs = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00897b'];
+    for (let i = 0, cx = x + 1; cx < x + w - 2; i++) { const bw = 2 + (i % 2); rect(ctx, cx, y + (i % 3 === 0 ? 1 : 0), bw, 6 - (i % 3 === 0 ? 1 : 0), cs[i % cs.length]); cx += bw + (i % 4 === 3 ? 1 : 0); }
+  }
+
+  const SCENES = {
+    home(ctx, t, e) {
+      room(ctx, e.night ? '#2e2a48' : '#f6e7cf', e.night ? '#3b3660' : '#ead5b4', e.night ? '#4a3b5c' : '#c99e72', e.night ? '#5d4a73' : '#b5875a');
+      windowFrame(ctx, 5, 7, 16, 14, e.night);
+      rect(ctx, 62, 8, 12, 14, '#8b5524'); rect(ctx, 63, 9, 10, 12, e.alert ? '#ffcdd2' : '#fff3e0');
+      rect(ctx, 65, 12, 2, 6, e.alert ? '#e53935' : '#ff9f43'); rect(ctx, 65, 16, 4, 2, e.alert ? '#e53935' : '#ff9f43');
+    },
+    bedroom(ctx, t) {
+      room(ctx, '#2b2850', '#36326a', '#3f3354', '#55466e');
+      windowFrame(ctx, 58, 6, 16, 14, true);
+      for (let i = 0; i < 6; i++) if (every(t + i * 700, 900) === 0) rect(ctx, 6 + i * 8, 4 + (i * 5) % 10, 1, 1, '#fffde7');
+      rect(ctx, 72, 26, 5, 20, '#5d4037'); rect(ctx, 73, 22, 3, 4, '#ffe082');           // night lamp
+      ctx.fillStyle = 'rgba(255,224,130,.12)'; ctx.fillRect(64, 14, 16, 32);
+    },
+    library(ctx, t, e) {
+      room(ctx, e.night ? '#3e2c22' : '#e9d2b0', e.night ? '#4e3a2c' : '#d4b48a', '#8d5a36', '#6d4128');
+      rect(ctx, 2, 4, 20, 26, '#6d4128'); rect(ctx, 58, 4, 20, 26, '#6d4128');
+      for (const y of [5, 13, 21]) { shelf(ctx, 3, y, 18); shelf(ctx, 59, y, 18); }
+      rect(ctx, 30, 6, 20, 2, '#6d4128'); rect(ctx, 38, 8, 4, 3, '#ffb300');             // little pendant light
+    },
+    office(ctx, t, e) {
+      room(ctx, e.night ? '#263046' : '#dfe7ee', e.night ? '#2f3a55' : '#c7d3dd', '#78909c', '#607d8b');
+      rect(ctx, 3, 4, 26, 20, '#455a64'); rect(ctx, 4, 5, 24, 18, e.night ? '#0d1b3e' : '#b3e5fc');
+      [[5, 12, 5], [11, 8, 4], [16, 14, 5], [22, 10, 5]].forEach(([x, y, w]) => {
+        rect(ctx, x, y, w, 23 - y, e.night ? '#1c2a4a' : '#78909c');
+        for (let wy = y + 1; wy < 22; wy += 2) for (let wx = x + 1; wx < x + w - 1; wx += 2)
+          if ((wx * 7 + wy * 3) % 5 !== 0) rect(ctx, wx, wy, 1, 1, e.night ? '#ffe082' : '#cfd8dc');
+      });
+      rect(ctx, 64, 6, 10, 10, '#37474f'); rect(ctx, 65, 7, 8, 8, '#fff');                // wall clock
+      const a = t / 4000; line(ctx, 69, 11, 69 + Math.round(Math.cos(a) * 3), 11 + Math.round(Math.sin(a) * 3), '#e53935');
+      rect(ctx, 69, 8, 1, 3, '#263238');
+      plant(ctx, 70, 35);
+    },
+    studio(ctx, t, e) {
+      room(ctx, e.night ? '#33304a' : '#fbf7f0', e.night ? '#3e3a58' : '#ece4d6', '#d7ccc8', '#bcaaa4');
+      rect(ctx, 20, 0, 40, 3, '#90caf9'); rect(ctx, 20, 3, 40, 1, '#8d6e63');             // skylight
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(22, 4, 36, 26);
+      rect(ctx, 3, 8, 12, 10, '#5d4037'); rect(ctx, 4, 9, 10, 8, '#ffcc80'); rect(ctx, 6, 12, 4, 4, '#ef5350');
+      rect(ctx, 66, 6, 10, 13, '#5d4037'); rect(ctx, 67, 7, 8, 11, '#b2dfdb'); rect(ctx, 68, 13, 6, 4, '#26a69a');
+      for (const [x, y, c] of [[10, 50, '#ef5350'], [30, 52, '#42a5f5'], [60, 49, '#ffca28'], [70, 53, '#66bb6a']]) rect(ctx, x, y, 2, 1, c);
+    },
+    outdoor(ctx, t, e) {
+      const sky = e.night ? ['#141a3d', '#1f2756', '#2c3570', '#3a4486'] : ['#6ec0ef', '#88cdf3', '#a5daf6', '#c4e8f8'];
+      sky.forEach((c, i) => rect(ctx, 0, i * 9, W, 9, c));
+      if (e.night) { rect(ctx, 64, 5, 5, 5, '#fff9c4'); for (let i = 0; i < 9; i++) rect(ctx, (i * 23) % 78, (i * 11) % 26, 1, 1, '#fff'); }
+      else { rect(ctx, 63, 4, 7, 7, '#fff176'); rect(ctx, 64, 3, 5, 9, '#fff176'); }
+      const sp = e.speed || 0;
+      for (let i = 0; i < 3; i++) {                                        // clouds
+        const x = wrap(i * 31 - t * (0.002 + sp * 0.1), W + 20) - 12;
+        rect(ctx, x, 6 + i * 5, 10, 2, e.night ? '#3e4a7a' : '#ffffff'); rect(ctx, x + 2, 5 + i * 5, 5, 1, e.night ? '#3e4a7a' : '#ffffff');
+      }
+      for (let x = 0; x < W; x++) {                                        // hills (slow parallax)
+        const hx = x + t * sp * 0.2;
+        const hy = 30 + Math.round(Math.sin(hx / 9) * 3 + Math.sin(hx / 4.3));
+        rect(ctx, x, hy, 1, 40 - hy, e.night ? '#26442e' : '#8bc581');
+      }
+      rect(ctx, 0, 38, W, H - 38, e.night ? '#2e5a2a' : '#6abf4b');
+      for (let i = 0; i < 4; i++) {                                        // trees (fast parallax)
+        const x = wrap(i * 24 - t * sp * 0.6, W + 24) - 12;
+        rect(ctx, x + 4, 30, 2, 10, '#6d4c41');
+        rect(ctx, x, 22, 10, 8, e.night ? '#1b5e20' : '#388e3c'); rect(ctx, x + 2, 19, 6, 3, e.night ? '#1b5e20' : '#43a047');
+      }
+      rect(ctx, 0, 42, W, 7, e.night ? '#6d5a48' : '#d9b88a');                // path
+      for (let i = 0; i < 6; i++) rect(ctx, wrap(i * 15 - t * sp, W + 10) - 5, 45, 4, 1, e.night ? '#5a4a3a' : '#c4a06f');
+    },
+    gym(ctx, t, e) {
+      rect(ctx, 0, 0, W, H, '#5f6b73');
+      for (let y = 0; y < FLOOR; y += 4) for (let x = (y / 4) % 2 ? 0 : 5; x < W; x += 10) rect(ctx, x, y, 9, 3, '#68757e');
+      rect(ctx, 22, 4, 36, 24, '#90a4ae'); rect(ctx, 23, 5, 34, 22, '#b0bec5');            // mirror
+      line(ctx, 26, 25, 34, 7, 'rgba(255,255,255,.5)');
+      rect(ctx, 3, 26, 12, 20, '#37474f'); for (let y = 29; y < 45; y += 5) { rect(ctx, 2, y, 14, 1, '#263238'); rect(ctx, 4, y - 2, 3, 3, '#212121'); rect(ctx, 10, y - 2, 3, 3, '#212121'); }
+      rect(ctx, 64, 8, 12, 6, '#ffeb3b'); rect(ctx, 66, 10, 8, 2, '#212121');            // sign
+      rect(ctx, 0, FLOOR, W, H - FLOOR, '#263238'); rect(ctx, 0, FLOOR, W, 1, '#37474f');
+    },
+    zen(ctx, t, e) {
+      room(ctx, e.night ? '#2d3b35' : '#e3eadb', e.night ? '#36463f' : '#cfd9c4', '#c8b48e', '#b09a72');
+      for (const x of [4, 62]) { rect(ctx, x, 6, 14, 22, '#8d6e63'); rect(ctx, x + 1, 7, 12, 20, e.night ? '#4a5a50' : '#fffde7');
+        rect(ctx, x + 7, 7, 1, 20, '#8d6e63'); for (let y = 12; y < 27; y += 5) rect(ctx, x + 1, y, 12, 1, '#a1887f'); }
+      ctx.fillStyle = 'rgba(255,255,230,.15)'; ctx.fillRect(18, 0, 44, 46);
+      plant(ctx, 26, 34); plant(ctx, 50, 34);
+    },
+    musicroom(ctx, t, e) {
+      rect(ctx, 0, 0, W, H, e.night ? '#26163a' : '#3b2754');
+      for (let y = 2; y < 40; y += 6) for (let x = (y % 12 ? 2 : 5); x < W; x += 7) { rect(ctx, x, y, 5, 5, '#4a3266'); rect(ctx, x + 1, y + 1, 3, 3, '#563c75'); }
+      rect(ctx, 0, FLOOR, W, H - FLOOR, '#5d4037'); rect(ctx, 0, FLOOR, W, 1, '#795548');
+      rect(ctx, 62, 32, 14, 14, '#212121'); rect(ctx, 63, 33, 12, 9, '#424242'); ring(ctx, 69, 37, 3, '#757575'); rect(ctx, 64, 43, 4, 1, '#ffb300');
+      const b = every(t, 250) ? '#ff4081' : '#40c4ff'; rect(ctx, 4, 6, 14, 2, b);         // neon strip
+    },
+    kitchen(ctx, t, e) {
+      rect(ctx, 0, 0, W, H, e.night ? '#3a4650' : '#f1f5f8');
+      for (let y = 18; y < DESK_TOP; y += 4) for (let x = 0; x < W; x += 4) rect(ctx, x + 3, y, 1, 4, e.night ? '#4a5864' : '#d3e0ea'), rect(ctx, x, y + 3, 4, 1, e.night ? '#4a5864' : '#d3e0ea');
+      rect(ctx, 0, 2, W, 14, '#8d6e63'); for (let x = 1; x < W; x += 16) { rect(ctx, x, 3, 15, 12, '#a1887f'); rect(ctx, x + 12, 8, 1, 3, '#5d4037'); }
+      windowFrame(ctx, 6, 19, 14, 12, e.night, '#78909c');
+      for (const [x, c] of [[62, '#455a64'], [70, '#b71c1c']]) { rect(ctx, x + 2, 17, 1, 4, '#37474f'); rect(ctx, x, 21, 6, 4, c); }
+      rect(ctx, 0, FLOOR, W, H - FLOOR, '#90a4ae');
+    },
+    livingroom(ctx, t, e) {
+      room(ctx, e.night ? '#3a2a3e' : '#f3e0e6', e.night ? '#4a364e' : '#e6c8d2', '#a1887f', '#8d6e63');
+      for (let x = 2; x < W; x += 6) rect(ctx, x, 0, 2, FLOOR - 16, e.night ? '#40304a' : '#efd3dc');
+      rect(ctx, 30, 4, 20, 14, '#5d4037'); rect(ctx, 31, 5, 18, 12, '#ffe0b2'); rect(ctx, 34, 10, 6, 6, '#81c784'); rect(ctx, 42, 8, 4, 8, '#4fc3f7');
+      rect(ctx, 4, 20, 2, 26, '#5d4037'); rect(ctx, 1, 14, 8, 6, '#ffcc80');
+    },
+  };
+
+  /* =====================================================================
+   * ANIMATIONS — one per skill, plus idle / lazy / sleep.
+   * ===================================================================== */
+  const ANIMS = {
+    idle: { label: 'Idle', scene: 'home', face: 'smile', draw(ctx, t, face) {
+      const b = every(t, 650);
+      drawCharacter(ctx, STAND_X, STAND_Y, { face, blink: blinkAt(t), headDy: b, armL: { dy: b }, armR: { dy: b } });
+    } },
+
+    lazy: { label: 'Being lazy', scene: 'livingroom', face: 'lazy', draw(ctx, t, face) { couchScene(ctx, t, face, false); } },
+
+    sleep: { label: 'Sleeping', scene: 'bedroom', face: 'sleep', draw(ctx, t) {
+      rect(ctx, 8, 26, 5, 20, '#6d4c41'); rect(ctx, 9, 27, 3, 18, '#8d6e63');
+      rect(ctx, 67, 33, 5, 13, '#6d4c41'); rect(ctx, 68, 34, 3, 11, '#8d6e63');
+      rect(ctx, 13, 36, 54, 6, '#eceff1'); rect(ctx, 13, 42, 54, 2, '#8d6e63');
+      rect(ctx, 14, 44, 2, 2, '#5d4037'); rect(ctx, 64, 44, 2, 2, '#5d4037');
+      rect(ctx, 13, 31, 11, 6, '#ffffff'); rect(ctx, 13, 36, 11, 1, '#cfd8dc');
+      // character lying down: draw upright on an offscreen canvas, rotate -90°
+      const off = sleepCanvas || (sleepCanvas = Object.assign(document.createElement('canvas'), { width: 20, height: 28 }));
+      const o = off.getContext('2d');
+      o.clearRect(0, 0, 20, 28);
+      drawCharacter(o, 2, 0, { face: 'sleep', blink: false });
+      ctx.save(); ctx.translate(13, 39); ctx.rotate(-Math.PI / 2); ctx.drawImage(off, 0, 0); ctx.restore();
+      const br = every(t, 900);
+      rect(ctx, 27, 28 + br, 40, 14 - br, '#42a5f5'); rect(ctx, 27, 28 + br, 40, 2, '#90caf9');
+      for (let x = 31; x < 67; x += 8) rect(ctx, x, 32 + br, 1, 9 - br, '#1e88e5');
+      for (let i = 0; i < 3; i++) {
+        const p = ((t / 1400) + i / 3) % 1;
+        blit(ctx, 'z', 20 + p * 14 + i, 22 - p * 18, { color: `rgba(159,168,218,${(1 - p).toFixed(2)})` });
+      }
+    } },
+
+    studying: { label: 'Studying', scene: 'library', face: 'focus', draw(ctx, t, face) {
+      seated(ctx, t, face, {
+        mode: 'write',
+        behind: c => lamp(c, 58),
+        front: (c, tt, i) => {
+          openBook(c, 35, DESK_TOP, tt);
+          rect(c, i.handR + 1, DESK_TOP - 1, 1, 3, '#ffee58'); rect(c, i.handR + 1, DESK_TOP + 2, 1, 1, '#f9a825'); // highlighter
+          bookStack(c, 16);
+          if ((tt % 5000) > 4200) { blit(c, 'bulb', STAND_X + 17, STAND_Y - 4, { color: '#ffd54f' }); }
+        },
+      });
+    } },
+
+    reading: { label: 'Reading', scene: 'library', face: 'focus', draw(ctx, t, face) {
+      rect(ctx, 24, 24, 32, 22, '#2e7d32'); rect(ctx, 25, 25, 30, 20, '#388e3c');          // armchair
+      rect(ctx, 20, 34, 6, 12, '#1b5e20'); rect(ctx, 54, 34, 6, 12, '#1b5e20');
+      const oy = STAND_Y + 3, flip = (t % 3600) > 3300;
+      const info = drawCharacter(ctx, STAND_X, oy, {
+        face, blink: blinkAt(t), headDy: every(t, 1800),
+        legL: { grid: 'legSquat', dy: -1, dx: -1 }, legR: { grid: 'legSquat', dy: -1 },
+        armL: { dy: 0 }, armR: { dy: 0 },
+        mid: (c, i) => {
+          rect(c, i.tx, i.ty + 2 + (flip ? 1 : 0), 12, 7, '#1565c0'); rect(c, i.tx + 1, i.ty + 3 + (flip ? 1 : 0), 10, 5, '#1976d2');
+          rect(c, i.tx + 3, i.ty + 4 + (flip ? 1 : 0), 6, 1, '#ffd54f');
+          if (flip) rect(c, i.tx + 2, i.ty + 1, 8, 1, '#ffffff');
+        },
+      });
+      rect(ctx, info.tx - 1, info.ty + 6, 2, 2, PAL.S); rect(ctx, info.tx + 11, info.ty + 6, 2, 2, PAL.S); // thumbs
+      rect(ctx, 64, 20, 2, 26, '#5d4037'); rect(ctx, 61, 15, 8, 5, '#ffcc80');           // floor lamp
+    } },
+
+    writing: { label: 'Writing', scene: 'library', face: 'focus', draw(ctx, t, face) {
+      seated(ctx, t, face, {
+        mode: 'write',
+        front: (c, tt, i) => {
+          rect(c, 33, DESK_TOP, 16, 4, '#fffdf5');
+          const p = (tt % 2400) / 2400, row = every(tt, 2400, 3);
+          for (let r = 0; r < 3; r++) {
+            const len = r < row ? 12 : r === row ? Math.round(p * 12) : 0;
+            if (len) rect(c, 35, DESK_TOP + 1 + r, len, 1, '#546e7a');
+          }
+          line(c, i.handR + 1, DESK_TOP - 2, i.handR + 3, DESK_TOP + 1 + row, '#ffb300');    // pencil
+          mug(c, 18, tt);
+        },
+      });
+    } },
+
+    languages: { label: 'Languages', scene: 'library', face: 'talk', draw(ctx, t, face) {
+      const talking = every(t, 260) === 0;
+      seated(ctx, t, talking && face === 'talk' ? 'talk' : (face === 'talk' ? 'smile' : face), {
+        mode: 'write',
+        front: (c, tt) => { openBook(c, 35, DESK_TOP, tt, '#00897b'); bookStack(c, 58); },
+      });
+      const g = GLYPHS[every(t, 1200, GLYPHS.length)];
+      rect(ctx, 51, 4, 13, 11, '#ffffff'); rect(ctx, 50, 5, 15, 9, '#ffffff');
+      rect(ctx, 50, 4, 1, 1, PAL.O); rect(ctx, 51, 15, 2, 2, '#ffffff');
+      glyph(ctx, g, 55, 7, '#00897b');
+    } },
+
+    coding: { label: 'Coding', scene: 'office', face: 'focus', draw(ctx, t, face) {
+      seated(ctx, t, face, {
+        mode: 'type',
+        behind: c => {
+          monitor(c, 52, 20, 16, 12); rect(c, 52, 20, 16, 12, '#1e272e');
+          const cs = ['#81c784', '#64b5f6', '#ffb74d', '#e57373', '#ba68c8', '#4dd0e1'];
+          const scroll = Math.floor(t / 220);
+          for (let r = 0; r < 6; r++) {
+            const n = scroll + r;
+            rect(c, 53 + (n % 3), 21 + r * 2, 3 + (n * 7) % 9, 1, cs[n % cs.length]);
+          }
+          if (every(t, 400)) rect(c, 53 + 4, 31, 2, 1, '#fff');
+        },
+        front: (c, tt) => { rect(c, 32, DESK_TOP + 1, 18, 2, '#37474f'); for (let x = 33; x < 49; x += 2) rect(c, x, DESK_TOP + 1, 1, 1, '#90a4ae'); mug(c, 18, tt); },
+      });
+    } },
+
+    work: { label: 'Working', scene: 'office', face: 'focus', draw(ctx, t, face) {
+      seated(ctx, t, face, {
+        mode: 'type',
+        front: (c, tt) => {
+          rect(c, 50, DESK_TOP - 9, 12, 9, '#607d8b'); rect(c, 51, DESK_TOP - 8, 10, 7, '#b0bec5');
+          rect(c, 55, DESK_TOP - 5, 2, 2, every(tt, 600) ? '#ffffff' : '#e3f2fd'); rect(c, 48, DESK_TOP, 16, 2, '#455a64');
+          const n = 2 + every(tt, 1500, 4);
+          for (let i = 0; i < n; i++) rect(c, 17 + (i % 2), DESK_TOP - 1 - i, 9, 1, i % 2 ? '#eceff1' : '#ffffff');
+          mug(c, 28, tt);
+        },
+      });
+    } },
+
+    design3d: { label: '3D Design', scene: 'studio', face: 'focus', draw(ctx, t, face) {
+      seated(ctx, t, face, {
+        mode: 'write',
+        behind: c => { monitor(c, 52, 18, 18, 14); rect(c, 52, 18, 18, 14, '#263238'); cube(c, 61, 25, 4, t, '#ff9f43'); },
+        front: (c, tt, i) => { rect(c, 33, DESK_TOP + 1, 16, 3, '#37474f'); rect(c, 34, DESK_TOP + 1, 14, 2, '#546e7a');
+          line(c, i.handR + 1, DESK_TOP - 2, i.handR + 2, DESK_TOP + 1, '#212121'); },
+      });
+    } },
+
+    drawing: { label: 'Drawing', scene: 'studio', face: 'smile', draw(ctx, t, face) {
+      const ox = 20, oy = STAND_Y, tx = ox + 2, ty = oy + 14;
+      const cx = 47, cy = 14;
+      // easel
+      line(ctx, 49, 26, 44, FLOOR, '#8d6e63'); line(ctx, 58, 26, 63, FLOOR, '#8d6e63'); line(ctx, 54, 26, 54, FLOOR, '#6d4c41');
+      rect(ctx, cx - 1, cy - 1, PAINT_W + 2, PAINT_H + 2, '#6d4c41'); rect(ctx, cx, cy, PAINT_W, PAINT_H, '#ffffff');
+      rect(ctx, cx - 2, cy + PAINT_H + 1, PAINT_W + 4, 1, '#5d4037');
+      const total = PAINT_W * PAINT_H, n = Math.floor(t / 35) % (total + 50);
+      const shown = Math.min(n, total);
+      for (let k = 0; k < shown; k++) { const x = k % PAINT_W, y = Math.floor(k / PAINT_W); rect(ctx, cx + x, cy + y, 1, 1, paintColor(x, y)); }
+      const k = Math.min(n, total - 1), tipX = cx + (k % PAINT_W), tipY = cy + Math.floor(k / PAINT_W);
+      const armY = Math.max(ty - 3, Math.min(ty + 3, tipY - 2));
+      drawCharacter(ctx, ox, oy, { face, blink: blinkAt(t), armR: { x: tx + 12, y: armY, rot: 270 } });
+      line(ctx, tx + 19, armY + 1, tipX - 1, tipY, '#8d6e63');
+      rect(ctx, tipX - 1, tipY, 1, 1, n < total ? paintColor(k % PAINT_W, Math.floor(k / PAINT_W)) : '#8d6e63');
+      // palette in the other hand
+      rect(ctx, tx - 6, ty + 7, 6, 3, '#d7a86e'); rect(ctx, tx - 5, ty + 7, 1, 1, '#e53935'); rect(ctx, tx - 3, ty + 8, 1, 1, '#1e88e5'); rect(ctx, tx - 2, ty + 7, 1, 1, '#fdd835');
+    } },
+
+    running: { label: 'Running', scene: 'outdoor', speed: 0.05, face: 'smile', draw(ctx, t, face) {
+      const f = every(t, 110, 4), bounce = f % 2 ? 0 : -1;
+      const legs = [[-2, 0], [-1, -1], [0, -2], [-1, -1]][f];
+      const arms = [[1, -1], [0, 0], [-1, 1], [0, 0]][f];
+      drawCharacter(ctx, STAND_X, STAND_Y + bounce, {
+        face, blink: blinkAt(t), legL: { dy: legs[0] }, legR: { dy: legs[1] }, armL: { dy: arms[0] }, armR: { dy: arms[1] },
+      });
+      if (f === 0 || f === 2) { rect(ctx, STAND_X - 2 + (f ? 2 : 0), FLOOR - 2, 2, 1, '#e8d5b5'); rect(ctx, STAND_X - 4, FLOOR - 3, 1, 1, '#e8d5b5'); }
+      for (let k = 0; k < 3; k++) rect(ctx, wrap(k * 29 - Math.floor(t / 12), 90) - 8, 24 + k * 6, 5, 1, 'rgba(255,255,255,.6)');
+    } },
+
+    walking: { label: 'Walking', scene: 'outdoor', speed: 0.015, face: 'smile', draw(ctx, t, face) {
+      const f = every(t, 280, 4);
+      const legs = [[-1, 0], [0, 0], [0, -1], [0, 0]][f];
+      const arms = [[1, -1], [0, 0], [-1, 1], [0, 0]][f];
+      drawCharacter(ctx, STAND_X, STAND_Y - (f % 2 ? 0 : 1), {
+        face, blink: blinkAt(t), legL: { dy: legs[0] }, legR: { dy: legs[1] }, armL: { dy: arms[0] }, armR: { dy: arms[1] },
+      });
+      const bx = wrap(90 - t / 40, 110) - 15, by = 12 + Math.round(Math.sin(t / 300) * 2), wing = every(t, 200);
+      rect(ctx, bx, by, 1, 1, '#37474f'); rect(ctx, bx - 1, by - wing, 1, 1, '#37474f'); rect(ctx, bx + 1, by - wing, 1, 1, '#37474f');
+    } },
+
+    workout: { label: 'Working out', scene: 'gym', face: 'effort', draw(ctx, t, face) {
+      const up = every(t, 500) === 0, oy = STAND_Y + (up ? 0 : 2), tx = STAND_X + 2, ty = oy + 14;
+      rect(ctx, 18, FLOOR, 44, 1, '#4db6ac');
+      if (up) {
+        drawCharacter(ctx, STAND_X, oy, { face, armL: { x: tx - 8, y: ty + 1, rot: 90 }, armR: { x: tx + 12, y: ty + 1, rot: 270 } });
+        blit(ctx, 'dumbbell', tx - 10, ty, { rot: 90 }); blit(ctx, 'dumbbell', tx + 19, ty, { rot: 90 });
+        if (every(t, 250)) rect(ctx, STAND_X + 17, oy + 1, 1, 2, PAL.T);
+      } else {
+        drawCharacter(ctx, STAND_X, oy, { face, blink: blinkAt(t), legL: { grid: 'legSquat', dx: -1 }, legR: { grid: 'legSquat' } });
+        blit(ctx, 'dumbbell', tx - 4, ty + 8); blit(ctx, 'dumbbell', tx + 10, ty + 8);
+      }
+    } },
+
+    yoga: { label: 'Yoga', scene: 'zen', face: 'calm', draw(ctx, t, face) {
+      rect(ctx, 20, FLOOR, 40, 1, '#9575cd'); rect(ctx, 20, FLOOR - 1, 40, 1, '#b39ddb');
+      const tx = STAND_X + 2, ty = STAND_Y + 14, phase = every(t, 2200);
+      if (phase === 0) {          // arms up, palms together
+        drawCharacter(ctx, STAND_X, STAND_Y, { face, armL: { x: tx - 4, y: ty - 7, rot: 180 }, armR: { x: tx + 12, y: ty - 7, rot: 180 } });
+        rect(ctx, tx + 4, STAND_Y - 3, 4, 2, PAL.S); rect(ctx, tx + 4, STAND_Y - 4, 4, 1, PAL.O);
+      } else {                    // tree pose: one knee up, arms out
+        drawCharacter(ctx, STAND_X, STAND_Y, { face, legR: { dy: -4, dx: 1 }, armL: { x: tx - 8, y: ty + 1, rot: 90 }, armR: { x: tx + 12, y: ty + 1, rot: 270 } });
+      }
+      const br = (t % 4400) / 4400;
+      ring(ctx, STAND_X + 8, STAND_Y + 6, 14 + Math.sin(br * Math.PI * 2) * 2, 'rgba(149,117,205,.25)');
+    } },
+
+    meditation: { label: 'Meditating', scene: 'zen', face: 'calm', draw(ctx, t, face) {
+      const float = Math.round(Math.sin(t / 700) * 1.5) - 1, oy = STAND_Y + 6 + float;
+      rect(ctx, STAND_X - 1, FLOOR - 1, 18 + float, 1, 'rgba(0,0,0,.15)');
+      rect(ctx, 22, FLOOR, 36, 1, '#a5d6a7');
+      for (let i = 0; i < 3; i++) {
+        const p = ((t / 2600) + i / 3) % 1;
+        ring(ctx, STAND_X + 8, oy + 14, 6 + p * 22, `rgba(129,199,132,${(0.5 * (1 - p)).toFixed(2)})`);
+      }
+      drawCharacter(ctx, STAND_X, oy, { face, legsGrid: 'legsCross', armL: { dy: 2, dx: -1 }, armR: { dy: 2, dx: 1 } });
+    } },
+
+    music: { label: 'Playing music', scene: 'musicroom', face: 'smile', draw(ctx, t, face) {
+      const strum = every(t, 180), tx = STAND_X + 2, ty = STAND_Y + 14;
+      drawCharacter(ctx, STAND_X, STAND_Y, {
+        face, blink: blinkAt(t), headDy: every(t, 360),
+        armL: { x: tx - 8, y: ty, rot: 90 },
+        armR: { x: tx + 8, y: ty + 2 + strum },
+        mid: (c, i) => {
+          line(c, i.tx + 4, i.ty + 4, i.tx - 10, i.ty - 2, '#6d4c41'); line(c, i.tx + 4, i.ty + 5, i.tx - 10, i.ty - 1, '#8d6e63');
+          rect(c, i.tx - 13, i.ty - 4, 4, 3, '#4e342e');
+          blit(c, 'guitar', i.tx + 3, i.ty + 2);
+        },
+      });
+      for (let i = 0; i < 3; i++) {
+        const p = ((t / 1800) + i / 3) % 1;
+        blit(ctx, 'note', STAND_X + 18 + i * 3 + Math.sin(p * 6) * 2, STAND_Y + 14 - p * 20, { color: ['#ff4081', '#40c4ff', '#ffd740'][i] });
+      }
+    } },
+
+    chores: { label: 'Doing chores', scene: 'home', face: 'smile', draw(ctx, t, face) {
+      const sw = Math.round(Math.sin(t / 220) * 4), tx = STAND_X + 2, ty = STAND_Y + 14;
+      drawCharacter(ctx, STAND_X, STAND_Y, { face, blink: blinkAt(t), armL: { dy: 1 }, armR: { dx: 1 } });
+      line(ctx, tx + 12, ty - 2, tx + 17 + sw, FLOOR - 5, '#6d4c41'); line(ctx, tx + 13, ty - 2, tx + 18 + sw, FLOOR - 5, '#8d6e63');
+      rect(ctx, tx + 13 + sw, FLOOR - 5, 9, 5, '#e0b050'); rect(ctx, tx + 13 + sw, FLOOR - 5, 9, 1, '#c62828');
+      for (let x = 0; x < 9; x += 2) rect(ctx, tx + 13 + sw + x, FLOOR - 3, 1, 3, '#c49432');
+      for (let i = 0; i < 4; i++) rect(ctx, tx + 22 + sw + i * 2, FLOOR - 1 - ((t / 90 + i) % 3), 1, 1, 'rgba(120,100,80,.6)');
+      rect(ctx, 8, FLOOR - 7, 8, 7, '#42a5f5'); rect(ctx, 8, FLOOR - 7, 8, 1, '#1e88e5'); rect(ctx, 9, FLOOR - 6, 6, 1, '#bbdefb'); // bucket
+    } },
+
+    cooking: { label: 'Cooking', scene: 'kitchen', face: 'smile', draw(ctx, t, face) {
+      const tx = STAND_X + 2, ty = STAND_Y + 14;
+      drawCharacter(ctx, STAND_X, STAND_Y, {
+        face, blink: blinkAt(t), armR: { x: tx + 12, y: ty + 2, rot: 270 },
+        hat: (c, i) => {
+          rect(c, i.hx + 2, i.hy - 8, 12, 5, '#ffffff'); rect(c, i.hx + 4, i.hy - 9, 8, 1, '#ffffff');   // puff
+          rect(c, i.hx + 4, i.hy - 3, 9, 4, '#ffffff'); rect(c, i.hx + 4, i.hy, 9, 1, '#cfd8dc');        // band
+          rect(c, i.hx + 6, i.hy - 7, 1, 3, '#eceff1'); rect(c, i.hx + 9, i.hy - 7, 1, 3, '#eceff1');
+        },
+      });
+      // counter + stove
+      rect(ctx, 0, DESK_TOP, W, 3, '#b0bec5'); rect(ctx, 0, DESK_TOP + 3, W, FLOOR - DESK_TOP - 3, '#eceff1');
+      for (let x = 2; x < W; x += 13) { rect(ctx, x, DESK_TOP + 4, 12, 7, '#ffffff'); rect(ctx, x + 5, DESK_TOP + 6, 2, 1, '#90a4ae'); }
+      rect(ctx, 52, DESK_TOP - 1, 14, 1, '#212121');
+      if (every(t, 150)) rect(ctx, 56, DESK_TOP - 2, 6, 1, '#ff7043'); else rect(ctx, 55, DESK_TOP - 2, 8, 1, '#ffab40');
+      // pan + flipping pancake
+      rect(ctx, tx + 18, DESK_TOP - 4, 3, 1, '#37474f');
+      rect(ctx, 54, DESK_TOP - 5, 10, 2, '#263238'); rect(ctx, 53, DESK_TOP - 6, 1, 1, '#263238'); rect(ctx, 64, DESK_TOP - 6, 1, 1, '#263238');
+      const p = (t % 1500) / 1500;
+      if (p < 0.55) rect(ctx, 56, DESK_TOP - 6, 6, 1, '#ffcc80');
+      else { const k = (p - 0.55) / 0.45, y = DESK_TOP - 6 - Math.round(Math.sin(k * Math.PI) * 12), edge = k > 0.35 && k < 0.65;
+        rect(ctx, edge ? 58 : 56, y, edge ? 2 : 6, edge ? 2 : 1, '#ffb74d'); }
+      for (let i = 0; i < 2; i++) { const q = ((t / 1100) + i / 2) % 1; rect(ctx, 57 + i * 3 + Math.round(Math.sin(q * 7)), DESK_TOP - 9 - q * 10, 1, 1, `rgba(255,255,255,${(0.8 * (1 - q)).toFixed(2)})`); }
+    } },
+
+    leisure: { label: 'Chilling', scene: 'livingroom', face: 'lazy', draw(ctx, t, face) { couchScene(ctx, t, face, true); } },
+  };
+  let sleepCanvas = null;
+
+  function couchScene(ctx, t, face, tv) {
+    rect(ctx, 18, 26, 44, 15, '#5e35b1'); rect(ctx, 19, 27, 42, 13, '#7e57c2');
+    rect(ctx, 14, 34, 8, 11, '#5e35b1'); rect(ctx, 58, 34, 8, 11, '#5e35b1');
+    rect(ctx, 15, 35, 6, 9, '#9575cd'); rect(ctx, 59, 35, 6, 9, '#9575cd');
+    rect(ctx, 20, 40, 40, 4, '#9575cd'); rect(ctx, 20, 44, 40, 1, '#4527a0');
+    rect(ctx, 18, 45, 2, 1, '#3e2723'); rect(ctx, 60, 45, 2, 1, '#3e2723');
+    const droop = (t % 3200) < 1600 ? 2 : 3, oy = STAND_Y + 4;
+    const { tx, ty } = drawCharacter(ctx, STAND_X, oy, {
+      face, headDy: droop, legL: { grid: 'legSquat', dy: -2, dx: -1 }, legR: { grid: 'legSquat', dy: -2 }, armL: { dy: 1 },
+    });
+    rect(ctx, tx + 12, ty + 7, 3, 4, '#263238');
+    rect(ctx, tx + 13, ty + 8, 1, 2, every(t, 400) ? '#80deea' : '#4dd0e1');
+    if (tv) {
+      const tvc = ['rgba(100,181,246,.22)', 'rgba(239,83,80,.18)', 'rgba(255,241,118,.2)', 'rgba(129,199,132,.2)'][every(t, 700, 4)];
+      ctx.fillStyle = tvc; ctx.fillRect(14, 16, 52, 30);
+      rect(ctx, 66, 36, 10, 6, '#ef5350'); rect(ctx, 67, 35, 8, 2, '#fff8e1');          // popcorn
+      for (let i = 0; i < 4; i++) rect(ctx, 67 + i * 2, 34 - (i % 2), 1, 1, '#fffde7');
+    } else {
+      const n = every(t, 500, 4);
+      for (let i = 0; i < n; i++) rect(ctx, STAND_X + 17 + i * 3, oy - 3, 2, 2, '#8b5524');
+    }
+  }
+
+  // Old pose names (saved data, custom skills) map onto the new animations.
+  const ALIASES = { desk: 'studying', run: 'running', walk: 'walking' };
+  const resolve = name => ANIMS[name] ? name : (ALIASES[name] && ANIMS[ALIASES[name]] ? ALIASES[name] : 'idle');
+
+  /* ---------- Particles (level-up sparkles, penalty drops) ---------- */
+  const particles = [];
+  function burst(kind) {
+    const colors = kind === 'up' ? ['#ffd54f', '#ff9f43', '#ffffff', '#81c784'] : ['#e53935', '#8b5524'];
+    for (let i = 0; i < 26; i++) {
+      particles.push({
+        x: 40 + (Math.random() - 0.5) * 20, y: 30 + (Math.random() - 0.5) * 16,
+        vx: (Math.random() - 0.5) * 0.9, vy: kind === 'up' ? -Math.random() * 0.9 - 0.2 : Math.random() * 0.5 + 0.1,
+        life: 50 + Math.random() * 30, c: colors[i % colors.length],
+      });
+    }
+  }
+  function drawParticles(ctx) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.life--;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      rect(ctx, p.x, p.y, 1, 1, p.c);
+    }
+  }
+
+  /* =====================================================================
+   * RAGDOLL — grab Buddy with the mouse/finger and throw him around.
+   * ---------------------------------------------------------------------
+   * Verlet physics: 7 points (head, neck, pelvis, hands, feet) joined by
+   * distance constraints. Body-part sprites are drawn rotated between the
+   * points. Walls, ceiling and floor bounce him back. When he comes to
+   * rest he is dizzy for a moment, then stands back up.
+   * Events (for sounds/speech): grab, throw(v), bonk(v), land, getup.
+   * ===================================================================== */
+  const RAG = {
+    GRAVITY: 0.2, DAMPING: 0.992, BOUNCE: 0.55, FRICTION: 0.82, ITERATIONS: 8,
+    REST_FRAMES: 70, GETUP_FRAMES: 28, GRAB_RADIUS: 10,
+  };
+  const listeners = [];
+  const emit = (type, v) => listeners.forEach(fn => { try { fn(type, v); } catch (e) { /* ignore */ } });
+
+  let rag = null;              // active ragdoll state, or null
+  const partCanvas = {};
+  function partImage(name, flip, face) {
+    const key = name + flip + (face || '');
+    let c = partCanvas[key];
+    const g = transformed(name, 0, flip);
+    if (!c) { c = partCanvas[key] = Object.assign(document.createElement('canvas'), { width: g[0].length, height: g.length }); }
+    const x = c.getContext('2d');
+    x.clearRect(0, 0, c.width, c.height);
+    blit(x, name, 0, 0, { flip });
+    if (face) for (const [fx, fy, w, h, col] of FACES[face]) rect(x, fx, fy, w, h, PAL[col]);
+    return c;
+  }
+
+  function standingPoints() {
+    const ox = STAND_X, oy = STAND_Y;
+    return {
+      head: [ox + 8, oy + 7, 7], neck: [ox + 8, oy + 14, 2], pelvis: [ox + 8, oy + 21, 2],
+      handL: [ox + 1, oy + 22, 1.5], handR: [ox + 15, oy + 22, 1.5], footL: [ox + 5, oy + 26, 1.5], footR: [ox + 11, oy + 26, 1.5],
+    };
+  }
+  const LINKS = [['head', 'neck'], ['neck', 'pelvis'], ['head', 'pelvis'], ['neck', 'handL'], ['neck', 'handR'],
+    ['pelvis', 'footL'], ['pelvis', 'footR'], ['handL', 'pelvis', 0.4], ['handR', 'pelvis', 0.4]];
+
+  function startRagdoll() {
+    const pts = {};
+    for (const [k, [x, y, r]] of Object.entries(standingPoints())) pts[k] = { x, y, px: x, py: y, r };
+    const links = LINKS.map(([a, b, stiff = 1]) => ({ a, b, stiff, len: Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y) }));
+    rag = { pts, links, grabbed: null, still: 0, getup: 0, dizzy: 0, bonkCd: 0, mx: 0, my: 0, vx: 0, vy: 0, landed: false };
+  }
+
+  function stepRagdoll() {
+    const P = rag.pts;
+    let impact = 0;
+    for (const p of Object.values(P)) {                       // integrate
+      const vx = (p.x - p.px) * RAG.DAMPING, vy = (p.y - p.py) * RAG.DAMPING;
+      p.px = p.x; p.py = p.y;
+      p.x += vx; p.y += vy + RAG.GRAVITY;
+    }
+    if (rag.grabbed) {                                        // the grabbed point follows the pointer
+      const g = P[rag.grabbed];
+      g.x = rag.mx; g.y = rag.my; g.px = rag.mx - rag.vx; g.py = rag.my - rag.vy;
+    }
+    for (let it = 0; it < RAG.ITERATIONS; it++) {
+      for (const l of rag.links) {                            // keep limbs attached
+        const a = P[l.a], b = P[l.b];
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.001;
+        const diff = (d - l.len) / d * 0.5 * l.stiff;
+        const aFixed = rag.grabbed === l.a, bFixed = rag.grabbed === l.b;
+        const ka = aFixed ? 0 : bFixed ? 2 : 1, kb = bFixed ? 0 : aFixed ? 2 : 1;
+        a.x += dx * diff * ka; a.y += dy * diff * ka;
+        b.x -= dx * diff * kb; b.y -= dy * diff * kb;
+      }
+      for (const [k, p] of Object.entries(P)) {               // walls, ceiling, floor
+        if (rag.grabbed === k) continue;
+        const vx = p.x - p.px, vy = p.y - p.py;
+        if (p.y > FLOOR - p.r) { p.y = FLOOR - p.r; p.py = p.y + vy * RAG.BOUNCE; p.px = p.x - vx * RAG.FRICTION; impact = Math.max(impact, Math.abs(vy)); }
+        if (p.y < p.r) { p.y = p.r; p.py = p.y + vy * RAG.BOUNCE; impact = Math.max(impact, Math.abs(vy)); }
+        if (p.x < p.r) { p.x = p.r; p.px = p.x + vx * RAG.BOUNCE; impact = Math.max(impact, Math.abs(vx)); }
+        if (p.x > W - p.r) { p.x = W - p.r; p.px = p.x + vx * RAG.BOUNCE; impact = Math.max(impact, Math.abs(vx)); }
+      }
+    }
+    rag.bonkCd = Math.max(0, rag.bonkCd - 1);
+    if (impact > 1.1 && rag.bonkCd === 0) { emit('bonk', impact); rag.bonkCd = 6; if (impact > 3) burstAt(P.head.x, P.head.y, 'hit'); }
+
+    const speed = Math.max(...Object.values(P).map(p => Math.hypot(p.x - p.px, p.y - p.py)));
+    rag.speed = speed;
+    if (!rag.grabbed && speed < 0.12) rag.still++; else rag.still = 0;
+    if (rag.still === 20 && !rag.landed) { rag.landed = true; rag.dizzy = 1; emit('land'); }
+    if (rag.still >= RAG.REST_FRAMES && !rag.getup) { rag.getup = 1; emit('getup'); }
+    if (rag.getup) {                                          // ease back to standing, then hand back to the animation
+      const target = standingPoints(), k = rag.getup / RAG.GETUP_FRAMES;
+      for (const [n, p] of Object.entries(P)) {
+        p.x += (target[n][0] - p.x) * (0.08 + k * 0.4); p.y += (target[n][1] - p.y) * (0.08 + k * 0.4);
+        p.px = p.x; p.py = p.y;
+      }
+      if (++rag.getup > RAG.GETUP_FRAMES) rag = null;
+    }
+  }
+
+  function drawPart(c, img, x, y, angle, ox, oy) {
+    c.save(); c.translate(Math.round(x), Math.round(y)); c.rotate(angle); c.drawImage(img, ox, oy); c.restore();
+  }
+  function drawRagdoll(c, t) {
+    const P = rag.pts;
+    const tdx = P.pelvis.x - P.neck.x, tdy = P.pelvis.y - P.neck.y, tl = Math.hypot(tdx, tdy) || 1;
+    const ux = tdx / tl, uy = tdy / tl, px = -uy, py = ux;        // torso axis + perpendicular
+    const torsoA = Math.atan2(tdy, tdx) - Math.PI / 2;
+    const limb = (from, to, img, w) => drawPart(c, img, from[0], from[1], Math.atan2(to.y - from[1], to.x - from[0]) - Math.PI / 2, -Math.floor(w / 2), 0);
+
+    const face = rag.grabbed || rag.speed > 1.5 ? 'shock' : rag.landed && !rag.getup ? 'dizzy' : rag.getup ? 'smile' : 'shock';
+    limb([P.pelvis.x + px * 3, P.pelvis.y + py * 3], P.footL, partImage('leg', false), 4);
+    limb([P.pelvis.x - px * 3, P.pelvis.y - py * 3], P.footR, partImage('leg', true), 4);
+    drawPart(c, partImage('torso', false), P.neck.x, P.neck.y, torsoA, -6, 0);
+    limb([P.neck.x + px * 5 + ux, P.neck.y + py * 5 + uy], P.handL, partImage('arm', false), 4);
+    limb([P.neck.x - px * 5 + ux, P.neck.y - py * 5 + uy], P.handR, partImage('arm', true), 4);
+    const headA = Math.atan2(P.head.y - P.neck.y, P.head.x - P.neck.x) + Math.PI / 2;
+    drawPart(c, partImage('head', false, face), P.head.x, P.head.y, headA, -8, -7);
+
+    if (face === 'dizzy') for (let i = 0; i < 3; i++) {       // stars circling the head
+      const a = t / 160 + i * 2.1;
+      rect(c, P.head.x + Math.cos(a) * 9, P.head.y - 8 + Math.sin(a) * 3, 1, 1, '#ffeb3b');
+    }
+    if (rag.grabbed) { const g = P[rag.grabbed]; rect(c, g.x - 1, g.y - 1, 3, 3, 'rgba(255,255,255,.5)'); }
+  }
+
+  /* ---------- Pointer handling ---------- */
+  function attachPointer(canvas) {
+    canvas.style.touchAction = 'none';
+    const toLogical = e => {
+      const r = canvas.getBoundingClientRect();
+      return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height];
+    };
+    let last = null;
+    canvas.addEventListener('pointerdown', e => {
+      const [x, y] = toLogical(e);
+      if (!rag) {
+        if (x < STAND_X - 8 || x > STAND_X + 24 || y < STAND_Y - 8 || y > FLOOR + 2) return;   // only when clicking on Buddy
+        startRagdoll();
+      }
+      let best = null, bd = Infinity;
+      for (const [k, p] of Object.entries(rag.pts)) { const d = Math.hypot(p.x - x, p.y - y) - p.r; if (d < bd) { bd = d; best = k; } }
+      if (bd > RAG.GRAB_RADIUS) return;
+      rag.grabbed = best; rag.mx = x; rag.my = y; rag.vx = rag.vy = 0; rag.getup = 0; rag.still = 0; rag.landed = false;
+      last = { x, y, t: performance.now() };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
+      emit('grab');
+      e.preventDefault();
+    });
+    canvas.addEventListener('pointermove', e => {
+      const [x, y] = toLogical(e);
+      if (rag && rag.grabbed) {
+        const now = performance.now(), dt = Math.max(1, now - last.t) / 16.7;
+        rag.vx = rag.vx * 0.5 + ((x - last.x) / dt) * 0.5; rag.vy = rag.vy * 0.5 + ((y - last.y) / dt) * 0.5;
+        rag.mx = x; rag.my = y; last = { x, y, t: now };
+      } else {
+        const over = rag ? Object.values(rag.pts).some(p => Math.hypot(p.x - x, p.y - y) < p.r + 4)
+          : x > STAND_X - 8 && x < STAND_X + 24 && y > STAND_Y - 8 && y < FLOOR + 2;
+        canvas.style.cursor = over ? 'grab' : '';
+      }
+    });
+    const release = e => {
+      if (!rag || !rag.grabbed) return;
+      const max = 9, v = Math.hypot(rag.vx, rag.vy), k = v > max ? max / v : 1;
+      const g = rag.pts[rag.grabbed];
+      g.px = g.x - rag.vx * k; g.py = g.y - rag.vy * k;
+      rag.grabbed = null;
+      canvas.style.cursor = 'grab';
+      emit('throw', v);
+      try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* already released */ }
+    };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+  }
+
+  function burstAt(x, y, kind) {
+    const colors = kind === 'hit' ? ['#ffffff', '#ffeb3b'] : ['#ffd54f'];
+    for (let i = 0; i < 8; i++) particles.push({ x, y, vx: (Math.random() - 0.5) * 1.6, vy: (Math.random() - 0.5) * 1.6, life: 14 + Math.random() * 8, c: colors[i % colors.length] });
+  }
+
+  /* ---------- Loop ---------- */
+  let ctx, current = { pose: 'idle', face: 'neutral', alert: false }, preview = null, showing = 'idle';
+  const SHOWCASE_MS = 3500;
+  const SHOWCASE = Object.keys(ANIMS).filter(k => !['idle', 'lazy'].includes(k));
+
+  function init(canvas) {
+    ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    attachPointer(canvas);
+    const frame = t => {
+      const s = preview || current;
+      // "showcase": play every skill animation in turn (SHOWCASE_MS each) with its own default face.
+      const show = s.pose === 'showcase';
+      const name = show ? SHOWCASE[Math.floor(t / SHOWCASE_MS) % SHOWCASE.length] : resolve(s.pose);
+      const anim = ANIMS[name], face = show || !FACES[s.face] ? anim.face : s.face;
+      showing = name;
+      const hr = new Date().getHours(), night = hr < 6 || hr >= 20;
+      ctx.clearRect(0, 0, W, H);
+      SCENES[anim.scene](ctx, t, { night, alert: s.alert, speed: rag ? 0 : anim.speed || 0 });
+      if (night && anim.scene !== 'bedroom') { ctx.fillStyle = 'rgba(20,10,50,.15)'; ctx.fillRect(0, 0, W, H); }
+      if (rag) { stepRagdoll(); if (rag) drawRagdoll(ctx, t); else anim.draw(ctx, t, face); }
+      else anim.draw(ctx, t, face);
+      if (show) {                                              // quick fade between animations
+        const k = (t % SHOWCASE_MS) / SHOWCASE_MS, edge = Math.min(k, 1 - k) * SHOWCASE_MS;
+        if (edge < 180) { ctx.fillStyle = `rgba(251,241,223,${(1 - edge / 180).toFixed(2)})`; ctx.fillRect(0, 0, W, H); }
+      }
+      drawParticles(ctx);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  return {
+    init,
+    set(pose, face, alert) { current = { pose, face, alert: !!alert }; },
+    preview(pose, face) { preview = pose ? { pose, face, alert: false } : null; },
+    burst,
+    on: fn => listeners.push(fn),
+    isRagdoll: () => !!rag,
+    has: name => !!ANIMS[name],
+    resolve,
+    label: name => name === 'showcase' ? 'Showing off' : ANIMS[resolve(name)].label,
+    showing: () => showing,
+    defaultFace: name => ANIMS[resolve(name)].face,
+    POSES: Object.keys(ANIMS),
+    FACES: Object.keys(FACES),
+  };
+})();

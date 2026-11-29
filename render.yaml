@@ -1,0 +1,25 @@
+# One-click hosting on Render (render.com): New + > Blueprint > pick this repo.
+# Only the secret OPENROUTER_API_KEY is asked for during setup; never commit it.
+services:
+  - type: web
+    name: level-up-journal
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: PUBLIC
+        value: "1"
+      - key: NODE_VERSION
+        value: "22"
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: QWEN_MODEL
+        value: qwen/qwen3.7-flash
+      - key: DAILY_LIMIT_PER_DEVICE
+        value: "5"
+      - key: DAILY_LIMIT_PER_IP
+        value: "20"
+      - key: DAILY_LIMIT_TOTAL
+        value: "2000"

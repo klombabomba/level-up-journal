@@ -1,0 +1,224 @@
+/* =====================================================================
+ * Level Up server — zero dependencies (Node 20.12+).
+ *
+ *  GET  /             -> the app (index.html, css, js, icons)
+ *  GET  /api/health   -> is the AI configured? how many replies are left today?
+ *  POST /api/entry    -> { text, name, topics } -> AI reads the journal entry
+ *
+ * The browser never sees the API key and never sends a prompt: this server
+ * builds the prompt from ai-prompt.txt, so the endpoint can only be used for
+ * journal entries (not as a free general chatbot on your bill).
+ *
+ * MODES
+ *   node server.js           this PC only, no limits (personal use)
+ *   node server.js --lan     phones on the same Wi-Fi, no limits
+ *   PUBLIC=1 node server.js  hosted on the internet: listens on 0.0.0.0, trusts
+ *                            the host's proxy for the user's IP, and enforces caps
+ *
+ * SETTINGS (environment variables, or a .env file next to this script)
+ *   OPENROUTER_API_KEY     OpenRouter key (preferred when present)
+ *   QWEN_MODEL             default qwen/qwen3.7-flash
+ *   QWEN_REASONING         "on" lets the model think first (slower, pricier). Default off.
+ *   GEMINI_API_KEY         Google AI Studio key (used if no OpenRouter key)
+ *   GEMINI_MODEL           default gemini-flash-lite-latest
+ *   GEMINI_FALLBACK_MODEL  tried once when the main model is busy
+ *   QWEN_API_KEY           Alibaba Cloud DashScope key (+ QWEN_BASE_URL)
+ *   PORT                   default 5173 (hosts usually set this)
+ *
+ *   Public-mode caps (AI replies; after that the app uses its offline reader):
+ *   DAILY_LIMIT_PER_DEVICE default 5    per browser/phone per day
+ *   DAILY_LIMIT_PER_IP     default 20   per internet connection per day
+ *   DAILY_LIMIT_TOTAL      default 2000 for the whole app per day (your wallet guard)
+ *   MIN_SECONDS_BETWEEN    default 3    per connection
+ * ===================================================================== */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = __dirname;
+try { process.loadEnvFile(path.join(ROOT, '.env')); } catch (e) { /* no .env file: use real env vars */ }
+const env = process.env;
+
+/* ---------- Provider: OpenRouter > Gemini > DashScope ---------- */
+const OPENROUTER = !!env.OPENROUTER_API_KEY;
+const GEMINI_KEY = env.GEMINI_API_KEY || env.GOOGLE_API_KEY || '';
+const GEMINI = !OPENROUTER && !!GEMINI_KEY;
+const KEY = OPENROUTER ? env.OPENROUTER_API_KEY : GEMINI ? GEMINI_KEY : (env.QWEN_API_KEY || env.DASHSCOPE_API_KEY || '');
+const BASE = (OPENROUTER ? 'https://openrouter.ai/api/v1'
+  : GEMINI ? 'https://generativelanguage.googleapis.com/v1beta/openai'
+  : env.QWEN_BASE_URL || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1').replace(/\/+$/, '');
+const MODEL = OPENROUTER ? (env.QWEN_MODEL || 'qwen/qwen3.7-flash')
+  : GEMINI ? (env.GEMINI_MODEL || 'gemini-flash-lite-latest')
+  : (env.QWEN_MODEL || 'qwen-plus');
+const FALLBACK_MODEL = GEMINI ? (env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite') : '';
+const PROVIDER = OPENROUTER ? 'OpenRouter' : GEMINI ? 'Google AI Studio' : 'DashScope';
+
+/* ---------- Mode ---------- */
+const PUBLIC = env.PUBLIC === '1';
+const LAN = PUBLIC || process.argv.includes('--lan') || env.LAN === '1';
+const PORT = Number(env.PORT) || 5173;
+const LIMITS = {
+  device: Number(env.DAILY_LIMIT_PER_DEVICE) || 5,
+  ip: Number(env.DAILY_LIMIT_PER_IP) || 20,
+  total: Number(env.DAILY_LIMIT_TOTAL) || 2000,
+  gapMs: (Number(env.MIN_SECONDS_BETWEEN) || 3) * 1000,
+};
+const PROMPT = fs.readFileSync(path.join(ROOT, 'ai-prompt.txt'), 'utf8');
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
+};
+// Only these files/folders are ever served.
+const PUBLIC_FILES = /^(index\.html|manifest\.webmanifest|(css|js|icons)\/[\w.-]+)$/;
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "default-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'",
+};
+
+function send(res, status, body, type = 'application/json', extra = {}) {
+  res.writeHead(status, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store' }, SECURITY_HEADERS, extra));
+  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+}
+
+function readBody(req, limit = 32 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > limit) { reject(new Error('Body too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+/* ---------- Daily caps (public mode). In memory: they also reset if the server restarts. ---------- */
+const utcDay = () => new Date().toISOString().slice(0, 10);
+const usage = { day: utcDay(), device: new Map(), ip: new Map(), last: new Map(), total: 0 };
+function rollDay() {
+  if (usage.day !== utcDay()) { usage.day = utcDay(); usage.device.clear(); usage.ip.clear(); usage.last.clear(); usage.total = 0; }
+}
+// Behind a host's proxy, use the IP the proxy saw: Cloudflare's header, else the LAST X-Forwarded-For
+// entry (the one the host added). The first entry can be faked by the visitor.
+function clientIp(req) {
+  if (PUBLIC) {
+    const cf = req.headers['cf-connecting-ip'];
+    if (cf) return String(cf).trim();
+    const fwd = req.headers['x-forwarded-for'];
+    if (fwd) return String(fwd).split(',').pop().trim();
+  }
+  return (req.socket.remoteAddress || '').trim();
+}
+function deviceId(req) {
+  const id = String(req.headers['x-device-id'] || '');
+  return /^[a-f0-9-]{36}$/.test(id) ? id : 'none';
+}
+function quotaFor(req) {
+  if (!PUBLIC) return null;
+  rollDay();
+  const used = usage.device.get(deviceId(req)) || 0;
+  return { limit: LIMITS.device, remaining: Math.max(0, LIMITS.device - used) };
+}
+// Returns null if allowed, or a reason string.
+function checkLimits(req) {
+  if (!PUBLIC) return null;
+  rollDay();
+  const ip = clientIp(req), dev = deviceId(req), now = Date.now();
+  if (dev === 'none') return 'missing device id';
+  if (now - (usage.last.get(ip) || 0) < LIMITS.gapMs) return 'slow down';
+  if ((usage.device.get(dev) || 0) >= LIMITS.device) return 'daily limit reached';
+  if ((usage.ip.get(ip) || 0) >= LIMITS.ip) return 'daily limit reached';
+  if (usage.total >= LIMITS.total) return 'the app reached its daily AI budget';
+  return null;
+}
+function countUse(req) {
+  if (!PUBLIC) return;
+  const ip = clientIp(req), dev = deviceId(req);
+  usage.last.set(ip, Date.now());
+  usage.device.set(dev, (usage.device.get(dev) || 0) + 1);
+  usage.ip.set(ip, (usage.ip.get(ip) || 0) + 1);
+  usage.total++;
+}
+
+/* ---------- Build the prompt from the user's skills (sanitised) ---------- */
+const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').slice(0, n).trim();
+function buildMessages(body) {
+  const text = clean(body.text, 2000);
+  const name = clean(body.name, 24) || 'Buddy';
+  const topics = (Array.isArray(body.topics) ? body.topics : []).slice(0, 40)
+    .filter(t => t && /^[a-z0-9-]{1,40}$/.test(t.id))
+    .map(t => `- ${t.id}: ${clean(t.name, 40)} (keywords: ${(Array.isArray(t.keywords) ? t.keywords : []).slice(0, 6).map(k => clean(k, 30)).join(', ')})`);
+  if (!text || !topics.length) return null;
+  const system = PROMPT.replace('{{NAME}}', name).replace('{{SKILLS}}', topics.join('\n'));
+  return [{ role: 'system', content: system }, { role: 'user', content: text }];
+}
+
+async function callAI(messages) {
+  const payload = { messages, temperature: 0.2, max_tokens: 400 };
+  if (OPENROUTER && env.QWEN_REASONING !== 'on') payload.reasoning = { enabled: false };
+  if (!OPENROUTER && !GEMINI) payload.response_format = { type: 'json_object' };
+  const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY };
+  if (OPENROUTER) { headers['HTTP-Referer'] = env.PUBLIC_URL || 'http://localhost:' + PORT; headers['X-Title'] = 'Level Up Journal'; }
+  const call = model => fetch(BASE + '/chat/completions', {
+    method: 'POST', headers, body: JSON.stringify(Object.assign({ model }, payload)), signal: AbortSignal.timeout(30000),
+  });
+  let r = await call(MODEL);
+  if ((r.status === 429 || r.status === 503) && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL) r = await call(FALLBACK_MODEL);
+  if (!r.ok) throw Object.assign(new Error('AI provider HTTP ' + r.status), { status: r.status });
+  const j = await r.json();
+  const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if (typeof content !== 'string') throw new Error('Empty AI reply');
+  return content;
+}
+
+async function entryRoute(req, res) {
+  if (!KEY) return send(res, 503, { error: 'AI is not configured on this server' });
+  const blocked = checkLimits(req);
+  if (blocked) return send(res, 429, { error: blocked, quota: quotaFor(req) });
+  let body;
+  try { body = JSON.parse(await readBody(req)); } catch (e) { return send(res, 400, { error: 'Bad request' }); }
+  const messages = buildMessages(body);
+  if (!messages) return send(res, 400, { error: 'text and topics required' });
+  countUse(req);                                 // count before calling, so parallel spam can't slip through
+  try {
+    const content = await callAI(messages);
+    send(res, 200, { content, quota: quotaFor(req) });
+  } catch (e) {
+    // Never log or echo journal text: entries are private.
+    console.error('AI call failed:', e.message);
+    send(res, 502, { error: 'AI is unavailable right now', quota: quotaFor(req) });
+  }
+}
+
+function serveStatic(req, res, pathname) {
+  let rel;
+  try { rel = decodeURIComponent(pathname).replace(/^\/+/, '') || 'index.html'; } catch (e) { return send(res, 400, 'Bad path', 'text/plain'); }
+  if (!PUBLIC_FILES.test(rel)) return send(res, 404, 'Not found', 'text/plain');
+  const file = path.join(ROOT, rel);
+  fs.readFile(file, (err, data) => {
+    if (err) return send(res, 404, 'Not found', 'text/plain');
+    send(res, 200, data, TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      { 'Cache-Control': rel === 'index.html' ? 'no-cache' : 'public, max-age=300' });
+  });
+}
+
+http.createServer((req, res) => {
+  const { pathname } = new URL(req.url, 'http://localhost');
+  if (pathname === '/api/health') return send(res, 200, { ai: !!KEY, model: PUBLIC ? undefined : MODEL, quota: quotaFor(req) });
+  if (pathname === '/api/entry' && req.method === 'POST') return entryRoute(req, res);
+  if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, pathname);
+  send(res, 405, 'Method not allowed', 'text/plain');
+}).listen(PORT, LAN ? '0.0.0.0' : '127.0.0.1', () => {
+  console.log(`Level Up running at http://localhost:${PORT}${PUBLIC ? '  (PUBLIC mode)' : ''}`);
+  if (LAN && !PUBLIC) {
+    const ips = Object.values(require('os').networkInterfaces()).flat()
+      .filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
+    console.log('On your iPhone (same Wi-Fi), open in Safari:');
+    ips.forEach(ip => console.log(`   http://${ip}:${PORT}`));
+    console.log('Then tap Share -> Add to Home Screen.');
+  }
+  if (PUBLIC) console.log(`Caps: ${LIMITS.device}/device, ${LIMITS.ip}/IP, ${LIMITS.total} total AI replies per day`);
+  console.log(KEY ? `AI enabled via ${PROVIDER} (model ${MODEL})` : 'AI disabled: put OPENROUTER_API_KEY in .env to enable. Using the offline reader.');
+});

@@ -1,0 +1,259 @@
+/* =====================================================================
+ * Game logic: days, storage, XP, levels, penalties, character state.
+ * Pure-ish functions over a single `state` object (saved to localStorage).
+ * ===================================================================== */
+
+/* ---------- Day helpers: a "day" is an integer (local calendar day). ---------- */
+LU.Days = {
+  key(date) { return Math.floor((date.getTime() - date.getTimezoneOffset() * 60000) / 86400000); },
+  label(day, opts) {
+    return new Date(day * 86400000).toLocaleDateString(undefined, Object.assign({ timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }, opts));
+  },
+};
+
+/* ---------- Storage ---------- */
+LU.Store = (function () {
+  const C = LU.CONFIG;
+  const clone = o => JSON.parse(JSON.stringify(o));
+
+  function fresh() {
+    const today = LU.Days.key(new Date());
+    return {
+      version: 1,
+      name: 'Buddy',
+      createdDay: today,
+      penalizedThrough: today - 1, // last day already checked for a missed entry
+      dayOffset: 0,                // test tool: pretend extra days have passed
+      xp: 0,
+      topicXp: {},
+      topics: clone(LU.DEFAULT_TOPICS),
+      entries: [],
+      missed: [],
+      useQwen: true,
+      tuning: {},                  // in-app overrides of CONFIG.XP / CONFIG.PENALTY
+    };
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(C.STORAGE_KEY);
+      if (raw) return Object.assign(fresh(), JSON.parse(raw));
+    } catch (e) { /* storage blocked or corrupt: start fresh */ }
+    return fresh();
+  }
+
+  function save(state) {
+    try { localStorage.setItem(C.STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+  }
+
+  // Copy in-app tuning onto CONFIG so the rest of the code reads one place.
+  const DEFAULTS = { XP: clone(C.XP), PENALTY: clone(C.PENALTY) };
+  function applyTuning(state) {
+    Object.assign(C.XP, clone(DEFAULTS.XP), (state.tuning && state.tuning.XP) || {});
+    Object.assign(C.PENALTY, clone(DEFAULTS.PENALTY), (state.tuning && state.tuning.PENALTY) || {});
+  }
+
+  return { fresh, load, save, applyTuning, clone, DEFAULTS };
+})();
+
+/* ---------- Core rules ---------- */
+LU.Game = (function () {
+  const C = LU.CONFIG;
+
+  const today = state => LU.Days.key(new Date()) + (state.dayOffset || 0);
+  const topicById = (state, id) => state.topics.find(t => t.id === id);
+  const journaledDays = state => new Set(state.entries.map(e => e.day));
+
+  /* Level curve: XP to go from L to L+1 = base * L^GROWTH */
+  function levelInfo(xp, base) {
+    let level = 1, rem = Math.max(0, Math.floor(xp)), need = base;
+    while (rem >= need) { rem -= need; level++; need = Math.round(base * Math.pow(level, C.LEVEL.GROWTH)); }
+    return { level, into: rem, need, progress: need ? rem / need : 0 };
+  }
+  const overallLevel = state => levelInfo(state.xp, C.LEVEL.OVERALL_BASE);
+  const topicLevel = (state, id) => levelInfo(state.topicXp[id] || 0, C.LEVEL.TOPIC_BASE);
+
+  /* How many sessions of a skill in the RARITY window before `day` */
+  function recentSessions(state, topicId, day) {
+    const from = day - C.XP.RARITY_WINDOW_DAYS;
+    return state.entries.filter(e => e.day >= from && e.day <= day && e.activities.some(a => a.topicId === topicId)).length;
+  }
+
+  /* XP for one activity, with a full breakdown for the UI. */
+  function activityXp(state, topic, act, day) {
+    const X = C.XP;
+    const hours = Math.min(Math.max(act.minutes, 0) / 60, X.MAX_HOURS_PER_ACTIVITY);
+    const effHours = Math.min(hours, X.DIMINISH_AFTER_HOURS) + Math.max(0, hours - X.DIMINISH_AFTER_HOURS) * X.DIMINISH_FACTOR;
+    const diff = X.DIFFICULTY_MULT[topic.difficulty] ?? 1;
+    const personal = X.PERSONAL_MULT[topic.feel] ?? 1;
+    const feelMult = X.ENTRY_FEELING_MULT[act.feeling] ?? 1;
+    const sessions = recentSessions(state, topic.id, day);
+    const rule = X.RARITY_RULES.find(r => sessions <= r.maxSessions);
+    const rarity = rule ? rule.mult : 1;
+    const xp = Math.round(X.BASE_PER_HOUR * effHours * diff * personal * feelMult * rarity);
+    return { xp, hours, effHours, diff, personal, feelMult, rarity, rarityLabel: rule ? rule.label : '' };
+  }
+
+  /* Preview without saving (used while typing). */
+  function preview(state, parsed) {
+    const day = today(state);
+    return parsed.activities.map(a => {
+      const t = topicById(state, a.topicId);
+      return t ? Object.assign({}, a, { name: t.name }, activityXp(state, t, a, day)) : null;
+    }).filter(Boolean);
+  }
+
+  /* Save a journal entry and award XP. Returns the stored entry + level-up info. */
+  function addEntry(state, text, parsed) {
+    const day = today(state);
+    const before = overallLevel(state).level;
+    const topicBefore = {};
+    const firstToday = !state.entries.some(e => e.day === day);
+    const cameBack = firstToday ? missedStreak(state) : 0;
+
+    const activities = [];
+    for (const a of parsed.activities) {
+      const t = topicById(state, a.topicId);
+      if (!t) continue;
+      topicBefore[t.id] = topicLevel(state, t.id).level;
+      const b = activityXp(state, t, a, day);
+      activities.push({ topicId: t.id, minutes: a.minutes, assumed: !!a.assumed, feeling: a.feeling || 'neutral', xp: b.xp, breakdown: b });
+    }
+
+    const bonus = firstToday ? C.XP.JOURNAL_BONUS : 0;
+    const total = activities.reduce((s, a) => s + a.xp, 0) + bonus;
+
+    state.xp += total;
+    for (const a of activities) {
+      state.topicXp[a.topicId] = (state.topicXp[a.topicId] || 0) + a.xp;
+      const t = topicById(state, a.topicId);
+      if (a.xp > 0 && t) t.tracked = true; // auto-show skills you actually train
+    }
+
+    const entry = {
+      id: Date.now().toString(36), day, ts: Date.now(), text, mood: parsed.mood || 'neutral',
+      source: parsed.source || 'rules', activities, bonus, total, reply: '',
+    };
+    state.entries.push(entry);
+
+    const after = overallLevel(state).level;
+    const topicUps = activities
+      .filter(a => topicLevel(state, a.topicId).level > topicBefore[a.topicId])
+      .map(a => ({ topicId: a.topicId, level: topicLevel(state, a.topicId).level }));
+    entry.reply = parsed.reply || ruleReply(state, entry, cameBack, after > before, parsed.skipped);
+    return { entry, levelUp: after > before ? after : 0, topicUps, cameBack };
+  }
+
+  /* Consecutive missed days ending yesterday (0 if you journaled today or yesterday). */
+  function missedStreak(state) {
+    const t = today(state), done = journaledDays(state);
+    if (done.has(t)) return 0;
+    let n = 0;
+    for (let d = t - 1; d >= state.createdDay && !done.has(d); d--) n++;
+    return n;
+  }
+
+  function journalStreak(state) {
+    const t = today(state), done = journaledDays(state);
+    let d = done.has(t) ? t : t - 1, n = 0;
+    while (done.has(d)) { n++; d--; }
+    return n;
+  }
+
+  /* Apply penalties for every un-journaled day between the last check and yesterday. */
+  function applyPenalties(state) {
+    const P = C.PENALTY, t = today(state), done = journaledDays(state), out = [];
+    for (let d = Math.max(state.penalizedThrough + 1, state.createdDay); d < t; d++) {
+      if (done.has(d)) continue;
+      let streak = 1;
+      while (d - streak >= state.createdDay && !done.has(d - streak)) streak++;
+      const amount = Math.min(P.MAX_PER_DAY, Math.round(P.BASE_XP * (1 + P.ESCALATION * (streak - 1))));
+      const lost = Math.min(state.xp, amount);
+      state.xp -= lost;
+      let topicLoss = 0;
+      for (const id of Object.keys(state.topicXp)) {
+        const dec = Math.min(state.topicXp[id], P.TOPIC_DECAY_XP);
+        state.topicXp[id] -= dec; topicLoss += dec;
+      }
+      const rec = { day: d, xp: lost, amount, streak, topicLoss };
+      state.missed.push(rec); out.push(rec);
+    }
+    state.penalizedThrough = Math.max(state.penalizedThrough, t - 1);
+    return out;
+  }
+
+  /* Decide pose + face + caption from today's entries / missed days. */
+  function characterState(state) {
+    const t = today(state);
+    const todays = state.entries.filter(e => e.day === t);
+    if (todays.length) {
+      const agg = {};
+      for (const e of todays) for (const a of e.activities) {
+        agg[a.topicId] = agg[a.topicId] || { xp: 0, minutes: 0 };
+        agg[a.topicId].xp += a.xp; agg[a.topicId].minutes += a.minutes;
+      }
+      const ids = Object.keys(agg).sort((x, y) => (agg[y].xp - agg[x].xp) || (agg[y].minutes - agg[x].minutes));
+      const top = ids.length ? topicById(state, ids[0]) : null;
+      const pose = top ? top.pose : 'idle';
+      const mood = todays[todays.length - 1].mood;
+      const face = { happy: 'smile', sad: 'sad', tired: 'lazy' }[mood] || C.POSE_DEFAULT_FACE[pose] || LU.Sprite.defaultFace(pose);
+      const caption = top ? `Today: ${top.name} · ${fmtMinutes(agg[top.id].minutes)} · mood ${mood}` : `Journaled today · mood ${mood}`;
+      return { pose, face, caption, say: todays[todays.length - 1].reply, alert: false };
+    }
+    const missed = missedStreak(state);
+    const CH = C.CHARACTER;
+    if (missed >= CH.SLEEP_AFTER_MISSED)
+      return { pose: 'sleep', face: 'sleep', alert: true, caption: `${missed} days without a journal entry`, say: `Zzz… ${missed} days without you. Write something to wake me up!` };
+    if (missed >= CH.SAD_AFTER_MISSED)
+      return { pose: 'lazy', face: 'sad', alert: true, caption: `Missed ${missed} day${missed > 1 ? 's' : ''} · losing XP`, say: `You skipped ${missed === 1 ? 'yesterday' : missed + ' days'}… I lost XP. Tell me what you did today?` };
+    // No entry yet today: Buddy cycles through every animation until you write one.
+    return { pose: 'showcase', face: 'auto', alert: false, caption: 'Waiting for today\'s entry', say: 'Hey! What did you do today? Write it in the journal.' };
+  }
+
+  /* Short in-character reply when the AI is not used.
+   * Talks like a friend: reacts to the feeling first, stays short,
+   * and never hands out tips or plans (the XP numbers are shown elsewhere). */
+  const pick = list => list[Math.floor(Math.random() * list.length)];
+  function ruleReply(state, entry, cameBack, leveled, skipped) {
+    const parts = [];
+    const nameOf = id => ((topicById(state, id) || {}).name || id).toLowerCase();
+    const best = entry.activities.filter(a => a.xp > 0).sort((a, b) => b.xp - a.xp)[0];
+    const missedOne = skipped && skipped.length ? nameOf(skipped[0]) : '';
+
+    if (cameBack) parts.push(pick(['There you are! I missed you.', 'Hey, you\'re back. I missed you.']));
+
+    // 1. The feeling comes first.
+    if (entry.mood === 'sad') parts.push(pick(['Aw, sounds like a heavy day.', 'That sounds rough. I\'m glad you told me.', 'Sorry today felt like that.']));
+    else if (entry.mood === 'tired' && !best) parts.push(missedOne
+      ? pick([`Some days the ${missedOne} just doesn't happen, and that's okay.`, `Ugh, those lazy days. Skipping ${missedOne} once doesn't undo you.`])
+      : pick(['One of those slow days, huh. That happens.', 'Lazy days happen to everyone, honestly.']));
+    else if (entry.mood === 'tired') parts.push(pick(['You sound wiped.', 'Tired but you still showed up.']));
+    else if (missedOne && !best) parts.push(pick([`No ${missedOne} today? That's alright, tomorrow's a new page.`, `Okay, a day off from ${missedOne}. It happens.`]));
+
+    // 2. Then a little reaction to what they did, if anything.
+    if (best) {
+      const n = nameOf(best.topicId);
+      if (best.feeling === 'hard') parts.push(pick([`And you still pushed through the ${n}. Proud of you.`, `${cap(n)} was tough and you did it anyway.`]));
+      else if (best.breakdown.rarity > 1) parts.push(pick([`Ooh, ${n}! Love to see it.`, `Some ${n} today, nice.`]));
+      else if (entry.mood === 'happy') parts.push(pick([`Love this. ${cap(n)} looks good on you.`, `A good ${n} day!`]));
+      else parts.push(pick([`Nice, ${fmtMinutes(best.minutes)} of ${n}.`, `${cap(n)} done. Good stuff.`]));
+    } else if (!parts.length) {
+      parts.push(pick(['Thanks for telling me about your day.', 'I\'m listening. Thanks for writing.']));
+    }
+
+    if (leveled) parts.push('We leveled up!');
+    return parts.join(' ');
+  }
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+  function fmtMinutes(min) {
+    if (min < 60) return `${min} min`;
+    const h = Math.floor(min / 60), m = min % 60;
+    return m ? `${h}h ${m}m` : `${h}h`;
+  }
+
+  return {
+    today, topicById, levelInfo, overallLevel, topicLevel, activityXp, preview, addEntry,
+    applyPenalties, missedStreak, journalStreak, characterState, fmtMinutes, journaledDays,
+  };
+})();

@@ -1,0 +1,115 @@
+/* =====================================================================
+ * Chiptune sound effects, synthesized live with the Web Audio API.
+ * No audio files: every sound is a few oscillators / noise bursts with
+ * pitch sweeps and envelopes. Tweak the recipes in SOUNDS below.
+ * Mute state is remembered per browser.
+ * ===================================================================== */
+LU.Sfx = (function () {
+  const KEY = 'levelup.sfx.muted';
+  let ac = null, master = null, noiseBuf = null;
+  let muted = false;
+  try { muted = localStorage.getItem(KEY) === '1'; } catch (e) { /* storage blocked */ }
+
+  function audio() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC();
+      master = ac.createGain(); master.gain.value = 0.32;
+      const comp = ac.createDynamicsCompressor();
+      master.connect(comp); comp.connect(ac.destination);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+
+  /* One oscillator note with a pitch sweep and a quick envelope. */
+  function tone({ type = 'square', f0 = 440, f1 = f0, dur = 0.1, vol = 0.25, delay = 0, slide = 'exp' }) {
+    const a = audio(); if (!a) return;
+    const t = a.currentTime + delay;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) slide === 'exp' ? o.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), t + dur) : o.frequency.linearRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+
+  /* Filtered noise burst (whooshes, thuds, sparkle). */
+  function noise({ dur = 0.15, vol = 0.2, f0 = 1500, f1 = f0, q = 1.2, delay = 0, type = 'bandpass' }) {
+    const a = audio(); if (!a) return;
+    const t = a.currentTime + delay;
+    const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = noiseBuf;
+    f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(f1, 20), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  }
+
+  const arp = (notes, step, opts = {}) => notes.forEach((f, i) => tone(Object.assign({ f0: f, dur: step * 1.6, delay: i * step }, opts)));
+
+  /* ---------- Sound recipes ---------- */
+  const SOUNDS = {
+    // UI
+    click: () => { tone({ f0: 900, f1: 1500, dur: 0.05, vol: 0.18 }); tone({ type: 'triangle', f0: 1800, dur: 0.04, vol: 0.1, delay: 0.03 }); },
+    tab: () => { tone({ type: 'square', f0: 660, dur: 0.05, vol: 0.16 }); tone({ type: 'square', f0: 990, dur: 0.07, vol: 0.16, delay: 0.045 }); },
+    chip: () => { tone({ type: 'triangle', f0: 1400, f1: 2200, dur: 0.06, vol: 0.2 }); noise({ dur: 0.04, vol: 0.05, f0: 6000, delay: 0.01 }); },
+    link: () => tone({ type: 'triangle', f0: 1200, f1: 800, dur: 0.05, vol: 0.15 }),
+    open: () => arp([520, 780, 1040], 0.04, { type: 'triangle', vol: 0.16 }),
+    close: () => arp([1040, 780, 520], 0.04, { type: 'triangle', vol: 0.16 }),
+    toggleOn: () => { tone({ f0: 500, f1: 1000, dur: 0.08, vol: 0.18 }); tone({ type: 'triangle', f0: 1500, dur: 0.06, vol: 0.12, delay: 0.07 }); },
+    toggleOff: () => tone({ f0: 900, f1: 350, dur: 0.1, vol: 0.18 }),
+    primary: () => { arp([523, 659, 784, 1047], 0.045, { vol: 0.17 }); noise({ dur: 0.25, vol: 0.06, f0: 3000, f1: 9000, delay: 0.1, type: 'highpass' }); },
+    danger: () => { tone({ type: 'sawtooth', f0: 220, f1: 90, dur: 0.25, vol: 0.18 }); tone({ type: 'square', f0: 233, f1: 95, dur: 0.25, vol: 0.1 }); },
+    error: () => { tone({ type: 'square', f0: 180, dur: 0.08, vol: 0.18 }); tone({ type: 'square', f0: 140, dur: 0.12, vol: 0.18, delay: 0.09 }); },
+    type: () => tone({ type: 'square', f0: 1800 + Math.random() * 600, dur: 0.015, vol: 0.04 }),
+
+    // Game events
+    coin: () => { tone({ f0: 988, dur: 0.07, vol: 0.2 }); tone({ f0: 1319, dur: 0.25, vol: 0.2, delay: 0.07 }); },
+    levelUp: () => {
+      arp([523, 659, 784, 1047, 784, 1047, 1319, 1568], 0.075, { vol: 0.18 });
+      arp([262, 330, 392, 523], 0.15, { type: 'triangle', vol: 0.2 });
+      for (let i = 0; i < 6; i++) tone({ type: 'sine', f0: 2500 + Math.random() * 2000, dur: 0.08, vol: 0.06, delay: 0.5 + i * 0.06 });
+    },
+    penalty: () => arp([523, 466, 392, 311, 233], 0.11, { type: 'square', vol: 0.16 }),
+
+    // Ragdoll
+    grab: () => { tone({ type: 'triangle', f0: 250, f1: 800, dur: 0.14, vol: 0.28 }); tone({ type: 'square', f0: 1200, f1: 1600, dur: 0.05, vol: 0.06, delay: 0.1 }); },
+    throw: v => { noise({ dur: 0.3, vol: Math.min(0.25, 0.08 + v * 0.03), f0: 400, f1: 3000, q: 2 }); if (v > 4) tone({ type: 'sine', f0: 600, f1: 1400, dur: 0.35, vol: 0.12, slide: 'lin' }); },
+    bonk: v => {
+      const k = Math.min(1, v / 6);
+      tone({ type: 'square', f0: 140 + k * 120, f1: 50, dur: 0.12 + k * 0.08, vol: 0.12 + k * 0.2 });
+      noise({ dur: 0.08, vol: 0.06 + k * 0.18, f0: 900, f1: 200, type: 'lowpass' });
+      if (k > 0.55) tone({ type: 'triangle', f0: 700 + Math.random() * 300, f1: 300, dur: 0.15, vol: 0.12, delay: 0.02 });
+    },
+    squeak: () => tone({ type: 'sine', f0: 1400, f1: 2400, dur: 0.09, vol: 0.12 }),
+    dizzy: () => [0, 0.16, 0.32].forEach(d => { tone({ type: 'sine', f0: 2200, f1: 2800, dur: 0.07, vol: 0.09, delay: d }); tone({ type: 'sine', f0: 2600, f1: 2000, dur: 0.06, vol: 0.07, delay: d + 0.07 }); }),
+    getUp: () => arp([392, 523, 659], 0.06, { type: 'triangle', vol: 0.18 }),
+  };
+
+  let lastPlay = {};
+  function play(name, arg) {
+    if (muted || !SOUNDS[name]) return;
+    const now = performance.now();
+    if (lastPlay[name] && now - lastPlay[name] < 35) return;     // avoid stacking the same sound
+    lastPlay[name] = now;
+    try { SOUNDS[name](arg); } catch (e) { /* audio not available */ }
+  }
+
+  function setMuted(m) {
+    muted = !!m;
+    try { localStorage.setItem(KEY, muted ? '1' : '0'); } catch (e) { /* ignore */ }
+  }
+
+  return { play, setMuted, isMuted: () => muted, SOUNDS: Object.keys(SOUNDS) };
+})();
