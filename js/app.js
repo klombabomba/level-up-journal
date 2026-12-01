@@ -77,6 +77,18 @@
         <span class="t-xp">${L.into}/${L.need}</span>
       </li>`;
     }).join('') || '<li class="muted">No skills shown. Turn some on in the XP table.</li>';
+    // Bring the skill you just trained into the one-row window.
+    const ul = $('#topicList'), hit = ul.querySelector('li.flash');
+    if (hit) ul.scrollTop = hit.offsetTop;
+    updateSkillsCount();
+  }
+
+  // "2 / 6 ▼" under the Skills title: where you are in the list, and that more is below.
+  function updateSkillsCount() {
+    const ul = $('#topicList'), rows = ul.querySelectorAll('li:not(.muted)'), n = rows.length;
+    if (n < 2 || !rows[0].offsetHeight) { $('#skillsCount').textContent = ''; return; }
+    const i = Math.min(n, Math.round(ul.scrollTop / rows[0].offsetHeight) + 1);
+    $('#skillsCount').textContent = `${i} / ${n}${i < n ? ' ▼ scroll' : ' ▲'}`;
   }
 
   function renderHistory() {
@@ -409,11 +421,26 @@
   });
   $('#submitEntry').addEventListener('click', submit);
 
-  document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
-    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab.dataset.tab));
+  // Screens: Home / Journey (bottom nav), Settings / Skills & XP (header icons; tap again to go back home).
+  const VIEWS = ['home', 'map', 'table', 'settings'];
+  let view = 'home';
+  function showView(name) {
+    view = VIEWS.includes(name) ? name : 'home';
+    for (const v of VIEWS) $('#view-' + v).classList.toggle('active', v === view);
+    document.querySelectorAll('[data-view]').forEach(b => {
+      const on = b.dataset.view === view;
+      if (b.classList.contains('nav-btn')) { if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+      else b.setAttribute('aria-pressed', String(on));
+    });
+    $('#app').classList.toggle('wide', view === 'table' || view === 'settings');
+    window.scrollTo(0, 0);
+    if (view === 'home') updateSkillsCount();
+  }
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+    showView(b.classList.contains('icon-btn') && b.dataset.view === view ? 'home' : b.dataset.view);
   }));
-  $('#manageTopics').addEventListener('click', () => document.querySelector('.tab[data-tab="table"]').click());
+  $('#manageTopics').addEventListener('click', () => showView('table'));
+  $('#topicList').addEventListener('scroll', () => { requestAnimationFrame(updateSkillsCount); }, { passive: true });
 
   // XP table edits
   $('#topicRows').addEventListener('change', e => {
@@ -497,7 +524,7 @@
     else if (el.matches('summary')) s = el.parentElement.open ? 'close' : 'open';
     else if (el.classList.contains('primary')) s = 'primary';
     else if (el.classList.contains('danger')) s = 'danger';
-    else if (el.classList.contains('tab')) s = 'tab';
+    else if (el.classList.contains('nav-btn') || el.classList.contains('icon-btn')) s = 'tab';
     else if (el.classList.contains('btn-chip')) s = 'chip';
     else if (el.classList.contains('link')) s = 'link';
     LU.Sfx.play(s);

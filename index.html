@@ -19,37 +19,21 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo">LV</span>
-      <div><h1>Level Up</h1><p>a journal where your life is the game</p></div>
-    </div>
-    <div class="top-actions">
-      <button class="sfx-toggle" id="sfxToggle" aria-pressed="true">SFX ON</button>
-      <div class="qwen-badge" id="qwenBadge">Checking…</div>
-    </div>
-  </header>
+  <!-- Pixel icons, drawn on a 16x16 grid so they stay crisp at any size -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="M7 0h2v3H7zM7 13h2v3H7zM0 7h3v2H0zM13 7h3v2h-3zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2zM5 3h6v1h1v1h1v6h-1v1h-1v1H5v-1H4v-1H3V5h1V4h1zM7 6h2v1h1v2H9v1H7V9H6V7h1z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 16 16"><path class="ic-out" d="M1 2h6v1h8v12H1z"/><path class="ic-fill" d="M2 6h12v8H2z"/><path class="ic-hi" d="M2 3h4v1h8v1H2z"/></symbol>
+    <symbol id="i-home" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="M7 1h2v1h1v1h1v1h1v1h1v1h1v1h1v2h-2v6H3V9H1V7h1V6h1V5h1V4h1V3h1V2h1zM5 8v5h2v-3h2v3h2V8h-1V7H9V6H7v1H6v1z"/></symbol>
+    <symbol id="i-map" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="M0 3h1V2h4v1h1v1h4V3h1V2h4v1h1v11h-1v1h-4v-1h-1v-1H6v1H5v1H1v-1H0zM2 4v9h3v-1h1V4zM10 4v8h1v1h3V4zM7 5v7h2V5z"/></symbol>
+    <symbol id="i-shop" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="M5 1h6v1h1v3h3v10H1V5h3V2h1zM6 3v2h4V3zM3 7v6h10V7h-1v1h-2V7H6v1H4V7z"/></symbol>
+  </svg>
 
-  <main class="layout">
-    <!-- ============ Character side ============ -->
-    <section class="card hero">
-      <div class="hero-head">
-        <div>
-          <span class="tag">your pixel self</span>
-          <h2 id="charName">Buddy</h2>
-        </div>
-        <div class="today" id="todayLabel"></div>
-      </div>
-
-      <div class="stage" id="stage">
-        <canvas id="scene" width="80" height="56" aria-label="Your pixel character"></canvas>
-        <div class="bubble" id="bubble"></div>
-        <div class="fx" id="fx"></div>
-      </div>
-      <p class="status" id="status"></p>
-      <p class="hint grab-hint">Tip: grab Buddy and throw him around.</p>
-
-      <div class="level">
+  <div class="app" id="app">
+    <!-- ============ Header: avatar, level, XP, settings + inventory ============ -->
+    <header class="hud">
+      <img class="avatar" src="icons/icon-192.png" alt="" width="56" height="56">
+      <div class="hud-level">
+        <span class="hud-name" id="charName">Buddy</span>
         <div class="level-row">
           <span class="lv-label">LEVEL</span>
           <span class="lv-num" id="lvNum">1</span>
@@ -57,82 +41,118 @@
         </div>
         <div class="bar"><div class="bar-fill" id="xpFill"></div></div>
       </div>
-
-      <div class="streak">
-        <div class="section-title">Last 14 days <span class="muted" id="streakInfo"></span></div>
-        <div class="days" id="days"></div>
+      <div class="hud-icons">
+        <button class="icon-btn" data-view="settings" aria-pressed="false" aria-label="Settings" title="Settings"><svg><use href="#i-gear"/></svg></button>
+        <button class="icon-btn" data-view="table" aria-pressed="false" aria-label="Skills and XP table" title="Skills and XP table"><svg><use href="#i-folder"/></svg></button>
       </div>
+    </header>
 
-      <div class="topics">
-        <div class="section-title">Skills <button class="link" id="manageTopics">edit skills</button></div>
-        <ul id="topicList"></ul>
-      </div>
-    </section>
+    <main>
+      <!-- ============ Home ============ -->
+      <section class="view active" id="view-home" aria-label="Home">
+        <div class="card scene-card">
+          <div class="stage" id="stage">
+            <canvas id="scene" width="80" height="56" aria-label="Your pixel character"></canvas>
+            <div class="bubble" id="bubble"></div>
+            <div class="fx" id="fx"></div>
+          </div>
+          <p class="status" id="status"></p>
+          <p class="hint grab-hint">Tip: grab Buddy and throw him around.</p>
 
-    <!-- ============ Journal side ============ -->
-    <section class="card book">
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="journal" role="tab">Journal</button>
-        <button class="tab" data-tab="table" role="tab">XP table</button>
-        <button class="tab" data-tab="settings" role="tab">Settings</button>
-      </nav>
+          <label for="entry" class="page-date" id="entryDate"></label>
+          <textarea id="entry" rows="4" placeholder="Dear diary… today I went for a run for 30 min and studied for 3 hours. Studying was hard but I feel proud."></textarea>
+          <div class="preview" id="preview"></div>
+          <div class="actions">
+            <button class="btn primary" id="submitEntry">Write entry</button>
+            <span class="hint kbd-hint">or tap <kbd>Right Shift</kbd></span>
+            <div class="qwen-badge" id="qwenBadge">Checking…</div>
+          </div>
+          <p class="hint parser-hint" id="parserHint"></p>
+          <div class="result" id="result" hidden></div>
+        </div>
 
-      <div class="panel active" id="panel-journal">
-        <label for="entry" class="page-date" id="entryDate"></label>
-        <textarea id="entry" rows="6" placeholder="Dear diary… today I went for a run for 30 min and studied for 3 hours. Studying was hard but I feel proud."></textarea>
-        <div class="preview" id="preview"></div>
-        <div class="actions">
-          <button class="btn primary" id="submitEntry">Write entry</button>
-          <span class="hint kbd-hint">or tap <kbd>Right Shift</kbd></span>
-          <span class="hint" id="parserHint"></span>
-        </div>
-        <div class="result" id="result" hidden></div>
-        <h3 class="section-title">Diary</h3>
-        <ol class="history" id="history"></ol>
-      </div>
+        <section class="skills" aria-labelledby="skillsTitle">
+          <div class="section-title">
+            <span id="skillsTitle">Skills</span>
+            <button class="link section-link" id="manageTopics">edit skills</button>
+            <span class="muted skills-count" id="skillsCount" aria-live="polite"></span>
+          </div>
+          <ul class="skill-scroller" id="topicList" tabindex="0" aria-label="Skills. Scroll to see more."></ul>
+        </section>
+      </section>
 
-      <div class="panel" id="panel-table">
-        <p class="note"><b>Formula:</b> <code>XP = base/h × hours × difficulty × hard-for-me × feeling × rarity</code>.
-          Hours past 4 count half. Writing your first entry of the day gives a small bonus.</p>
-        <p class="note"><b>Difficulty (2026 baseline, 0–5):</b> physical skills are anchored to MET energy values from the
-          2024 Adult Compendium of Physical Activities; mental skills are estimates of sustained focus and how hard the habit
-          is to stick with. <b>Hard for me (1–5)</b> is your personal rating: things you avoid earn more. Skills you rarely do
-          get a rarity bonus automatically. Edit anything.</p>
-        <div class="table-wrap">
-          <table class="xp-table">
-            <thead><tr><th>Skill / basis</th><th>Keywords <span class="muted">(word* = prefix)</span></th><th>Difficulty</th><th>Hard for me</th><th>Pose</th><th>Show</th><th></th></tr></thead>
-            <tbody id="topicRows"></tbody>
-          </table>
+      <!-- ============ Map: your journey ============ -->
+      <section class="view" id="view-map" aria-label="Journey">
+        <div class="card">
+          <div class="view-head"><h2>Your journey</h2><span class="today" id="todayLabel"></span></div>
+          <div class="section-title">Last 14 days <span class="muted" id="streakInfo"></span></div>
+          <div class="days" id="days"></div>
+          <h3 class="section-title">Diary</h3>
+          <ol class="history" id="history"></ol>
         </div>
-        <div class="actions">
-          <button class="btn" id="addTopic">+ Add skill</button>
-          <button class="btn ghost" id="resetTopics">Reset table</button>
-        </div>
-        <h3 class="section-title">Tuning</h3>
-        <div class="grid-form" id="tuning"></div>
-      </div>
+      </section>
 
-      <div class="panel" id="panel-settings">
-        <div class="grid-form">
-          <label>Character name <input id="nameInput" maxlength="24"></label>
-          <label class="check"><input type="checkbox" id="useQwen"> Let the AI read entries and reply (needs an API key in <code>.env</code>)</label>
+      <!-- ============ Skills / XP table (inventory) ============ -->
+      <section class="view" id="view-table" aria-label="Skills and XP table">
+        <div class="card">
+          <div class="view-head"><h2>Skills &amp; XP</h2></div>
+          <p class="note"><b>Formula:</b> <code>XP = base/h × hours × difficulty × hard-for-me × feeling × rarity</code>.
+            Hours past 4 count half. Writing your first entry of the day gives a small bonus.</p>
+          <p class="note"><b>Difficulty (2026 baseline, 0–5):</b> physical skills are anchored to MET energy values from the
+            2024 Adult Compendium of Physical Activities; mental skills are estimates of sustained focus and how hard the habit
+            is to stick with. <b>Hard for me (1–5)</b> is your personal rating: things you avoid earn more. Skills you rarely do
+            get a rarity bonus automatically. Edit anything.</p>
+          <div class="table-wrap">
+            <table class="xp-table">
+              <thead><tr><th>Skill / basis</th><th>Keywords <span class="muted">(word* = prefix)</span></th><th>Difficulty</th><th>Hard for me</th><th>Pose</th><th>Show</th><th></th></tr></thead>
+              <tbody id="topicRows"></tbody>
+            </table>
+          </div>
+          <div class="actions">
+            <button class="btn" id="addTopic">+ Add skill</button>
+            <button class="btn ghost" id="resetTopics">Reset table</button>
+          </div>
+          <h3 class="section-title">Tuning</h3>
+          <div class="grid-form" id="tuning"></div>
         </div>
-        <p class="note" id="qwenNote"></p>
-        <h3 class="section-title">Test tools</h3>
-        <p class="note">Pretend a day passed without journaling to see the penalty. Current offset: <b id="offsetLabel">0</b> days.</p>
-        <div class="actions">
-          <button class="btn" id="skipDay">Skip a day →</button>
-          <button class="btn ghost" id="resetOffset">Back to real date</button>
+      </section>
+
+      <!-- ============ Settings ============ -->
+      <section class="view" id="view-settings" aria-label="Settings">
+        <div class="card">
+          <div class="view-head"><h2>Settings</h2></div>
+          <div class="actions">
+            <span>Sound effects</span>
+            <button class="sfx-toggle" id="sfxToggle" aria-pressed="true">SFX ON</button>
+          </div>
+          <div class="grid-form">
+            <label>Character name <input id="nameInput" maxlength="24"></label>
+            <label class="check"><input type="checkbox" id="useQwen"> Let the AI read entries and reply (needs an API key in <code>.env</code>)</label>
+          </div>
+          <p class="note" id="qwenNote"></p>
+          <h3 class="section-title">Test tools</h3>
+          <p class="note">Pretend a day passed without journaling to see the penalty. Current offset: <b id="offsetLabel">0</b> days.</p>
+          <div class="actions">
+            <button class="btn" id="skipDay">Skip a day →</button>
+            <button class="btn ghost" id="resetOffset">Back to real date</button>
+          </div>
+          <h3 class="section-title">Data</h3>
+          <div class="actions">
+            <button class="btn" id="exportData">Export JSON</button>
+            <label class="btn">Import JSON<input type="file" id="importData" accept="application/json" hidden></label>
+            <button class="btn danger" id="resetAll">Reset everything</button>
+          </div>
         </div>
-        <h3 class="section-title">Data</h3>
-        <div class="actions">
-          <button class="btn" id="exportData">Export JSON</button>
-          <label class="btn">Import JSON<input type="file" id="importData" accept="application/json" hidden></label>
-          <button class="btn danger" id="resetAll">Reset everything</button>
-        </div>
-      </div>
-    </section>
-  </main>
+      </section>
+    </main>
+  </div>
+
+  <!-- ============ Bottom navigation ============ -->
+  <nav class="bottom-nav" aria-label="Main">
+    <button class="nav-btn" data-view="home" aria-current="page" aria-label="Home" title="Home"><svg><use href="#i-home"/></svg></button>
+    <button class="nav-btn" data-view="map" aria-label="Journey: your days and diary" title="Journey"><svg><use href="#i-map"/></svg></button>
+    <button class="nav-btn" disabled aria-label="Shop (coming soon)" title="Shop: coming soon"><svg><use href="#i-shop"/></svg></button>
+  </nav>
 
   <script src="js/config.js"></script>
   <script src="js/parser.js"></script>
