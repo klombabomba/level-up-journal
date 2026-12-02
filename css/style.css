@@ -280,3 +280,11 @@ kbd { font-family: var(--body); border: 2px solid var(--brown); border-bottom-wi
   .float, .skill-scroller li.flash, #entry.shake { animation-duration: .01s; }
   .skill-scroller { scroll-behavior: auto; }
 }
+
+/* ---------- Account & sync ---------- */
+.auth-form { margin-top: 10px; }
+.auth-form .actions { grid-column: 1 / -1; margin: 0; }
+.signup { margin: 6px 0 4px; }
+.signup summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--orange-dark); text-decoration: underline; }
+.acct-msg { min-height: 1.25em; margin: 4px 0 8px; }
+.acct-msg.bad { color: var(--red); }

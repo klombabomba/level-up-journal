@@ -14,16 +14,22 @@
 
   // Writes can fail (storage full or blocked). Say so loudly, once per session.
   let warnedSave = false;
-  function save() {
+  // Settings changes are stamped with a time, so cloud sync knows which device changed them last.
+  const settingsSig = () => JSON.stringify([state.name, state.topics, state.tuning, state.useQwen]);
+  let lastSettingsSig = settingsSig();
+  function save(opts) {
+    const sig = settingsSig();
+    if (sig !== lastSettingsSig) { state.settingsUpdatedAt = Date.now(); lastSettingsSig = sig; }
     const ok = LU.Store.save(state);
     if (!ok && !warnedSave) {
       warnedSave = true;
       alert('Your journal could not be saved on this device (storage is full or blocked). Use Settings > Export to keep a copy, then free some space.');
     }
+    if (!(opts && opts.fromSync)) scheduleSync();
     return ok;
   }
   // Another tab may have saved since we loaded: always start a change from the stored copy.
-  function fresh() { state = LU.Store.load(); LU.Store.applyTuning(state); return state; }
+  function fresh() { state = LU.Store.load(); LU.Store.applyTuning(state); lastSettingsSig = settingsSig(); return state; }
   const pendingCount = () => state.entries.filter(e => e.pendingAi).length;
 
   /* ---------------- Rendering ---------------- */
@@ -170,7 +176,7 @@
     badge.className = 'qwen-badge' + (cls ? ' ' + cls : '');
     badge.title = pending ? `${pending} entr${pending === 1 ? 'y is' : 'ies are'} saved and waiting for your buddy's reply.` : '';
     $('#qwenNote').innerHTML = aiKnown && quota
-      ? `You get ${quota.limit} AI replies per day; after that the offline reader takes over. Your journal is stored only on this device. Each entry is sent to the AI to get a reply and is not saved on the server. Entries written offline count right away and get their reply when you reconnect (within 2 days).`
+      ? `You get ${quota.limit} AI replies per day; after that the offline reader takes over. ${LU.Cloud.signedIn() ? 'Your journal is saved on this device and synced to your account.' : 'Your journal is stored only on this device.'} Each entry is sent to the AI to get a reply and is not saved on the server. Entries written offline count right away and get their reply when you reconnect (within 2 days).`
       : aiKnown
       ? 'The AI is connected. Your key stays in the .env file, never in the page.'
       : location.protocol === 'file:'
@@ -510,8 +516,126 @@
   });
   $('#resetAll').addEventListener('click', () => {
     if (!confirm('Delete ALL entries, XP and settings? This cannot be undone.')) return;
-    state = LU.Store.fresh(); LU.Store.applyTuning(state); lastResult = null; save(); renderAll();
+    // resetAt tells your other devices (through sync) to drop everything written before now.
+    state = LU.Store.fresh(); state.resetAt = Date.now(); LU.Store.applyTuning(state); lastResult = null; save(); renderAll();
     $('#result').hidden = true;
+  });
+
+  /* ---------------- Cloud account + sync ---------------- */
+  // Stable JSON (sorted keys): the database stores the document with its keys reordered.
+  const stable = v => Array.isArray(v) ? '[' + v.map(stable).join(',') + ']'
+    : v && typeof v === 'object' ? '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}'
+    : JSON.stringify(v);
+  let syncTimer = null, syncing = null, syncAgain = false, syncError = '', acctName = null;
+  let lastSync = 0;
+  try { lastSync = +localStorage.getItem('levelup.lastSync') || 0; } catch (e) { /* ignore */ }
+
+  function scheduleSync(ms = 2000) {
+    if (!LU.Cloud.signedIn()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncNow, ms);
+  }
+
+  // Pull the cloud copy, merge it with this device's journal, push the result.
+  // The push fails if another device saved in between; then we go around again.
+  function syncNow() {
+    if (!LU.Cloud.signedIn() || !navigator.onLine) return Promise.resolve();
+    if (state.dayOffset) { syncError = 'Sync is paused while the test day offset is on (Settings > Back to real date).'; renderAccount(); return Promise.resolve(); }
+    if (syncing) { syncAgain = true; return syncing; }
+    renderAccount('Syncing…');
+    syncing = (async () => {
+      try {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const remote = await LU.Cloud.pull();
+          fresh();
+          if (remote.doc) {
+            const merged = LU.Cloud.merge(state, remote.doc);
+            G.applyPenalties(merged);
+            if (stable(merged) !== stable(state)) {
+              state = merged; lastSettingsSig = settingsSig();
+              save({ fromSync: true }); renderAll();
+            }
+            if (stable(LU.Cloud.toDoc(state)) === stable(remote.doc)) { done(); return; } // already the same
+          }
+          if (await LU.Cloud.push(LU.Cloud.toDoc(state), remote.rev) != null) { done(); return; }
+        }
+        syncError = 'Another device kept saving at the same moment. Trying again soon.';
+        scheduleSync(15000);
+      } catch (e) {
+        syncError = !LU.Cloud.signedIn() ? '' : e.network ? "Offline. Your journal will sync when you're back." : 'Sync failed: ' + e.message;
+      } finally {
+        syncing = null;
+        renderAccount();
+        if (syncAgain) { syncAgain = false; scheduleSync(500); }
+      }
+    })();
+    return syncing;
+  }
+  function done() {
+    syncError = ''; lastSync = Date.now();
+    try { localStorage.setItem('levelup.lastSync', String(lastSync)); } catch (e) { /* ignore */ }
+  }
+
+  function ago(ms) {
+    const s = Math.round((Date.now() - ms) / 1000);
+    return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : LU.Days.label(LU.Days.key(new Date(ms)));
+  }
+
+  function renderAccount(busy) {
+    const on = LU.Cloud.signedIn();
+    $('#acctSignedIn').hidden = !on;
+    $('#acctSignedOut').hidden = on;
+    if (!on) return;
+    const who = acctName ? `${acctName}` : LU.Cloud.email() || 'your account';
+    const status = busy || (syncing ? 'Syncing…' : syncError || (lastSync ? `Synced ${ago(lastSync)}.` : 'Not synced yet.'));
+    $('#acctStatus').textContent = `Signed in as ${who}. ${status}`;
+  }
+
+  function acctMsg(text, bad) {
+    const el = $('#acctMsg');
+    el.textContent = text || '';
+    el.classList.toggle('bad', !!bad);
+  }
+
+  async function busyButton(form, fn) {
+    const btn = form.querySelector('button[type=submit]'), label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Please wait…'; acctMsg('');
+    try { await fn(); } catch (e) { acctMsg(e.message, true); LU.Sfx.play('error'); }
+    finally { btn.disabled = false; btn.textContent = label; }
+  }
+
+  $('#signInForm').addEventListener('submit', e => {
+    e.preventDefault();
+    busyButton(e.target, async () => {
+      await LU.Cloud.signIn($('#siId').value, $('#siPw').value);
+      $('#siPw').value = '';
+      acctMsg('Signed in. Syncing your journal…');
+    });
+  });
+  $('#signUpForm').addEventListener('submit', e => {
+    e.preventDefault();
+    busyButton(e.target, async () => {
+      const r = await LU.Cloud.signUp($('#suEmail').value, $('#suPw').value, $('#suUser').value);
+      $('#suPw').value = '';
+      acctMsg(r.confirmEmail ? 'Almost done: open the link we emailed you to confirm your account, then sign in.' : 'Account created. Syncing your journal…');
+    });
+  });
+  $('#googleSignIn').addEventListener('click', () => {
+    LU.Cloud.signInWithGoogle().catch(e => acctMsg(e.message, true));
+  });
+  $('#signOut').addEventListener('click', () => {
+    if (!confirm('Sign out? Your journal stays on this device; it just stops syncing.')) return;
+    LU.Cloud.signOut();
+  });
+  $('#syncNow').addEventListener('click', () => syncNow());
+
+  LU.Cloud.onChange(() => {
+    if (!LU.Cloud.signedIn()) { acctName = null; syncError = ''; }
+    else {
+      if (!acctName) LU.Cloud.username().then(n => { acctName = n; renderAccount(); }).catch(() => {});
+      syncNow();
+    }
+    renderAccount(); renderSettings();
   });
 
   /* ---------------- Sound effects ---------------- */
@@ -577,11 +701,23 @@
   // Another tab (or the home-screen app next to Safari) saved: take its copy instead of overwriting it later.
   window.addEventListener('storage', e => {
     if (e.key === C.STORAGE_KEY && e.newValue) { fresh(); renderAll(); }
+    if (e.key === 'levelup.session') LU.Cloud.reloadSession(); // signed in or out in another tab
   });
   // A phone can kill a hidden app without warning: save the draft and stop timers when hidden.
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { saveDraft(); clearTimeout(drainTimer); } else drainOutbox();
+    if (document.hidden) { saveDraft(); clearTimeout(drainTimer); clearTimeout(syncTimer); } else { drainOutbox(); scheduleSync(500); }
   });
+  window.addEventListener('online', () => scheduleSync(500));
+
+  // Back from Google sign-in or an email confirmation link? Finish signing in, then sync.
+  renderAccount();
+  LU.Cloud.finishRedirect()
+    .then(did => { if (did) { showView('settings'); acctMsg('Signed in. Syncing your journal…'); } })
+    .catch(e => { showView('settings'); acctMsg(e.message, true); })
+    .finally(() => {
+      if (LU.Cloud.signedIn()) LU.Cloud.username().then(n => { acctName = n; renderAccount(); }).catch(() => {});
+      syncNow();
+    });
   window.addEventListener('pagehide', saveDraft);
 
   // Ask the browser not to clear our storage under pressure (granted silently or ignored).

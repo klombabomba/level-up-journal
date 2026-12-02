@@ -26,7 +26,7 @@ The "conflicts" are therefore not server-vs-device edits of the same record. The
 | 5 | Draft autosave | Medium–high: iOS kills background apps | Tiny | Done |
 | 6 | Multi-tab safety (no overwrite) + save-failure warning | Medium: prevents silent data loss | Tiny | Done |
 | 7 | Pre-wake the server while the user types | Medium: hides most of the cold start | Tiny | Done (`LU.Net.warm`) |
-| 8 | Cross-device sync | High for some users | Large: needs accounts and server storage | **Not built**; see "Next" |
+| 8 | Cross-device sync | High for some users | Large: needs accounts and server storage | Done (optional sign-in; see "Cross-device sync") |
 
 ## Key decisions
 
@@ -94,6 +94,21 @@ Draining rules:
 - **Freshness vs. availability:** availability wins. The app opens from cache even if a newer version exists, and AI replies can arrive minutes or hours late. Both are labelled in the UI ("1 waiting", "reply comes when you reconnect").
 - **Quota:** offline entries still use AI replies when they sync. Six entries offline means only five replies. The rest keep their offline reply.
 
-## Next (not built)
+## Cross-device sync (Supabase, optional)
 
-**Cross-device sync**, if users ask for it. Entries are naturally append-only with unique ids, so a merge is a set union by `id`. Derived totals (`xp`, `topicXp`, `missed`) should be **recomputed** from the entries, not merged. Settings and the XP table can be last-writer-wins per field, using a `updatedAt` timestamp. This needs accounts and server storage, which also changes the privacy promise ("stored only on this device"). That is a product decision first.
+Signing in is optional. Without an account, the journal stays only on the device. With one, it syncs through Supabase (`js/cloud.js`, no library, plain REST).
+
+- **Sign-in:** Google (PKCE), or email or username plus a password. Username sign-in goes through the `username-login` edge function (`supabase/functions/username-login`). That function never reveals an email address and locks a username for 15 minutes after 5 failed tries.
+- **Storage:** one document per user in `public.journals`, protected by row-level security, so each account reads and writes only its own row.
+- **Sync:** pull, merge, push. The push goes through `push_journal(doc, rev)`, which saves only if nobody saved since the pull. Otherwise the app pulls, merges and tries again, up to 3 times.
+- **When it syncs:** at start-up, after sign-in, 2 s after any change, when the network comes back, and when the app is shown again. It never syncs while the test day offset is on.
+- **Merge rules:**
+  - Entries are a union by `id`. For the same entry, the copy with the AI reply wins.
+  - "Reset everything" (`resetAt`) drops older entries on every device.
+  - Missed days are a union, but a penalty is dropped if another device journaled that day.
+  - Settings and the XP table use last-writer-wins (`settingsUpdatedAt`).
+- **Totals are recomputed, never merged:** `LU.Game.rebuildTotals` replays entries and missed days in time order. Only the first entry of a day keeps the daily bonus. This way XP can't be counted twice when two devices wrote offline.
+- **Tradeoffs:**
+  - The whole journal is one document, so each sync sends all of it. A few thousand entries are well under 1 MB; the database caps a journal at about 8 MB.
+  - Signing out keeps the device's copy.
+  - Google sign-in needs https (or localhost). It does not work in the desktop app, because Google blocks sign-in inside embedded browsers.

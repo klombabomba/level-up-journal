@@ -219,6 +219,55 @@ LU.Game = (function () {
     return out;
   }
 
+  /* Recompute every total from the entries and missed days, in time order.
+   * Used after merging two copies of the journal (cloud sync), so totals are
+   * never added twice: the events are the truth, the totals follow from them.
+   *  - a missed-day record is dropped if another device wrote an entry that day
+   *  - only the first entry of a day keeps the daily journal bonus
+   *  - penalties replay with their original amount, capped by the XP you had then */
+  function rebuildTotals(state) {
+    const P = C.PENALTY;
+    state.entries.sort((a, b) => a.ts - b.ts);
+    const entryDays = new Set(state.entries.map(e => e.day));
+    state.missed = state.missed.filter(m => !entryDays.has(m.day)).sort((a, b) => a.day - b.day);
+
+    const bonusDays = new Set();
+    for (const e of state.entries) {
+      const actXp = e.activities.reduce((s, a) => s + a.xp, 0);
+      if (bonusDays.has(e.day)) e.bonus = 0;
+      else if (e.bonus) bonusDays.add(e.day);
+      e.total = actXp + (e.bonus || 0);
+    }
+
+    const events = [
+      ...state.entries.map(e => ({ day: e.day, order: e.ts, e })),
+      ...state.missed.map(m => ({ day: m.day, order: Infinity, m })), // a missed day has no entries; end of day
+    ].sort((a, b) => (a.day - b.day) || (a.order - b.order));
+
+    let xp = 0;
+    const topicXp = {};
+    for (const ev of events) {
+      if (ev.e) {
+        xp += ev.e.total;
+        for (const a of ev.e.activities) topicXp[a.topicId] = (topicXp[a.topicId] || 0) + a.xp;
+      } else {
+        const m = ev.m;
+        m.amount = m.amount != null ? m.amount : m.xp;
+        m.xp = Math.min(xp, m.amount);
+        xp -= m.xp;
+        let loss = 0;
+        for (const id of Object.keys(topicXp)) {
+          const dec = Math.min(topicXp[id], P.TOPIC_DECAY_XP);
+          topicXp[id] -= dec; loss += dec;
+        }
+        m.topicLoss = loss;
+      }
+    }
+    state.xp = xp;
+    state.topicXp = topicXp;
+    return state;
+  }
+
   /* Decide pose + face + caption from today's entries / missed days. */
   function characterState(state) {
     const t = today(state);
@@ -290,7 +339,7 @@ LU.Game = (function () {
   }
 
   return {
-    today, topicById, levelInfo, overallLevel, topicLevel, activityXp, preview, addEntry, upgradeEntry,
+    today, topicById, levelInfo, overallLevel, topicLevel, activityXp, preview, addEntry, upgradeEntry, rebuildTotals,
     applyPenalties, missedStreak, journalStreak, characterState, fmtMinutes, journaledDays,
   };
 })();

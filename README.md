@@ -87,11 +87,15 @@ needed: C# serves the files and talks to Qwen itself.
 | `js/sprite.js` | Pixel character parts, rig, 6 poses, 7 faces, scene, particles |
 | `js/qwen.js` | Optional AI parsing (validated JSON, timeouts, failure types) |
 | `js/net.js` | Connection monitor: online / slow / waking / offline / no AI |
-| `js/app.js` | UI rendering and events, local-first submit, offline outbox, drafts |
+| `js/cloud.js` | Optional account (Google, email or username + password) and cloud sync through Supabase |
+| `js/app.js` | UI rendering and events, local-first submit, offline outbox, drafts, account screen |
 | `sw.js` | Offline app cache (stamped with a build hash by `server.js`) |
 | `server.js` | Static server + AI proxy, no dependencies |
+| `supabase/functions/username-login` | Edge function: sign in with a username instead of an email |
 
-Offline behaviour and its tradeoffs: [docs/OFFLINE.md](docs/OFFLINE.md).
+Offline behaviour, sync and their tradeoffs: [docs/OFFLINE.md](docs/OFFLINE.md).
+
+**Privacy:** without an account, your journal is stored only on your device. If you sign in (Settings > Account & sync), it is also saved to your own account on Supabase, so your other devices can sync it, and only you can read it. AI replies send one entry's text to the AI and are never stored on the server.
 
 ## How XP works
 
