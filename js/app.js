@@ -17,7 +17,22 @@
   // Settings changes are stamped with a time, so cloud sync knows which device changed them last.
   const settingsSig = () => JSON.stringify([state.name, state.topics, state.tuning, state.useQwen]);
   let lastSettingsSig = settingsSig();
+
+  // Signed in with a chosen username: that username IS the character's name, and it can't be changed.
+  // Cached on the device ({ id, username, chosen }) so the lock also holds offline.
+  const PROFILE_KEY = 'levelup.profile';
+  let profile = null;
+  try { profile = JSON.parse(localStorage.getItem(PROFILE_KEY)); } catch (e) { /* ignore */ }
+  function setProfile(p) {
+    profile = p;
+    try { if (p) localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); else localStorage.removeItem(PROFILE_KEY); } catch (e) { /* ignore */ }
+  }
+  const myProfile = () => (profile && LU.Cloud.signedIn() && profile.id === LU.Cloud.userId() ? profile : null);
+  const lockedName = () => { const p = myProfile(); return p && p.chosen ? p.username : null; };
+
   function save(opts) {
+    const locked = lockedName();
+    if (locked) state.name = locked;
     const sig = settingsSig();
     if (sig !== lastSettingsSig) { state.settingsUpdatedAt = Date.now(); lastSettingsSig = sig; }
     const ok = LU.Store.save(state);
@@ -163,7 +178,10 @@
   };
 
   function renderSettings() {
+    const locked = lockedName();
     $('#nameInput').value = state.name;
+    $('#nameInput').disabled = !!locked;
+    $('#nameLock').hidden = !locked;
     $('#useQwen').checked = state.useQwen;
     $('#offsetLabel').textContent = state.dayOffset;
     const net = LU.Net.status(), quota = LU.Net.quota();
@@ -428,11 +446,13 @@
   $('#submitEntry').addEventListener('click', submit);
 
   // Screens: Home / Journey (bottom nav), Settings / Skills & XP (header icons; tap again to go back home).
-  const VIEWS = ['home', 'map', 'table', 'settings'];
+  // 'auth' is the sign-in screen: full page, no header or bottom bar.
+  const VIEWS = ['auth', 'home', 'map', 'table', 'settings'];
   let view = 'home';
   function showView(name) {
     view = VIEWS.includes(name) ? name : 'home';
     for (const v of VIEWS) $('#view-' + v).classList.toggle('active', v === view);
+    document.body.classList.toggle('gate', view === 'auth');
     document.querySelectorAll('[data-view]').forEach(b => {
       const on = b.dataset.view === view;
       if (b.classList.contains('nav-btn')) { if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
@@ -487,7 +507,7 @@
   });
 
   // Settings
-  $('#nameInput').addEventListener('change', e => { state.name = e.target.value.trim() || 'Buddy'; save(); renderCharacter(); });
+  $('#nameInput').addEventListener('change', e => { if (lockedName()) return; state.name = e.target.value.trim() || 'Buddy'; save(); renderCharacter(); });
   $('#useQwen').addEventListener('change', e => { state.useQwen = e.target.checked; save(); renderSettings(); renderHistory(); drainOutbox(); });
   $('#skipDay').addEventListener('click', () => {
     state.dayOffset++;
@@ -628,11 +648,55 @@
     LU.Cloud.signOut();
   });
   $('#syncNow').addEventListener('click', () => syncNow());
+  $('#openSignIn').addEventListener('click', () => { acctMsg(''); showView('auth'); });
+
+  // "Continue without an account": use the app on this device only, until the app is closed.
+  const GUEST_KEY = 'levelup.guest';
+  const isGuest = () => { try { return sessionStorage.getItem(GUEST_KEY) === '1'; } catch (e) { return false; } };
+  $('#skipAuth').addEventListener('click', () => {
+    try { sessionStorage.setItem(GUEST_KEY, '1'); } catch (e) { /* ignore */ }
+    showView('home');
+  });
+
+  // The sign-in card has two modes: sign in / create account, or "pick your username"
+  // (a Google account that hasn't chosen one yet).
+  const picking = () => !$('#authPick').hidden;
+  function setAuthMode(pick) {
+    $('#authPick').hidden = !pick;
+    $('#authSignIn').hidden = pick;
+    $('#authSkipRow').hidden = pick;
+  }
+  function loadProfile() {
+    if (!LU.Cloud.signedIn()) return Promise.resolve();
+    return LU.Cloud.profile().then(p => {
+      if (!p || !LU.Cloud.signedIn()) return;
+      setProfile({ id: LU.Cloud.userId(), username: p.username, chosen: p.chosen });
+      acctName = p.username;
+      if (!p.chosen) { acctMsg(''); setAuthMode(true); showView('auth'); return; }
+      if (view === 'auth') { setAuthMode(false); showView('home'); }
+      save(); renderAll(); // the character takes the username as its name
+    }).catch(() => {}).finally(() => renderAccount());
+  }
+
+  $('#pickUserForm').addEventListener('submit', e => {
+    e.preventDefault();
+    busyButton(e.target, async () => {
+      const name = await LU.Cloud.claimUsername($('#puUser').value);
+      setProfile({ id: LU.Cloud.userId(), username: name, chosen: true });
+      acctName = name;
+      setAuthMode(false); showView('home');
+      save(); renderAll();
+    });
+  });
+  $('#pickSignOut').addEventListener('click', () => LU.Cloud.signOut());
 
   LU.Cloud.onChange(() => {
-    if (!LU.Cloud.signedIn()) { acctName = null; syncError = ''; }
-    else {
-      if (!acctName) LU.Cloud.username().then(n => { acctName = n; renderAccount(); }).catch(() => {});
+    if (!LU.Cloud.signedIn()) {
+      acctName = null; syncError = ''; setProfile(null); setAuthMode(false);
+      if (!isGuest()) showView('auth'); // signed out: back to the sign-in screen
+    } else {
+      if (!acctName) loadProfile();
+      if (view === 'auth' && !picking()) { acctMsg(''); showView('home'); }
       syncNow();
     }
     renderAccount(); renderSettings();
@@ -710,12 +774,25 @@
   window.addEventListener('online', () => scheduleSync(500));
 
   // Back from Google sign-in or an email confirmation link? Finish signing in, then sync.
+  // The loading screen stays until we know who you are (at least briefly, so it doesn't flicker).
   renderAccount();
+  const loaderShownAt = performance.now();
+  function hideLoader() {
+    const el = $('#loader');
+    setTimeout(() => {
+      el.classList.add('done');
+      setTimeout(() => el.remove(), 400);
+    }, Math.max(0, 700 - (performance.now() - loaderShownAt)));
+  }
   LU.Cloud.finishRedirect()
-    .then(did => { if (did) { showView('settings'); acctMsg('Signed in. Syncing your journal…'); } })
-    .catch(e => { showView('settings'); acctMsg(e.message, true); })
+    .then(() => {
+      // First screen: sign-in, unless signed in or "continue without an account" was chosen.
+      if (!LU.Cloud.signedIn() && !isGuest()) showView('auth');
+    })
+    .catch(e => { showView('auth'); acctMsg(e.message, true); })
     .finally(() => {
-      if (LU.Cloud.signedIn()) LU.Cloud.username().then(n => { acctName = n; renderAccount(); }).catch(() => {});
+      hideLoader();
+      loadProfile();
       syncNow();
     });
   window.addEventListener('pagehide', saveDraft);

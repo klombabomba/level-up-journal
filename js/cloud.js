@@ -140,9 +140,27 @@ LU.Cloud = (function () {
     if (t) fetch(`${URL_}/auth/v1/logout`, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + t } }).catch(() => {});
   }
 
+  // { username, chosen }: chosen is false for a Google account that has not picked its username yet.
+  async function profile() {
+    const rows = await rest('profiles?select=username,username_set');
+    return rows && rows[0] ? { username: rows[0].username, chosen: !!rows[0].username_set } : null;
+  }
   async function username() {
-    const rows = await rest('profiles?select=username');
-    return rows && rows[0] ? rows[0].username : null;
+    const p = await profile();
+    return p ? p.username : null;
+  }
+
+  // Pick a username once. After that it is permanent, and nobody else can take it.
+  const CLAIM_ERRORS = {
+    bad_username: 'Username: 3 to 20 lowercase letters, numbers or _.',
+    username_taken: 'That username is taken. Try another one.',
+    username_locked: 'Your username is already set and can’t be changed.',
+  };
+  async function claimUsername(name) {
+    name = String(name || '').trim().toLowerCase();
+    if (!USERNAME.test(name)) throw new Error(CLAIM_ERRORS.bad_username);
+    try { return await rest('rpc/claim_username', { method: 'POST', body: JSON.stringify({ p_username: name }) }); }
+    catch (e) { throw new Error(CLAIM_ERRORS[e.message] || e.message); }
   }
 
   /* ---------------- Journal document ---------------- */
@@ -200,7 +218,8 @@ LU.Cloud = (function () {
   return {
     signedIn: () => !!(session && session.user && session.user.id),
     email: () => session && session.user && session.user.email,
-    signUp, signIn, signInWithGoogle, finishRedirect, signOut, username,
+    userId: () => session && session.user && session.user.id,
+    signUp, signIn, signInWithGoogle, finishRedirect, signOut, username, profile, claimUsername,
     pull, push, toDoc, merge,
     onChange: fn => subs.push(fn),
     reloadSession: () => { session = readSession(); emit(); },

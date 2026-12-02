@@ -28,6 +28,14 @@
     <symbol id="i-shop" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="M5 1h6v1h1v3h3v10H1V5h3V2h1zM6 3v2h4V3zM3 7v6h10V7h-1v1h-2V7H6v1H4V7z"/></symbol>
   </svg>
 
+  <!-- ============ Loading screen: plain HTML so it shows before any script runs ============ -->
+  <div class="loader" id="loader" role="status" aria-live="polite">
+    <img class="loader-buddy" src="icons/icon-192.png" alt="" width="96" height="96">
+    <div class="loader-title">Level Up</div>
+    <div class="loader-bar" aria-hidden="true"><div></div></div>
+    <div class="loader-text">Loading…</div>
+  </div>
+
   <div class="app" id="app">
     <!-- ============ Header: avatar, level, XP, settings + inventory ============ -->
     <header class="hud">
@@ -48,6 +56,51 @@
     </header>
 
     <main>
+      <!-- ============ Sign-in: the first screen when you aren't signed in ============ -->
+      <section class="view" id="view-auth" aria-label="Sign in">
+        <div class="auth-hero">
+          <img class="auth-buddy" src="icons/icon-192.png" alt="" width="88" height="88">
+          <h1 class="auth-title">Level Up</h1>
+          <p class="auth-tag">a journal where your life is the game</p>
+        </div>
+        <div class="card auth-card">
+          <div id="authPick" hidden>
+            <h2 class="auth-h">Pick your username</h2>
+            <p class="hint">It's your character's name and how you sign in. You can't change it later, and nobody else can take it.</p>
+            <form id="pickUserForm" class="auth-form">
+              <label>Username <input id="puUser" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[a-z0-9_]{3,20}" title="3 to 20 lowercase letters, numbers or _" required></label>
+              <button class="btn primary auth-submit" type="submit">Claim username</button>
+            </form>
+            <p class="auth-skip"><button class="link" id="pickSignOut">Sign out</button></p>
+          </div>
+          <div id="authSignIn">
+          <h2 class="auth-h">Sign in</h2>
+          <button class="btn google-btn" id="googleSignIn">Continue with Google</button>
+          <div class="auth-or"><span>or</span></div>
+          <form id="signInForm" class="auth-form">
+            <label>Email or username <input id="siId" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+            <label>Password <input id="siPw" type="password" autocomplete="current-password" minlength="6" required></label>
+            <button class="btn primary auth-submit" type="submit">Sign in</button>
+          </form>
+          <details class="signup">
+            <summary>New here? Create an account</summary>
+            <form id="signUpForm" class="auth-form">
+              <label>Email <input id="suEmail" type="email" autocomplete="email" required></label>
+              <label>Username <input id="suUser" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[a-z0-9_]{3,20}" title="3 to 20 lowercase letters, numbers or _" required></label>
+              <span class="hint">Also your character's name. It's yours for good: it can't be changed and nobody else can take it.</span>
+              <label>Password <input id="suPw" type="password" autocomplete="new-password" minlength="6" required></label>
+              <button class="btn primary auth-submit" type="submit">Create account</button>
+            </form>
+          </details>
+          </div>
+          <p class="hint acct-msg" id="acctMsg" role="alert"></p>
+        </div>
+        <p class="auth-skip" id="authSkipRow">
+          <button class="link" id="skipAuth">Continue without an account</button>
+          <span class="hint">Your journal stays only on this device.</span>
+        </p>
+      </section>
+
       <!-- ============ Home ============ -->
       <section class="view active" id="view-home" aria-label="Home">
         <div class="card scene-card">
@@ -131,24 +184,9 @@
             </div>
           </div>
           <div id="acctSignedOut">
-            <p class="note">Sign in to keep your journal in sync on your phone and laptop. Without an account it stays only on this device.</p>
-            <div class="actions"><button class="btn" id="googleSignIn">Continue with Google</button></div>
-            <form id="signInForm" class="grid-form auth-form">
-              <label>Email or username <input id="siId" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-              <label>Password <input id="siPw" type="password" autocomplete="current-password" minlength="6" required></label>
-              <div class="actions"><button class="btn primary" type="submit">Sign in</button></div>
-            </form>
-            <details class="signup">
-              <summary>New here? Create an account</summary>
-              <form id="signUpForm" class="grid-form auth-form">
-                <label>Email <input id="suEmail" type="email" autocomplete="email" required></label>
-                <label>Username <input id="suUser" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[a-z0-9_]{3,20}" title="3 to 20 lowercase letters, numbers or _" required></label>
-                <label>Password <input id="suPw" type="password" autocomplete="new-password" minlength="6" required></label>
-                <div class="actions"><button class="btn primary" type="submit">Create account</button></div>
-              </form>
-            </details>
+            <p class="note">Not signed in: your journal stays only on this device.</p>
+            <div class="actions"><button class="btn primary" id="openSignIn">Sign in or create account</button></div>
           </div>
-          <p class="hint acct-msg" id="acctMsg" role="alert"></p>
 
           <h3 class="section-title">Sound</h3>
           <div class="actions">
@@ -156,7 +194,8 @@
             <button class="sfx-toggle" id="sfxToggle" aria-pressed="true">SFX ON</button>
           </div>
           <div class="grid-form">
-            <label>Character name <input id="nameInput" maxlength="24"></label>
+            <label>Character name <input id="nameInput" maxlength="24">
+              <span class="hint" id="nameLock" hidden>Your character's name is your username. It can't be changed.</span></label>
             <label class="check"><input type="checkbox" id="useQwen"> Let the AI read entries and reply (needs an API key in <code>.env</code>)</label>
           </div>
           <p class="note" id="qwenNote"></p>
