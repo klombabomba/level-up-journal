@@ -617,7 +617,7 @@
   }
   gear.addEventListener('click', () => (setOverlay.hidden ? openSettings() : closeSettings()));
   $('#signOut').addEventListener('click', () => {
-    if (!confirm('Sign out? Your journal stays on this device; it just stops syncing.')) return;
+    if (!confirm('Sign out? Your journal stays with your account: sign in again to see it.')) return;
     closeSettings();
     LU.Cloud.signOut();                                       // back to the sign-in screen
   });
@@ -682,8 +682,43 @@
     try { localStorage.setItem('levelup.lastSync', String(lastSync)); } catch (e) { /* ignore */ }
   }
 
-  // Sync runs by itself; Settings only shows "Sign out" while signed in.
-  function renderAccount() { $('#signOut').hidden = !LU.Cloud.signedIn(); }
+  /* Each account has its own journal on this device, and so does guest mode
+   * ("continue without an account"). The open journal lives in the usual storage key
+   * and remembers its owner (state.owner: user id, null = guest); the others wait in
+   * levelup.stash.<owner>. Switching account stashes the open one and opens the other
+   * (or a fresh one, which the cloud sync then fills). */
+  const stashKey = owner => 'levelup.stash.' + (owner || 'guest');
+  function switchJournal(owner) {
+    owner = owner || null;
+    if ((state.owner || null) === owner) return;
+    try { localStorage.setItem(stashKey(state.owner), JSON.stringify(state)); } catch (e) { /* ignore */ }
+    let next = null;
+    try { next = JSON.parse(localStorage.getItem(stashKey(owner))); localStorage.removeItem(stashKey(owner)); } catch (e) { /* ignore */ }
+    state = Object.assign(LU.Store.fresh(), next || {}, { owner });
+    LU.Store.applyTuning(state);
+    G.applyPenalties(state);
+    lastSettingsSig = settingsSig(); lastResult = null;
+    save({ fromSync: true });
+    $('#result').hidden = true;
+    renderAll();
+  }
+  // Older saves don't know their owner yet.
+  if (state.owner === undefined) {
+    let synced = 0;
+    try { synced = +localStorage.getItem('levelup.lastSync') || 0; } catch (e) { /* ignore */ }
+    // Signed in: it's this account's. Signed out but synced before: some account's ('legacy',
+    // kept aside the moment anyone signs in or goes guest). Never synced: the guest journal.
+    state.owner = LU.Cloud.signedIn() ? LU.Cloud.userId() : synced ? 'legacy' : null;
+    save({ fromSync: true });
+  }
+  let adoptGuest = false;   // set while creating an account: the guest journal becomes the new account's
+
+  // Sync runs by itself. Settings shows "Sign out" while signed in, and "Sign in" in guest mode.
+  function renderAccount() {
+    const inAcct = LU.Cloud.signedIn();
+    $('#signOut').hidden = !inAcct;
+    $('#signInLink').hidden = inAcct;
+  }
 
   function acctMsg(text, bad) {
     const el = $('#acctMsg');
@@ -709,7 +744,8 @@
   $('#signUpForm').addEventListener('submit', e => {
     e.preventDefault();
     busyButton(e.target, async () => {
-      const r = await LU.Cloud.signUp($('#suEmail').value, $('#suPw').value, $('#suUser').value);
+      adoptGuest = true;   // a brand-new account takes the journal written so far as a guest
+      const r = await LU.Cloud.signUp($('#suEmail').value, $('#suPw').value, $('#suUser').value).finally(() => { adoptGuest = false; });
       $('#suPw').value = '';
       acctMsg(r.confirmEmail ? 'Almost done: open the link we emailed you to confirm your account, then sign in.' : 'Account created. Syncing your journal…');
     });
@@ -723,7 +759,14 @@
   const isGuest = () => { try { return sessionStorage.getItem(GUEST_KEY) === '1'; } catch (e) { return false; } };
   $('#skipAuth').addEventListener('click', () => {
     try { sessionStorage.setItem(GUEST_KEY, '1'); } catch (e) { /* ignore */ }
+    switchJournal(null);   // the guest journal, never an account's
     showView('home');
+  });
+  // Guest mode: Settings > "Sign in" goes back to the sign-in screen.
+  $('#signInLink').addEventListener('click', () => {
+    try { sessionStorage.removeItem(GUEST_KEY); } catch (e) { /* ignore */ }
+    closeSettings();
+    acctMsg(''); setAuthMode(false); showView('auth');
   });
 
   // The sign-in card has two modes: sign in / create account, or "pick your username"
@@ -761,8 +804,14 @@
   LU.Cloud.onChange(() => {
     if (!LU.Cloud.signedIn()) {
       acctName = null; syncError = ''; setProfile(null); setAuthMode(false);
-      if (!isGuest()) showView('auth'); // signed out: back to the sign-in screen
+      try { sessionStorage.removeItem(GUEST_KEY); } catch (e) { /* ignore */ }
+      switchJournal(null);              // the account's journal is put away; guest mode gets its own
+      showView('auth');                 // signed out: back to the sign-in screen
     } else {
+      const uid = LU.Cloud.userId();
+      if (adoptGuest && !state.owner) { state.owner = uid; save({ fromSync: true }); }
+      else switchJournal(uid);          // this account's journal (the sync fills it from the cloud)
+      try { sessionStorage.removeItem(GUEST_KEY); } catch (e) { /* ignore */ }
       if (!acctName) loadProfile();
       if (view === 'auth' && !picking()) { acctMsg(''); showView('home'); }
       syncNow();
@@ -870,6 +919,8 @@
       setTimeout(() => { el.remove(); notifyAiStatus(); }, 400);
     }, Math.max(0, 700 - (performance.now() - loaderShownAt)));
   }
+  // Signed in, but another journal is open (e.g. guest mode last time): open this account's.
+  if (LU.Cloud.signedIn() && state.owner !== LU.Cloud.userId()) switchJournal(LU.Cloud.userId());
   LU.Cloud.finishRedirect()
     .then(() => {
       // First screen: sign-in, unless signed in or "continue without an account" was chosen.

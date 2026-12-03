@@ -297,6 +297,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .set-terms { display: block; margin: 14px auto 0; font-size: 18px; color: var(--muted); }
 .set-note { color: var(--muted); margin: 8px 0 0; }
 .set-signout { margin-top: 6px; color: var(--red); }
+.set-signout.set-signin { color: var(--accent, #d9761c); }
 .set-text p { margin: 0 0 10px; }
 @media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
 

@@ -175,6 +175,7 @@ LU.Cloud = (function () {
   function toDoc(state) {
     const doc = LU.Store.clone(state);
     delete doc.dayOffset;
+    delete doc.owner;        // which account this device's copy belongs to: local only
     return doc;
   }
 
