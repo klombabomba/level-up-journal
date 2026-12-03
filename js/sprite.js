@@ -185,7 +185,9 @@ LU.Sprite = (function () {
     }
     return (cache[key] = g);
   }
-  function rect(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+  // Positions snap to the half-pixel grid (the canvas's real pixels), so moving things glide in smaller steps.
+  const snap = v => Math.round(v * SCALE) / SCALE;
+  function rect(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(snap(x), snap(y), w, h); }
   // Unrounded rectangle, for half pixels.
   function fine(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
   function blit(ctx, name, x, y, o = {}) {
@@ -206,20 +208,59 @@ LU.Sprite = (function () {
   function glyph(ctx, rows, x, y, color) {
     rows.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') rect(ctx, x + i, y + j, 1, 1, color); }));
   }
-  function line(ctx, x0, y0, x1, y1, color) {           // Bresenham
-    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  // Bresenham on the half-pixel grid: steps are half as big, so slopes look smoother.
+  // Each step paints two half pixels across the line, keeping it one logical pixel thick
+  // without overlaps (translucent lines stay even).
+  function line(ctx, x0, y0, x1, y1, color) {
+    x0 = Math.round(x0 * SCALE); y0 = Math.round(y0 * SCALE); x1 = Math.round(x1 * SCALE); y1 = Math.round(y1 * SCALE);
     const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    const flat = dx >= -dy;
     let err = dx + dy;
-    for (let i = 0; i < 200; i++) {
-      rect(ctx, x0, y0, 1, 1, color);
+    ctx.fillStyle = color;
+    for (let i = 0; i < 400; i++) {
+      ctx.fillRect(x0 * HALF, y0 * HALF, flat ? HALF : 1, flat ? 1 : HALF);
       if (x0 === x1 && y0 === y1) break;
       const e2 = 2 * err;
       if (e2 >= dy) { err += dy; x0 += sx; }
       if (e2 <= dx) { err += dx; y0 += sy; }
     }
   }
+  // A one-pixel ring traced in half pixels; each half pixel is painted once.
   function ring(ctx, cx, cy, r, color) {
-    for (let a = 0; a < 64; a++) rect(ctx, cx + Math.cos(a / 64 * Math.PI * 2) * r, cy + Math.sin(a / 64 * Math.PI * 2) * r, 1, 1, color);
+    const seen = new Set(), n = Math.max(24, Math.ceil(r * SCALE * 7));
+    ctx.fillStyle = color;
+    for (let a = 0; a < n; a++) {
+      const x = Math.round((cx + Math.cos(a / n * Math.PI * 2) * r) * SCALE), y = Math.round((cy + Math.sin(a / n * Math.PI * 2) * r) * SCALE);
+      for (const [px, py] of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]]) {
+        const k = px * 4096 + py; if (seen.has(k)) continue; seen.add(k);
+        ctx.fillRect(px * HALF, py * HALF, HALF, HALF);
+      }
+    }
+  }
+  // Fine-detail helpers for backgrounds: everything below is in half pixels.
+  const noise2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  // Sparse random speckles (texture), stable from frame to frame.
+  // Scenes redraw every frame, so each texture is painted once and cached.
+  const speckles = {};
+  function speckle(ctx, x, y, w, h, color, density = 0.06, seed = 0) {
+    const key = [x, y, w, h, color, density, seed].join();
+    let c = speckles[key];
+    if (!c) {
+      c = speckles[key] = Object.assign(document.createElement('canvas'), { width: w * SCALE, height: h * SCALE });
+      const g = c.getContext('2d'); g.fillStyle = color;
+      for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++)
+        if (noise2(i + x * SCALE + seed, j + y * SCALE) < density) g.fillRect(i, j, 1, 1);
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(c, x, y, w, h);
+  }
+  // Soft vertical shade: a band that fades from `color` over `h` logical pixels.
+  function fade(ctx, x, y, w, h, color, alpha, up = false) {
+    for (let j = 0; j < h * SCALE; j++) {
+      const a = alpha * (1 - j / (h * SCALE));
+      ctx.fillStyle = color.replace('A', a.toFixed(3));
+      ctx.fillRect(x, up ? y + h - (j + 1) * HALF : y + j * HALF, w, HALF);
+    }
   }
   const wrap = (v, m) => ((v % m) + m) % m;
   const blinkAt = t => (t % 3700) < 140;
@@ -237,6 +278,101 @@ LU.Sprite = (function () {
     }
   }
 
+  /* ---------- Wardrobe: clothes and skin tones ----------
+   * Each item draws itself in logical pixels relative to the head's top-left (hats, hair,
+   * glasses) or the torso's top-left (shirts, shorts). Skin tones swap the skin colours.
+   * The page picks what Buddy wears with setOutfit({ hat, glasses, shirt, pants, skin }). */
+  const R = (c, x, y, w, h, col) => rect(c, x, y, w, h, col);
+  const SKINS = {
+    peach: { S: '#ffad60', s: '#c8843f', h: '#e0ac6a', H: '#ffe29e' },
+    light: { S: '#ffd2a8', s: '#d9a57a', h: '#eec09a', H: '#fff0dc' },
+    tan: { S: '#d98a4e', s: '#a8622f', h: '#c27a45', H: '#f2b47a' },
+    brown: { S: '#9c5a32', s: '#6e3a1e', h: '#86492a', H: '#c58258' },
+    mint: { S: '#8fdc9a', s: '#5aa86a', h: '#78c487', H: '#c8f5ce' },
+  };
+  const BASE_SKIN = Object.assign({}, SKINS.peach);
+  // [id, slot, name, price, draw(ctx, x, y)] — price 0 = free from the start.
+  const ITEMS = [
+    // Hats and hair (on the head; y < 0 is above it)
+    ['cap', 'hat', 'Red cap', 0, (c, x, y) => { R(c, x + 4, y - 2, 10, 1, '#e53935'); R(c, x + 3, y - 1, 12, 2, '#e53935'); R(c, x + 5, y - 2, 3, 1, '#ff8a80'); R(c, x + 13, y + 1, 5, 1, '#b71c1c'); R(c, x + 8, y - 3, 2, 1, '#b71c1c'); }],
+    ['beanie', 'hat', 'Cozy beanie', 30, (c, x, y) => { R(c, x + 4, y - 3, 10, 1, '#3f6fd8'); R(c, x + 3, y - 2, 12, 2, '#3f6fd8'); for (let i = 4; i < 14; i += 2) R(c, x + i, y - 2, 1, 2, '#5a8cf0'); R(c, x + 2, y, 14, 2, '#2a4fa8'); R(c, x + 8, y - 5, 3, 2, '#ffffff'); }],
+    ['spiky', 'hat', 'Spiky hair', 40, (c, x, y) => { const k = '#f57c00', d = '#c25e00'; R(c, x + 3, y - 1, 12, 2, k); R(c, x + 4, y - 3, 2, 2, k); R(c, x + 7, y - 4, 2, 3, k); R(c, x + 10, y - 3, 2, 2, k); R(c, x + 13, y - 2, 2, 2, k); R(c, x + 2, y + 1, 3, 3, d); R(c, x + 5, y + 1, 9, 1, d); }],
+    ['curly', 'hat', 'Curly hair', 40, (c, x, y) => { const k = '#5d3a1a', l = '#7b4f2a'; R(c, x + 3, y - 2, 12, 3, k); for (let i = 3; i < 15; i += 3) R(c, x + i, y - 3, 2, 1, l); R(c, x + 2, y, 3, 4, k); R(c, x + 4, y - 2, 2, 1, l); R(c, x + 9, y - 1, 2, 1, l); }],
+    ['bandana', 'hat', 'Pirate bandana', 60, (c, x, y) => { const k = '#d32f2f'; R(c, x + 3, y - 1, 12, 3, k); R(c, x + 4, y - 2, 10, 1, k); for (const [a, b] of [[5, -1], [9, 0], [12, -1], [7, 1], [13, 1]]) R(c, x + a, y + b, 1, 1, '#ffffff'); R(c, x, y + 1, 3, 2, k); R(c, x - 1, y + 3, 2, 2, '#b71c1c'); }],
+    ['party', 'hat', 'Party hat', 50, (c, x, y) => { for (let i = 0; i < 5; i++) R(c, x + 4 + i, y - 1 - i, 10 - i * 2, 1, i % 2 ? '#ffca28' : '#ab47bc'); R(c, x + 8, y - 7, 2, 2, '#ffeb3b'); }],
+    ['tophat', 'hat', 'Top hat', 90, (c, x, y) => { R(c, x + 2, y - 1, 14, 1, '#212121'); R(c, x + 4, y - 8, 10, 7, '#212121'); R(c, x + 4, y - 3, 10, 1, '#e53935'); R(c, x + 5, y - 7, 1, 3, '#424242'); }],
+    ['crown', 'hat', 'Gold crown', 150, (c, x, y) => { const g = '#ffc107', d = '#c79100'; R(c, x + 4, y - 1, 10, 2, g); R(c, x + 4, y - 3, 2, 2, g); R(c, x + 8, y - 4, 2, 3, g); R(c, x + 12, y - 3, 2, 2, g); R(c, x + 4, y, 10, 1, d); R(c, x + 6, y - 1, 1, 1, '#e53935'); R(c, x + 9, y - 1, 1, 1, '#29b6f6'); R(c, x + 12, y - 1, 1, 1, '#66bb6a'); }],
+    ['phones', 'hat', 'Headphones', 70, (c, x, y) => { const k = '#37474f'; R(c, x + 4, y - 2, 10, 1, k); R(c, x + 3, y - 1, 1, 2, k); R(c, x + 14, y - 1, 1, 2, k); R(c, x - 1, y + 4, 4, 5, '#26c6da'); R(c, x - 1, y + 4, 1, 5, k); R(c, x + 15, y + 4, 2, 5, '#26c6da'); }],
+    // Glasses (eyes are at rows 4-6)
+    ['round', 'glasses', 'Round glasses', 0, (c, x, y) => { const k = '#3b2a1a'; R(c, x + 4, y + 3, 5, 1, k); R(c, x + 4, y + 7, 5, 1, k); R(c, x + 4, y + 4, 1, 3, k); R(c, x + 8, y + 4, 1, 3, k); R(c, x + 10, y + 3, 5, 1, k); R(c, x + 10, y + 7, 5, 1, k); R(c, x + 10, y + 4, 1, 3, k); R(c, x + 14, y + 4, 1, 3, k); R(c, x + 9, y + 4, 1, 1, k); R(c, x + 2, y + 4, 2, 1, k); }],
+    ['shades', 'glasses', 'Sunglasses', 40, (c, x, y) => { R(c, x + 4, y + 3, 5, 4, '#111111'); R(c, x + 10, y + 3, 5, 4, '#111111'); R(c, x + 9, y + 4, 1, 1, '#111111'); R(c, x + 2, y + 4, 2, 1, '#111111'); R(c, x + 5, y + 4, 1, 1, '#90a4ae'); R(c, x + 11, y + 4, 1, 1, '#90a4ae'); }],
+    ['hearts', 'glasses', 'Heart glasses', 60, (c, x, y) => { const p = '#ff4f9a'; for (const ox of [4, 10]) { R(c, x + ox, y + 3, 2, 1, p); R(c, x + ox + 3, y + 3, 2, 1, p); R(c, x + ox, y + 4, 5, 2, p); R(c, x + ox + 1, y + 6, 3, 1, p); R(c, x + ox + 2, y + 7, 1, 1, p); R(c, x + ox + 1, y + 4, 1, 1, '#ffc1dc'); } R(c, x + 9, y + 4, 1, 1, p); R(c, x + 2, y + 4, 2, 1, p); }],
+    ['stars', 'glasses', 'Star glasses', 80, (c, x, y) => { const g = '#ffd54f', d = '#f9a825'; for (const ox of [4, 10]) { R(c, x + ox + 2, y + 2, 1, 1, g); R(c, x + ox, y + 3, 5, 1, g); R(c, x + ox + 1, y + 4, 3, 2, g); R(c, x + ox, y + 6, 2, 1, d); R(c, x + ox + 3, y + 6, 2, 1, d); } R(c, x + 9, y + 4, 1, 1, d); R(c, x + 2, y + 4, 2, 1, d); }],
+    // Shirts (the chest is torso rows 0-4; columns 0 and 11 are the outline)
+    ['tee', 'shirt', 'Red tee', 0, (c, x, y) => shirt(c, x, y, '#e53935', '#b71c1c', () => R(c, x + 5, y + 2, 2, 1, '#ffffff'))],
+    ['stripes', 'shirt', 'Sailor stripes', 40, (c, x, y) => shirt(c, x, y, '#ffffff', '#cfd8dc', () => { R(c, x + 1, y + 1, 10, 1, '#1e4fa8'); R(c, x + 1, y + 3, 10, 1, '#1e4fa8'); })],
+    ['hoodie', 'shirt', 'Green hoodie', 60, (c, x, y) => shirt(c, x, y, '#43a047', '#2e7d32', () => { R(c, x + 3, y + 3, 6, 2, '#2e7d32'); R(c, x + 4, y, 1, 2, '#e0e0e0'); R(c, x + 7, y, 1, 2, '#e0e0e0'); })],
+    ['star', 'shirt', 'Star tee', 50, (c, x, y) => shirt(c, x, y, '#7e57c2', '#5e35b1', () => { R(c, x + 5, y + 1, 2, 3, '#ffd54f'); R(c, x + 4, y + 2, 4, 1, '#ffd54f'); })],
+    ['suit', 'shirt', 'Fancy suit', 120, (c, x, y) => shirt(c, x, y, '#263238', '#102027', () => { R(c, x + 4, y, 4, 3, '#ffffff'); R(c, x + 5, y + 1, 2, 3, '#e53935'); R(c, x + 3, y + 1, 1, 3, '#37474f'); R(c, x + 8, y + 1, 1, 3, '#37474f'); })],
+    // Shorts (replace the nappy: torso rows 5-7)
+    ['denim', 'pants', 'Denim shorts', 0, (c, x, y) => shorts(c, x, y, '#3f6fd8', '#2a4fa8')],
+    ['redshorts', 'pants', 'Red shorts', 30, (c, x, y) => shorts(c, x, y, '#e53935', '#b71c1c')],
+    ['plaid', 'pants', 'Plaid shorts', 50, (c, x, y) => { shorts(c, x, y, '#8d6e63', '#5d4037'); R(c, x + 3, y + 5, 1, 2, '#ffca28'); R(c, x + 8, y + 5, 1, 2, '#ffca28'); }],
+    ['blackpants', 'pants', 'Black shorts', 40, (c, x, y) => shorts(c, x, y, '#37474f', '#212121')],
+    // Skin tones
+    ['peach', 'skin', 'Peach', 0], ['light', 'skin', 'Light', 0], ['tan', 'skin', 'Tan', 0], ['brown', 'skin', 'Brown', 0], ['mint', 'skin', 'Mint', 80],
+  ].map(([id, slot, name, price, draw]) => ({ id, slot, name, price, draw }));
+  const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+  function shirt(c, x, y, col, shade, extra) {
+    R(c, x + 1, y, 10, 5, col); R(c, x + 9, y, 2, 5, shade);            // body + shadow on the right
+    R(c, x + 4, y, 4, 1, PAL.S);                                          // neck opening
+    if (extra) extra();
+  }
+  function shorts(c, x, y, col, shade) { R(c, x + 1, y + 5, 10, 2, col); R(c, x + 2, y + 7, 8, 1, shade); R(c, x + 1, y + 5, 10, 1, shade); R(c, x + 5, y + 6, 1, 2, shade); }
+
+  let outfit = {};
+  function setOutfit(o) {
+    outfit = Object.assign({}, o || {});
+    Object.assign(PAL, SKINS[outfit.skin] || BASE_SKIN);
+  }
+  const worn = slot => { const it = ITEM[outfit[slot]]; return it && it.slot === slot && it.draw ? it : null; };
+  // How far a worn hat reaches above the head (for the speech bubble).
+  const HAT_TOP = { cap: 3, beanie: 5, spiky: 4, curly: 3, bandana: 2, party: 8, tophat: 8, crown: 4, phones: 2 };
+  function drawTorsoWear(ctx, tx, ty) { const p = worn('pants'), s = worn('shirt'); if (p) p.draw(ctx, tx, ty); if (s) s.draw(ctx, tx, ty); }
+  function drawHeadWear(ctx, hx, hy, animHat) {
+    const g = worn('glasses'); if (g) g.draw(ctx, hx, hy);
+    const h = worn('hat'); if (h && !animHat) h.draw(ctx, hx, hy);       // an animation's own hat (chef) wins
+  }
+
+  /* Draw Buddy in outfit `o` on a canvas. closet: true paints a little wardrobe room behind
+   * him (48x52 logical pixels); otherwise just him on a clear background (24x40). */
+  function renderOutfit(canvas, o, opts = {}) {
+    const keep = outfit, closet = !!opts.closet, t = opts.t || 0;
+    const lw = closet ? 48 : 24, lh = closet ? 52 : 40, k = Math.max(1, Math.floor(canvas.width / lw));
+    const c = canvas.getContext('2d');
+    c.imageSmoothingEnabled = false;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
+    c.setTransform(k, 0, 0, k, Math.floor((canvas.width - lw * k) / 2), Math.floor((canvas.height - lh * k) / 2));
+    if (closet) {
+      R(c, 0, 0, lw, 38, '#7a4a2e');                                        // back wall
+      for (let x = 0; x < lw; x += 8) R(c, x, 0, 1, 38, '#6a3e25');
+      R(c, 2, 4, 44, 2, '#5a3420');                                         // shelf + rail
+      R(c, 3, 10, 42, 1, '#b0bec5');
+      [['#e57373', 5], ['#64b5f6', 9], ['#81c784', 13], ['#ffd54f', 33], ['#ba68c8', 37], ['#4db6ac', 41]].forEach(([col, x]) => {
+        R(c, x + 1, 10, 1, 2, '#90a4ae'); R(c, x - 1, 12, 4, 7, col); R(c, x - 1, 18, 4, 1, 'rgba(0,0,0,.2)');
+      });
+      for (const [x, col] of [[6, '#ef5350'], [10, '#42a5f5'], [36, '#ffca28'], [40, '#66bb6a']]) R(c, x, 1, 3, 3, col);   // boxes on the shelf
+      R(c, 0, 38, lw, 14, '#a0673f');                                       // floor
+      for (let x = 0; x < lw; x += 12) R(c, x, 38, 1, 14, '#8a5532');
+      R(c, 10, 37, 28, 4, '#4dd0e1'); R(c, 12, 41, 24, 1, '#26a6b8');        // round rug under his feet
+    }
+    setOutfit(o);
+    const ox = closet ? 16 : 4, oy = closet ? 12 : 9;
+    drawCharacter(c, ox, oy, { face: opts.face || 'smile', blink: closet && blinkAt(t) });
+    setOutfit(keep);
+    headAt = null;
+  }
+
   /* ---------- Character (rig -> pixels) ---------- */
   // Origin (ox, oy) = top-left of head. Torso sits at (ox+2, oy+14).
   function drawCharacter(ctx, ox, oy, rig) {
@@ -247,6 +383,7 @@ LU.Sprite = (function () {
       blit(ctx, R.grid || 'leg', tx + 6 + (R.dx || 0) - (R.grid === 'legSquat' ? 1 : 0), ty + 8 + (R.dy || 0)); // both feet point the way he faces
     }
     blit(ctx, 'torso', tx, ty);
+    drawTorsoWear(ctx, Math.round(tx), Math.round(ty));
     if (rig.legsGrid) blit(ctx, rig.legsGrid, tx - 2, ty + 7);
 
     const hx = ox + (rig.headDx || 0), hy = oy + (rig.headDy || 0);
@@ -254,8 +391,10 @@ LU.Sprite = (function () {
     const f = FACES[rig.face] || FACES.neutral;
     const face = rig.blink && !['sleep', 'calm'].includes(rig.face) ? BLINK.concat(f.filter(r => r[1] >= 7 || NOSE.includes(r))) : f;
     drawFace(ctx, hx, hy, face);
+    drawHeadWear(ctx, Math.round(hx), Math.round(hy), !!rig.hat);
     const info = { tx, ty, hx, hy };
-    if (!headAt || hy < headAt.y) headAt = { x: hx, y: hy, over: rig.hat ? 8 : 1 };   // topmost head this frame
+    const hatTop = rig.hat ? 8 : worn('hat') ? HAT_TOP[outfit.hat] || 3 : 1;
+    if (!headAt || hy < headAt.y) headAt = { x: hx, y: hy, over: hatTop };   // topmost head this frame
     if (rig.hat) rig.hat(ctx, info);
     if (rig.mid) rig.mid(ctx, info);                      // props between body and arms (held objects)
 
@@ -352,36 +491,113 @@ LU.Sprite = (function () {
   /* =====================================================================
    * SCENES (backgrounds / locations)
    * ===================================================================== */
+  // Walls get a faint texture and soft shading, the rail a highlight, the floor planks
+  // with staggered seams and wood grain, and a shadow where wall meets floor. All in half pixels.
   function room(ctx, wall, rail, floor, floorLine) {
     rect(ctx, 0, 0, W, H, wall);
+    speckle(ctx, 0, 0, W, FLOOR - 16, 'rgba(0,0,0,.05)', 0.05, 1);
+    speckle(ctx, 0, 0, W, FLOOR - 16, 'rgba(255,255,255,.07)', 0.04, 7);
+    fade(ctx, 0, 0, W, 6, 'rgba(0,0,0,A)', 0.10);                           // ceiling shadow
+    // wainscot under the rail: panels with a lit top edge and a dark bottom edge
+    fine(ctx, 0, FLOOR - 15, W, 15, 'rgba(0,0,0,.05)');
+    for (let x = 2; x < W; x += 13) {
+      fine(ctx, x, FLOOR - 12, 10, HALF, 'rgba(0,0,0,.10)'); fine(ctx, x, FLOOR - 12, HALF, 9, 'rgba(0,0,0,.10)');
+      fine(ctx, x, FLOOR - 3 - HALF, 10, HALF, 'rgba(255,255,255,.18)'); fine(ctx, x + 10 - HALF, FLOOR - 12, HALF, 9, 'rgba(255,255,255,.18)');
+    }
     rect(ctx, 0, FLOOR - 16, W, 1, rail);
+    fine(ctx, 0, FLOOR - 16, W, HALF, 'rgba(255,255,255,.35)'); fine(ctx, 0, FLOOR - 15, W, HALF, 'rgba(0,0,0,.15)');
+    // floor planks
     rect(ctx, 0, FLOOR, W, H - FLOOR, floor);
+    // The last row (y 55) is stretched down behind the diary: it only gets the plank seams,
+    // which become long boards there, never a horizontal seam or speckles.
+    for (let r = 0, y = FLOOR + 1; y < H; r++, y += 3) {
+      if (y + 3 < H) fine(ctx, 0, y + 3 - HALF, W, HALF, 'rgba(0,0,0,.12)');
+      for (let x = (r % 2) * 9 + 4; x < W; x += 18) fine(ctx, x, y, HALF, Math.min(3 - HALF, H - y), 'rgba(0,0,0,.16)');
+    }
+    speckle(ctx, 0, FLOOR + 1, W, H - FLOOR - 2, 'rgba(0,0,0,.08)', 0.07, 3);
+    speckle(ctx, 0, FLOOR + 1, W, H - FLOOR - 2, 'rgba(255,255,255,.10)', 0.04, 9);
     rect(ctx, 0, FLOOR, W, 1, floorLine);
-    for (let x = 6; x < W; x += 17) rect(ctx, x, FLOOR + 4, 1, H - FLOOR - 4, floorLine);
+    fade(ctx, 0, FLOOR + 1, W, 3, 'rgba(0,0,0,A)', 0.18);                  // wall shadow on the floor
+    // skirting board
+    fine(ctx, 0, FLOOR - 1 - HALF, W, 1 + HALF, floorLine); fine(ctx, 0, FLOOR - 1 - HALF, W, HALF, 'rgba(255,255,255,.25)');
   }
   function windowFrame(ctx, x, y, w, h, night, frame = '#8b5524') {
     rect(ctx, x, y, w, h, frame);
-    rect(ctx, x + 1, y + 1, w - 2, h - 2, night ? '#1a237e' : '#90caf9');
-    if (night) { rect(ctx, x + w - 6, y + 3, 3, 3, '#fff59d'); rect(ctx, x + 3, y + 4, 1, 1, '#fff'); rect(ctx, x + 6, y + h - 5, 1, 1, '#fff'); }
-    else { rect(ctx, x + 3, y + 3, 3, 3, '#fff59d'); rect(ctx, x + w - 9, y + h - 6, 6, 2, '#fff'); }
+    const sky = night ? ['#141c5c', '#1a237e', '#24308f'] : ['#7fbff2', '#90caf9', '#a6d5fb'];
+    for (let i = 0; i < 3; i++) fine(ctx, x + 1, y + 1 + i * (h - 2) / 3, w - 2, (h - 2) / 3 + HALF, sky[i]);
+    if (night) { rect(ctx, x + w - 6, y + 3, 3, 3, '#fff59d'); fine(ctx, x + w - 6, y + 3, HALF, HALF, '#141c5c'); fine(ctx, x + w - 4, y + 3 + HALF, 1, 1, '#fff9c4');
+      rect(ctx, x + 3, y + 4, 1, 1, '#fff'); rect(ctx, x + 6, y + h - 5, 1, 1, '#fff'); fine(ctx, x + 2.5, y + h - 3, HALF, HALF, '#c5cae9'); }
+    else { rect(ctx, x + 3, y + 3, 3, 3, '#fff59d'); fine(ctx, x + 2.5, y + 3.5, 4, 2, 'rgba(255,245,157,.35)');
+      rect(ctx, x + w - 9, y + h - 6, 6, 2, '#fff'); fine(ctx, x + w - 8, y + h - 6.5, 3, HALF, '#fff'); fine(ctx, x + w - 9, y + h - 4.5, 6, HALF, '#dbeefc'); }
+    // glass glare: two thin diagonal streaks
+    for (let i = 0; i < 4; i++) { fine(ctx, x + 2 + i * HALF + 4, y + h - 3 - i, HALF, HALF, 'rgba(255,255,255,.35)'); fine(ctx, x + 3 + i * HALF + 4, y + h - 3 - i, HALF, HALF, 'rgba(255,255,255,.2)'); }
     rect(ctx, x + Math.floor(w / 2), y + 1, 1, h - 2, frame); rect(ctx, x + 1, y + Math.floor(h / 2), w - 2, 1, frame);
+    fine(ctx, x, y, w, HALF, 'rgba(255,255,255,.25)'); fine(ctx, x, y, HALF, h, 'rgba(255,255,255,.15)');
+    fine(ctx, x + 1, y + 1, w - 2, HALF, 'rgba(0,0,0,.25)');                       // inner frame shadow
+    rect(ctx, x - 1, y + h, w + 2, 1, frame); fine(ctx, x - 1, y + h, w + 2, HALF, 'rgba(255,255,255,.3)');   // sill
+    fine(ctx, x - 1, y + h + 1, w + 2, HALF, 'rgba(0,0,0,.15)');
   }
   function plant(ctx, x, y) {
     rect(ctx, x, y + 6, 6, 5, '#8d6e63'); rect(ctx, x - 1, y + 6, 8, 1, '#6d4c41');
-    for (const [dx, dy] of [[2, 0], [0, 2], [4, 1], [1, 4], [3, 3], [5, 4], [-1, 5], [6, 2]]) rect(ctx, x + dx, y + dy, 2, 2, '#43a047');
+    fine(ctx, x + 1, y + 7, HALF, 3.5, 'rgba(255,255,255,.2)'); fine(ctx, x + 5, y + 7, 1, 4, 'rgba(0,0,0,.18)');
+    for (const [dx, dy] of [[2, 0], [0, 2], [4, 1], [1, 4], [3, 3], [5, 4], [-1, 5], [6, 2]]) {
+      rect(ctx, x + dx, y + dy, 2, 2, '#43a047');
+      fine(ctx, x + dx, y + dy, 1, HALF, '#66bb6a'); fine(ctx, x + dx + 1 + HALF, y + dy + 1, HALF, 1, '#2e7d32');
+    }
   }
   function shelf(ctx, x, y, w) {
-    rect(ctx, x, y + 6, w, 1, '#6d4c41');
+    rect(ctx, x, y + 6, w, 1, '#6d4c41'); fine(ctx, x, y + 6, w, HALF, '#8d6e63');
     const cs = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00897b'];
-    for (let i = 0, cx = x + 1; cx < x + w - 2; i++) { const bw = 2 + (i % 2); rect(ctx, cx, y + (i % 3 === 0 ? 1 : 0), bw, 6 - (i % 3 === 0 ? 1 : 0), cs[i % cs.length]); cx += bw + (i % 4 === 3 ? 1 : 0); }
+    for (let i = 0, cx = x + 1; cx < x + w - 2; i++) {
+      const bw = 2 + (i % 2), by = y + (i % 3 === 0 ? 1 : 0), bh = 6 - (i % 3 === 0 ? 1 : 0);
+      rect(ctx, cx, by, bw, bh, cs[i % cs.length]);
+      fine(ctx, cx, by, HALF, bh, 'rgba(255,255,255,.25)'); fine(ctx, cx + bw - HALF, by, HALF, bh, 'rgba(0,0,0,.25)');
+      fine(ctx, cx, by + 1.5, bw, HALF, 'rgba(255,255,255,.45)'); fine(ctx, cx, by + bh - 1.5, bw, HALF, 'rgba(255,255,255,.3)');   // spine bands
+      cx += bw + (i % 4 === 3 ? 1 : 0);
+    }
+  }
+  // Wooden chair, side view (back on the left). x, y = top-left of the backrest.
+  function chair(ctx, x, y, wood = '#8d5a36', dark = '#6d4128') {
+    rect(ctx, x, y, 1.5, 14, dark); fine(ctx, x, y, HALF, 14, 'rgba(255,255,255,.2)');           // back post + back leg
+    for (const r of [1.5, 4]) { rect(ctx, x + 1.5, y + r, 1, 1.5, wood); }                      // backrest slats
+    rect(ctx, x, y + 7, 10, 1.5, wood); fine(ctx, x, y + 7, 10, HALF, '#b07a4e');               // seat
+    fine(ctx, x, y + 8.5, 10, HALF, 'rgba(0,0,0,.25)');
+    rect(ctx, x + 8.5, y + 8.5, 1.5, 5.5, dark); fine(ctx, x + 8.5, y + 8.5, HALF, 5.5, 'rgba(255,255,255,.15)');   // front leg
+    fine(ctx, x + 1.5, y + 11.5, 7, HALF, dark);                                                   // stretcher
+    fine(ctx, x - 1, y + 14, 12, HALF, 'rgba(0,0,0,.15)');                                         // shadow
+  }
+  // Round rug on the floor, centred at cx.
+  function rug(ctx, cx, w, c1, c2) {
+    const y = FLOOR + 1;
+    fine(ctx, cx - w / 2 + 1, y, w - 2, 3.5, c1); fine(ctx, cx - w / 2, y + HALF, w, 2.5, c1);
+    fine(ctx, cx - w / 2 + 2, y + 1, w - 4, HALF, c2); fine(ctx, cx - w / 2 + 2, y + 2.5, w - 4, HALF, c2);
+    for (let i = cx - w / 2 + 1; i < cx + w / 2 - 1; i += 1) fine(ctx, i, y + 3.5, HALF, HALF, c2);   // fringe
   }
 
   const SCENES = {
     home(ctx, t, e) {
       room(ctx, e.night ? '#2e2a48' : '#f6e7cf', e.night ? '#3b3660' : '#ead5b4', e.night ? '#4a3b5c' : '#c99e72', e.night ? '#5d4a73' : '#b5875a');
       windowFrame(ctx, 5, 7, 16, 14, e.night);
+      // curtains on both sides of the window, with folds
+      for (const cx of [3, 20]) { fine(ctx, cx, 6, 3, 17, '#e57373'); for (let k = 0; k < 3; k++) fine(ctx, cx + HALF + k, 6, HALF, 17, k % 2 ? '#ef9a9a' : '#c62828'); }
+      fine(ctx, 2, 5, 22, 1, '#6d4128'); fine(ctx, 2, 5, 22, HALF, '#8d5a36');               // curtain rod
       rect(ctx, 62, 8, 12, 14, '#8b5524'); rect(ctx, 63, 9, 10, 12, e.alert ? '#ffcdd2' : '#fff3e0');
+      fine(ctx, 62, 8, 12, HALF, '#a86b3e'); fine(ctx, 63, 9, 10, HALF, 'rgba(0,0,0,.15)');
       rect(ctx, 65, 12, 2, 6, e.alert ? '#e53935' : '#ff9f43'); rect(ctx, 65, 16, 4, 2, e.alert ? '#e53935' : '#ff9f43');
+      fine(ctx, 68, 21.5, 1, HALF, 'rgba(0,0,0,.2)'); fine(ctx, 67.5, 6, 1, 2, '#5d4037');      // poster nail + string
+      // little shelf with a clock and books above the side table
+      fine(ctx, 40, 9, 14, 1, '#8d5a36'); fine(ctx, 40, 9, 14, HALF, '#b07a4e'); fine(ctx, 41, 10, 12, HALF, 'rgba(0,0,0,.15)');
+      [['#5c6bc0', 3.5], ['#26a69a', 4], ['#ffb300', 3]].forEach(([c, h], i) => { fine(ctx, 41 + i * 1.5, 9 - h, 1.5, h, c); fine(ctx, 41 + i * 1.5, 9 - h, HALF, h, 'rgba(255,255,255,.25)'); });
+      fine(ctx, 47, 4.5, 4.5, 4.5, '#455a64'); fine(ctx, 47.5, 5, 3.5, 3.5, '#fffde7');
+      const a = t / 6000; fine(ctx, 49, 6.5, HALF, HALF, '#263238');
+      fine(ctx, 49 + Math.round(Math.cos(a) * 2.5) / 2, 6.5 + Math.round(Math.sin(a) * 2.5) / 2, HALF, HALF, '#e53935');
+      // rug, chair under the window, side table with a plant on the right
+      rug(ctx, 40, 30, e.night ? '#5c3a6e' : '#c0504d', e.night ? '#7d5a8e' : '#e8a87c');
+      chair(ctx, 9, 32, e.night ? '#5d4a73' : '#8d5a36', e.night ? '#4a3b5c' : '#6d4128');
+      rect(ctx, 62, 36, 12, 1.5, '#8d5a36'); fine(ctx, 62, 36, 12, HALF, '#b07a4e'); fine(ctx, 62, 37.5, 12, HALF, 'rgba(0,0,0,.25)');
+      fine(ctx, 63, 37.5, 1.5, 8.5, '#6d4128'); fine(ctx, 71.5, 37.5, 1.5, 8.5, '#6d4128'); fine(ctx, 64.5, 42, 7, 1, '#6d4128');
+      fine(ctx, 61, 46, 14, HALF, 'rgba(0,0,0,.15)');
+      plant(ctx, 65, 25);
     },
     bedroom(ctx, t) {
       room(ctx, '#2b2850', '#36326a', '#3f3354', '#55466e');
@@ -468,9 +684,29 @@ LU.Sprite = (function () {
       rect(ctx, 0, 0, W, H, e.night ? '#3a4650' : '#f1f5f8');
       for (let y = 18; y < DESK_TOP; y += 4) for (let x = 0; x < W; x += 4) rect(ctx, x + 3, y, 1, 4, e.night ? '#4a5864' : '#d3e0ea'), rect(ctx, x, y + 3, 4, 1, e.night ? '#4a5864' : '#d3e0ea');
       rect(ctx, 0, 2, W, 14, '#8d6e63'); for (let x = 1; x < W; x += 16) { rect(ctx, x, 3, 15, 12, '#a1887f'); rect(ctx, x + 12, 8, 1, 3, '#5d4037'); }
+      // cabinet doors: lit top edge, dark bottom, knob highlight
+      for (let x = 1; x < W; x += 16) { fine(ctx, x, 3, 15, HALF, '#bcaaa4'); fine(ctx, x, 14.5, 15, HALF, '#6d4c41'); fine(ctx, x + 12, 8, HALF, 1, '#8d6e63'); }
+      fine(ctx, 0, 16, W, 1, 'rgba(0,0,0,.18)');                                           // shadow under the cabinets
       windowFrame(ctx, 6, 19, 14, 12, e.night, '#78909c');
-      for (const [x, c] of [[62, '#455a64'], [70, '#b71c1c']]) { rect(ctx, x + 2, 17, 1, 4, '#37474f'); rect(ctx, x, 21, 6, 4, c); }
+      // utensil rail with a ladle, spatula and whisk
+      fine(ctx, 24, 18, 16, 1, '#90a4ae'); fine(ctx, 24, 18, 16, HALF, '#cfd8dc');
+      fine(ctx, 26.5, 19, HALF, 5, '#78909c'); fine(ctx, 25.5, 24, 2.5, 2, '#78909c'); fine(ctx, 26, 24, 1.5, HALF, '#b0bec5');        // ladle
+      fine(ctx, 31, 19, HALF, 4.5, '#5d4037'); fine(ctx, 30, 23.5, 2.5, 3, '#455a64');                                            // spatula
+      fine(ctx, 35.5, 19, HALF, 3, '#b0bec5'); for (let k = 0; k < 3; k++) fine(ctx, 34.5 + k, 22, HALF, 4 - Math.abs(k - 1) * HALF, '#b0bec5');   // whisk
+      // spice shelf with little jars
+      fine(ctx, 44, 27, 14, 1, '#8d6e63'); fine(ctx, 44, 27, 14, HALF, '#a1887f');
+      [['#e53935', 3], ['#fdd835', 2.5], ['#43a047', 3], ['#8d6e63', 2], ['#fb8c00', 3]].forEach(([c, h], i) => {
+        const jx = 45 + i * 2.5; fine(ctx, jx, 27 - h, 2, h, c); fine(ctx, jx, 27 - h, 2, HALF, '#eceff1'); fine(ctx, jx, 27 - h + HALF, HALF, h - HALF, 'rgba(255,255,255,.35)');
+      });
+      // hanging pans with a shine
+      for (const [x, c] of [[62, '#455a64'], [70, '#b71c1c']]) {
+        rect(ctx, x + 2, 17, 1, 4, '#37474f'); rect(ctx, x, 21, 6, 4, c);
+        fine(ctx, x + HALF, 21.5, 2, HALF, 'rgba(255,255,255,.35)'); fine(ctx, x, 24.5, 6, HALF, 'rgba(0,0,0,.25)');
+      }
+      // floor: checker tiles in half pixels
       rect(ctx, 0, FLOOR, W, H - FLOOR, '#90a4ae');
+      for (let y = FLOOR; y < H - 1; y += 2) for (let x = (y - FLOOR) % 4 ? 2 : 0; x < W; x += 4) fine(ctx, x, y, 2, Math.min(2, H - 1 - y), '#a7b6be');
+      fine(ctx, 0, FLOOR, W, HALF, 'rgba(0,0,0,.2)');
     },
     livingroom(ctx, t, e) {
       room(ctx, e.night ? '#3a2a3e' : '#f3e0e6', e.night ? '#4a364e' : '#e6c8d2', '#a1887f', '#8d6e63');
@@ -832,12 +1068,15 @@ LU.Sprite = (function () {
     const key = name + flip + (face || '');
     let c = partCanvas[key];
     const g = transformed(name, 0, flip);
-    if (!c) { c = partCanvas[key] = Object.assign(document.createElement('canvas'), { width: g[0].length * SCALE, height: g.length * SCALE }); }
+    // The head gets room around it for hats and headphones; padX/padY say where the head starts.
+    const px = face ? 3 : 0, py = face ? 9 : 0, w = g[0].length + 2 * px, h = g.length + py;
+    if (!c) { c = partCanvas[key] = Object.assign(document.createElement('canvas'), { width: w * SCALE, height: h * SCALE, padX: px, padY: py }); }
     const x = c.getContext('2d');
     x.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    x.clearRect(0, 0, g[0].length, g.length);
-    blit(x, name, 0, 0, { flip });
-    if (face) drawFace(x, 0, 0, FACES[face]);
+    x.clearRect(0, 0, w, h);
+    blit(x, name, px, py, { flip });
+    if (name === 'torso') drawTorsoWear(x, 0, 0);
+    if (face) { drawFace(x, px, py, FACES[face]); drawHeadWear(x, px, py, false); }
     return c;
   }
 
@@ -937,7 +1176,8 @@ LU.Sprite = (function () {
     limb([P.neck.x + px * 5 + ux, P.neck.y + py * 5 + uy], P.handL, partImage('arm', false), 4);
     limb([P.neck.x - px * 5 + ux, P.neck.y - py * 5 + uy], P.handR, partImage('arm', true), 4);
     const headA = Math.atan2(P.head.y - P.neck.y, P.head.x - P.neck.x) + Math.PI / 2;
-    drawPart(c, partImage('head', false, face), P.head.x, P.head.y, headA, -8, -7);
+    const headImg = partImage('head', false, face);
+    drawPart(c, headImg, P.head.x, P.head.y, headA, -8 - headImg.padX, -7 - headImg.padY);
 
     if (face === 'dizzy') for (let i = 0; i < 3; i++) {       // stars circling the head
       const a = t / 160 + i * 2.1;
@@ -1450,6 +1690,10 @@ LU.Sprite = (function () {
     label: name => name === 'showcase' ? 'Showing off'
       : Array.isArray(name) ? name.map(n => ANIMS[resolve(n)].label).join(' / ') : ANIMS[resolve(name)].label,
     showing: () => showing,
+    // Wardrobe: the item list, what Buddy wears, and a picture of him in any outfit.
+    items: () => ITEMS.map(({ id, slot, name, price }) => ({ id, slot, name, price })),
+    setOutfit,
+    renderOutfit,
     defaultFace: name => ANIMS[resolve(name)].face,
     POSES: Object.keys(ANIMS),
     FACES: Object.keys(FACES),

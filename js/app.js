@@ -50,6 +50,7 @@
   /* ---------------- Rendering ---------------- */
   function renderCharacter() {
     const cs = G.characterState(state);
+    LU.Sprite.setOutfit(state.wardrobe && state.wardrobe.wear);
     LU.Sprite.set(cs.pose, cs.face, cs.alert);
     $('#status').textContent = cs.pose === 'showcase'
       ? `Showing off every move — ${cs.caption}`
@@ -622,7 +623,105 @@
     LU.Cloud.signOut();                                       // back to the sign-in screen
   });
   setOverlay.addEventListener('click', e => { if (e.target === setOverlay) closeSettings(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSettings(); closeWardrobe(); } });
+
+  /* ---------------- Wardrobe ----------------
+   * Coins come from journaling: 1 coin for every 2 XP you ever earned, minus what you spent.
+   * Tap an item you own to wear it (tap it again to take it off); tap one you don't own to
+   * try it on, then buy it with the button under Buddy. Closing puts back what he wears. */
+  const ward = $('#wardrobe'), wardBtn = $('#openWardrobe');
+  const ITEMS = LU.Sprite.items(), ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+  const OPTIONAL = ['hat', 'glasses', 'shirt', 'pants'];       // can be taken off (skin can't)
+  let wardSlot = 'hat', tryOn = {}, wardPick = null, wardTimer = null;
+  const wardrobe = () => (state.wardrobe = state.wardrobe || { owned: [], wear: { skin: 'peach' } });
+  const owns = id => !ITEM[id] || ITEM[id].price === 0 || wardrobe().owned.includes(id);
+  function coins() {
+    const earned = state.entries.reduce((s, e) => s + Math.max(0, e.total || 0), 0);
+    const spent = wardrobe().owned.reduce((s, id) => s + ((ITEM[id] && ITEM[id].price) || 0), 0);
+    return Math.max(0, Math.floor(earned / 2) - spent);
+  }
+  function drawStage(t) { LU.Sprite.renderOutfit($('#wardStage'), tryOn, { closet: true, t }); }
+  function renderWardrobe() {
+    $('#wardCoins').textContent = coins();
+    document.querySelectorAll('.ward-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.slot === wardSlot)));
+    const grid = $('#wardGrid'), wear = wardrobe().wear;
+    grid.innerHTML = '';
+    const list = ITEMS.filter(i => i.slot === wardSlot);
+    if (OPTIONAL.includes(wardSlot)) list.unshift({ id: '', slot: wardSlot, name: 'None', price: 0 });
+    for (const it of list) {
+      const b = document.createElement('button');
+      b.className = 'ward-item'; b.setAttribute('role', 'option'); b.dataset.id = it.id;
+      b.setAttribute('aria-selected', String((tryOn[wardSlot] || '') === it.id));
+      b.setAttribute('aria-label', `${it.name}${owns(it.id) ? '' : `, ${it.price} coins`}${(wear[wardSlot] || '') === it.id ? ', wearing' : ''}`);
+      if (it.id) {
+        const cv = document.createElement('canvas'); cv.width = 96; cv.height = 160;
+        LU.Sprite.renderOutfit(cv, Object.assign({}, tryOn, { [wardSlot]: it.id }));
+        b.appendChild(cv);
+      } else b.insertAdjacentHTML('beforeend', '<span class="ward-none" aria-hidden="true">∅</span>');
+      b.insertAdjacentHTML('beforeend', owns(it.id) ? `<span>${esc(it.name)}</span>`
+        : `<span>${esc(it.name)}</span><span class="ward-price"><span class="coin"></span>${it.price}</span>`);
+      if ((wear[wardSlot] || '') === it.id) b.insertAdjacentHTML('beforeend', '<span class="ward-check" aria-hidden="true">✓</span>');
+      grid.appendChild(b);
+    }
+    grid.insertAdjacentHTML('beforeend', '<p class="ward-hint">Earn coins by writing in your journal: 1 coin for every 2 XP.</p>');
+    // The button under Buddy: buy what he's trying on.
+    const act = $('#wardAction'), pick = wardPick && ITEM[wardPick];
+    act.hidden = !pick || owns(pick.id);
+    if (pick && !owns(pick.id)) {
+      const short = pick.price - coins();
+      act.disabled = short > 0;
+      act.innerHTML = short > 0 ? `Need ${short} more <span class="coin"></span>` : `Buy <span class="coin"></span> ${pick.price}`;
+    }
+    drawStage(performance.now());
+  }
+  function wear(slot, id) {
+    fresh();
+    wardrobe().wear = Object.assign({}, wardrobe().wear, { [slot]: id || undefined });
+    wardrobe().at = Date.now();                           // newest outfit wins when devices sync
+    save(); renderCharacter();
+  }
+  function openWardrobe() {
+    closeSettings();
+    tryOn = Object.assign({}, wardrobe().wear); wardPick = null;
+    ward.hidden = false; wardBtn.setAttribute('aria-expanded', 'true');
+    renderWardrobe();
+    clearInterval(wardTimer); wardTimer = setInterval(() => drawStage(performance.now()), 120);   // he blinks
+    LU.Sfx.play('open');
+    $('#closeWardrobe').focus();
+  }
+  function closeWardrobe() {
+    if (ward.hidden) return;
+    ward.hidden = true; wardBtn.setAttribute('aria-expanded', 'false');
+    clearInterval(wardTimer); wardTimer = null;
+    renderCharacter();                                    // back to what he really wears
+    wardBtn.focus();
+  }
+  wardBtn.addEventListener('click', () => (ward.hidden ? openWardrobe() : closeWardrobe()));
+  $('#closeWardrobe').addEventListener('click', closeWardrobe);
+  document.querySelectorAll('.ward-tab').forEach(b => b.addEventListener('click', () => { wardSlot = b.dataset.slot; renderWardrobe(); }));
+  $('#wardGrid').addEventListener('click', e => {
+    const b = e.target.closest('.ward-item'); if (!b) return;
+    const id = b.dataset.id, cur = wardrobe().wear[wardSlot] || '';
+    if (owns(id)) {
+      // Owned: wear it at once. Tapping what he already wears takes it off (not the skin).
+      const next = id === cur && OPTIONAL.includes(wardSlot) ? '' : id;
+      wear(wardSlot, next); tryOn[wardSlot] = next || undefined; wardPick = null;
+      LU.Sfx.play(next ? 'chip' : 'toggleOff');
+    } else { tryOn[wardSlot] = id; wardPick = id; }
+    renderWardrobe();
+  });
+  $('#wardAction').addEventListener('click', () => {
+    const it = ITEM[wardPick]; if (!it || owns(it.id) || coins() < it.price) return;
+    fresh();
+    const w = wardrobe();
+    w.owned = [...w.owned, it.id];
+    w.wear = Object.assign({}, w.wear, { [it.slot]: it.id });
+    w.at = Date.now();
+    save(); renderCharacter();
+    tryOn[it.slot] = it.id; wardPick = null;
+    LU.Sfx.play('coin'); buzz(30);
+    renderWardrobe();
+  });
   // Browsers only play sound after the first tap: start the music then, pause it while the app is hidden.
   document.addEventListener('pointerdown', () => LU.Sfx.resumeMusic(), { once: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) LU.Sfx.pauseMusic(); else LU.Sfx.resumeMusic(); });

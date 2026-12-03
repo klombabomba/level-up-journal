@@ -211,6 +211,17 @@ LU.Cloud = (function () {
     for (const k of ['name', 'topics', 'tuning', 'useQwen', 'autoSkills']) if (settings[k] !== undefined) out[k] = LU.Store.clone(settings[k]);
     out.settingsUpdatedAt = Math.max(local.settingsUpdatedAt || 0, remote.settingsUpdatedAt || 0);
 
+    // Wardrobe: clothes bought on any device stay bought (union), so a device that
+    // never saw a purchase can't undo it. What he wears comes from the side that
+    // changed it last (wardrobe.at); a brand-new journal's default outfit has at = 0.
+    const wa = local.wardrobe || {}, wb = remote.wardrobe || {};
+    const worn = (wb.at || 0) > (wa.at || 0) ? wb : wa;
+    out.wardrobe = {
+      owned: [...new Set([...(wa.owned || []), ...(wb.owned || [])])],
+      wear: LU.Store.clone(worn.wear || wa.wear || wb.wear || { skin: 'peach' }),
+      at: Math.max(wa.at || 0, wb.at || 0),
+    };
+
     out.dayOffset = local.dayOffset || 0;
     LU.Store.applyTuning(out);
     return LU.Game.rebuildTotals(out);

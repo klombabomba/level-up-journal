@@ -31,6 +31,7 @@ LU.Store = (function () {
       missed: [],
       useQwen: true,
       tuning: {},                  // in-app overrides of CONFIG.XP / CONFIG.PENALTY
+      wardrobe: { owned: [], wear: { skin: 'peach' } },   // clothes bought (free ones aren't listed) and worn
     };
   }
 
