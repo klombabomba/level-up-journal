@@ -54,7 +54,11 @@ code { font-family: var(--body); background: #f3e3c6; padding: 0 4px; }
 }
 .hud-level { min-width: 0; padding-top: 2px; }
 .hud-name { display: block; color: var(--muted); font-size: 18px; line-height: 1; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hud .level-row { flex-wrap: wrap; row-gap: 2px; }
+.hud .level-row { flex-wrap: nowrap; }
+/* The name shows only after tapping the avatar or the level box. */
+.hud:not(.show-name) .hud-name { display: none; }
+.hud .avatar, .hud .hud-level { cursor: pointer; }
+.hud .xp-text { white-space: nowrap; }
 .hud .lv-num { font-size: 18px; text-shadow: 2px 2px 0 var(--brown); }
 .hud .xp-text { font-size: 17px; }
 .hud .bar { height: 14px; margin-top: 4px; }
@@ -76,7 +80,6 @@ code { font-family: var(--body); background: #f3e3c6; padding: 0 4px; }
 }
 .sfx-toggle[aria-pressed="false"] { background: #ccc; color: #666; }
 .sfx-toggle:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--brown); }
-.grab-hint { margin: -8px 0 12px; font-size: 17px; color: var(--muted); }
 .qwen-badge {
   font-family: var(--pixel); font-size: 9px; padding: 8px 10px; border: 3px solid var(--brown);
   background: #eee; color: var(--muted);
@@ -93,22 +96,55 @@ code { font-family: var(--body); background: #f3e3c6; padding: 0 4px; }
 .today { color: var(--muted); text-align: right; }
 
 /* ---------- Scene + diary card ---------- */
-.scene-card .status { margin: 6px 0 0; font-size: 18px; }
-.scene-card .grab-hint { margin: 0 0 12px; }
-.parser-hint { margin: 0 0 4px; font-size: 18px; }
+.scene-card .status { margin: 0 0 6px; font-size: 18px; }
 
-.stage { position: relative; margin: 0; border: 4px solid var(--brown); background: #f6e7cf; }
-#scene { user-select: none; -webkit-user-select: none; display: block; width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; }
+/* The room fills the top of the screen, edge to edge; the header floats over it
+   and the diary box overlaps the floor. The canvas adds wall rows to fit the box. */
+:root { --gutter: 16px; }
+.card.scene-card { background: none; border: 0; box-shadow: none; padding: 0; }
+.stage { position: relative; margin: 0 calc(-1 * var(--gutter)); background: #f6e7cf; overflow: hidden; }
+#scene {
+  user-select: none; -webkit-user-select: none; display: block; width: 100%;
+  /* Fill the first screen down to the nav. The diary box sits over the bottom of the canvas,
+     36px below the room's floor line; the canvas continues the floor behind it (sprite.js BOT). */
+  height: max(300px, calc(100svh - var(--nav-h) - env(safe-area-inset-bottom)));
+  object-fit: cover; object-position: center bottom;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+}
+body.home .app { position: relative; min-height: 100svh; }
+/* The room's floor continues down behind the diary and the rest of Home (image set by app.js). */
+body.home .app::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--floor-img, none) 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+}
+body.home .hud { position: absolute; z-index: 3; top: 0; left: var(--gutter); right: var(--gutter); }
+body.home .hud-level { background: var(--paper); border: 3px solid var(--brown); box-shadow: 3px 3px 0 var(--brown); padding: 6px 8px; }
+.diary {
+  position: relative; z-index: 1; margin-top: calc(-1 * var(--diary-h, 230px));
+  background: var(--paper); border: 4px solid var(--brown); box-shadow: var(--shadow); padding: 10px;
+}
 .bubble {
   pointer-events: none;
-  position: absolute; left: 6%; right: 6%; top: 8px; padding: 6px 10px;
-  background: #fff; border: 3px solid var(--ink); font-size: 19px; line-height: 1.1;
-  box-shadow: 3px 3px 0 rgba(0, 0, 0, .15);
+  /* top is set by app.js (placeBubble) so the bubble sits above Buddy's head */
+  position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--hud-h, 84px) + 10px);
+  width: max-content; max-width: calc(100% - 2 * var(--gutter) - 8px); padding: 8px 16px;
+  background: #fff; border: 4px solid var(--ink); font-size: 22px; line-height: 1.15;
+  box-shadow: 6px 6px 0 rgba(59, 42, 26, .2);
 }
 .bubble::after {
-  content: ''; position: absolute; left: 50%; bottom: -11px; width: 12px; height: 8px;
+  content: ''; position: absolute; left: var(--tail-x, 50%); bottom: -16px; width: 24px; height: 12px; transform: translateX(-50%);
   background: var(--ink); clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
+/* Altitude counter: pixel box at the bottom of the room while Buddy is flying. */
+.alt-meter {
+  pointer-events: none; position: absolute; z-index: 2; left: 50%; bottom: calc(var(--diary-h, 230px) + 16px); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 14px;
+  background: var(--paper); border: 4px solid var(--brown); box-shadow: var(--shadow); white-space: nowrap;
+}
+.alt-m { font-family: var(--pixel); font-size: 16px; color: var(--ink); }
+.alt-m b { font-weight: 400; color: var(--orange-dark); text-shadow: 2px 2px 0 var(--brown); }
+.alt-zone { font-size: 18px; color: var(--muted); line-height: 1; }
 .fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .float {
   position: absolute; left: 50%; top: 55%; transform: translateX(-50%);
@@ -153,6 +189,8 @@ code { font-family: var(--body); background: #f3e3c6; padding: 0 4px; }
 /* ---------- Skills: a one-row window that scrolls (snaps) to the next skill ---------- */
 .skills { margin-top: 18px; }
 .skills .section-title { margin: 0 0 6px; flex-wrap: wrap; }
+/* On Home the title sits on the room's floor: give it a paper label so it stays readable. */
+body.home .skills .section-title { background: var(--paper); border: 3px solid var(--brown); box-shadow: 3px 3px 0 var(--brown); padding: 6px 10px; }
 .section-link { min-height: 44px; padding: 0 6px; }
 .skills-count { margin-left: auto; }
 .skill-scroller {
@@ -214,7 +252,57 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn-chip.on { background: var(--orange); color: #fff; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid #6247ea; outline-offset: 2px; }
 
+/* ---------- Settings pop-up ---------- */
+/* See-through backdrop over the page; tapping it closes the pop-up. */
+.set-overlay {
+  position: fixed; inset: 0; z-index: 40; display: grid; place-items: center;
+  padding: 24px 16px calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px);
+  background: rgba(59, 42, 26, .35); animation: set-fade .15s ease-out;
+}
+.set-overlay[hidden] { display: none; }
+@keyframes set-fade { from { opacity: 0; } }
+.set-panel {
+  position: relative; width: 100%; max-width: 420px; padding: 30px 18px 14px; outline: none;
+  background: var(--paper); border: 4px solid var(--brown); box-shadow: var(--shadow);
+}
+.set-title {
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -60%);
+  padding: 8px 22px; font-size: 12px; color: #fff; text-shadow: 2px 2px 0 var(--brown);
+  background: var(--orange); border: 4px solid var(--brown); box-shadow: 3px 3px 0 var(--brown); white-space: nowrap;
+}
+.set-list { list-style: none; margin: 0; padding: 0; }
+.set-list li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 2px dashed var(--line); }
+.set-list li:last-child { border-bottom: 0; }
+.set-list li > span { flex: 1; font-size: 22px; }
+.set-ic { width: 22px; height: 22px; flex: none; fill: var(--ink); shape-rendering: crispEdges; }
+.set-ic .set-ic-hole { fill: var(--paper); }
+.set-row-btn {
+  flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px;
+  padding: 0; background: none; border: 0; cursor: pointer; font-size: 22px; text-align: left;
+}
+.set-value { color: var(--muted); font-size: 20px; }
+/* Pixel on/off switch */
+.switch {
+  position: relative; flex: none; width: 52px; height: 28px; padding: 0; cursor: pointer;
+  background: #d9c9ad; border: 3px solid var(--brown); box-shadow: 2px 2px 0 var(--brown);
+}
+.switch::after {
+  /* Track inside the border is 46x22: an 18x18 knob leaves an even 2px gap on every side. */
+  content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; box-sizing: border-box;
+  background: #fff; border: 2px solid var(--brown); transition: left .12s steps(3);
+}
+.switch[aria-checked="true"] { background: var(--green); }
+.switch[aria-checked="true"]::after { left: 26px; }
+.switch:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--brown); }
+.set-terms { display: block; margin: 14px auto 0; font-size: 18px; color: var(--muted); }
+.set-note { color: var(--muted); margin: 8px 0 0; }
+.set-signout { margin-top: 6px; color: var(--red); }
+.set-text p { margin: 0 0 10px; }
+@media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
+
 /* ---------- Diary ---------- */
+/* Read by screen readers only (labels the diary box without taking space). */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .page-date { display: block; font-family: var(--pixel); font-size: 10px; margin-bottom: 8px; color: var(--brown); }
 #entry {
   width: 100%; resize: vertical; border: 3px solid var(--brown); padding: 4px 12px; font-size: 22px;
@@ -224,7 +312,19 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 #entry.shake { animation: shake .3s steps(3) 1; }
 @keyframes shake { 33% { transform: translateX(-6px); } 66% { transform: translateX(6px); } }
+/* Pop-up notification: drops in at the top, closes itself after a few seconds or on tap. */
+.toast {
+  position: fixed; z-index: 50; left: 50%; top: calc(env(safe-area-inset-top) + 12px);
+  width: min(420px, calc(100% - 32px)); transform: translate(-50%, 0);
+  background: var(--paper); border: 3px solid var(--brown); box-shadow: var(--shadow);
+  padding: 10px 14px; font-size: 20px; line-height: 1.2; cursor: pointer;
+  animation: toast-in .25s ease-out;
+}
+.toast.out { opacity: 0; transform: translate(-50%, -12px); transition: opacity .25s, transform .25s; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -12px); } }
+@media (prefers-reduced-motion: reduce) { .toast, .toast.out { animation: none; transition: none; } }
 .preview { min-height: 30px; margin: 6px 0; }
+.preview:empty { min-height: 0; margin: 0; } /* nothing typed yet: keep the buttons right under the diary */
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
 .hint { color: var(--muted); }
 @media (hover: none) and (pointer: coarse) { .kbd-hint { display: none; } }
@@ -266,8 +366,9 @@ kbd { font-family: var(--body); border: 2px solid var(--brown); border-bottom-wi
 /* ---------- Responsive ---------- */
 @media (max-width: 420px) {
   body { font-size: 19px; }
+  :root { --gutter: 12px; }
   .app { padding: 0 12px; }
-  .bubble { font-size: 16px; }
+  .bubble { font-size: 19px; }
   .day { font-size: 12px; }
   .card { padding: 10px; }
   .avatar { width: 48px; height: 48px; }

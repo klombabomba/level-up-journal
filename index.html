@@ -50,11 +50,13 @@
         <div class="bar"><div class="bar-fill" id="xpFill"></div></div>
       </div>
       <div class="hud-icons">
-        <button class="icon-btn" data-view="settings" aria-pressed="false" aria-label="Settings" title="Settings"><svg><use href="#i-gear"/></svg></button>
+        <button class="icon-btn" id="openSettings" aria-haspopup="dialog" aria-label="Settings" title="Settings"><svg><use href="#i-gear"/></svg></button>
         <button class="icon-btn" data-view="table" aria-pressed="false" aria-label="Skills and XP table" title="Skills and XP table"><svg><use href="#i-folder"/></svg></button>
       </div>
     </header>
 
+    <!-- Pop-up notification (AI status when you open the app). Tap to close. -->
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
     <main>
       <!-- ============ Sign-in: the first screen when you aren't signed in ============ -->
       <section class="view" id="view-auth" aria-label="Sign in">
@@ -108,20 +110,21 @@
             <canvas id="scene" width="80" height="56" aria-label="Your pixel character"></canvas>
             <div class="bubble" id="bubble"></div>
             <div class="fx" id="fx"></div>
+            <!-- Altitude while Buddy flies out of the room -->
+            <div class="alt-meter" id="altMeter" hidden><span class="alt-m"><b id="altM">0</b> m</span><span class="alt-zone" id="altZone"></span></div>
           </div>
-          <p class="status" id="status"></p>
-          <p class="hint grab-hint">Tip: grab Buddy and throw him around.</p>
-
-          <label for="entry" class="page-date" id="entryDate"></label>
-          <textarea id="entry" rows="4" placeholder="Dear diary… today I went for a run for 30 min and studied for 3 hours. Studying was hard but I feel proud."></textarea>
-          <div class="preview" id="preview"></div>
-          <div class="actions">
-            <button class="btn primary" id="submitEntry">Write entry</button>
-            <span class="hint kbd-hint">or tap <kbd>Right Shift</kbd></span>
-            <div class="qwen-badge" id="qwenBadge">Checking…</div>
+          <div class="diary">
+            <p class="status" id="status"></p>
+            <label for="entry" class="page-date sr-only" id="entryDate"></label>
+            <textarea id="entry" rows="4" placeholder="Dear diary… today I went for a run for 30 min and studied for 3 hours. Studying was hard but I feel proud."></textarea>
+            <div class="preview" id="preview"></div>
+            <div class="actions">
+              <button class="btn primary" id="submitEntry">Write entry</button>
+              <span class="hint kbd-hint">or tap <kbd>Right Shift</kbd></span>
+              <div class="qwen-badge" id="qwenBadge">Checking…</div>
+            </div>
+            <div class="result" id="result" hidden></div>
           </div>
-          <p class="hint parser-hint" id="parserHint"></p>
-          <div class="result" id="result" hidden></div>
         </div>
 
         <section class="skills" aria-labelledby="skillsTitle">
@@ -171,49 +174,45 @@
       </section>
 
       <!-- ============ Settings ============ -->
-      <section class="view" id="view-settings" aria-label="Settings">
-        <div class="card">
-          <div class="view-head"><h2>Settings</h2></div>
+    </main>
+  </div>
 
-          <h3 class="section-title">Account &amp; sync</h3>
-          <div id="acctSignedIn" hidden>
-            <p class="note" id="acctStatus" role="status"></p>
-            <div class="actions">
-              <button class="btn" id="syncNow">Sync now</button>
-              <button class="btn ghost" id="signOut">Sign out</button>
+  <!-- ============ Settings: a pop-up over the current page. Tap outside it to close. ============ -->
+  <div class="set-overlay" id="settings" hidden>
+        <div class="set-panel" role="dialog" aria-modal="true" aria-labelledby="setTitle" tabindex="-1">
+          <h2 class="set-title" id="setTitle">Settings</h2>
+          <div id="setMain">
+            <ul class="set-list">
+              <li><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h8v2H8v8H6zM12 4h2v6h-2zM3 11h5v3H3zM9 9h5v3H9z"/></svg>
+                <span id="lblMusic">Music</span><button class="switch" role="switch" data-pref="music" aria-labelledby="lblMusic"></button></li>
+              <li><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 6h3v4H1zM4 5h2v6H4zM6 3h2v10H6zM10 5h1v6h-1zM12 3h1v10h-1z"/></svg>
+                <span id="lblSfx">SFX</span><button class="switch" role="switch" data-pref="sfx" aria-labelledby="lblSfx"></button></li>
+              <li><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1h2v2H7zM5 3h6v2H5zM4 5h8v5H4zM3 10h10v2H3zM6 13h4v2H6z"/></svg>
+                <span id="lblNotify">Notifications</span><button class="switch" role="switch" data-pref="notify" aria-labelledby="lblNotify"></button></li>
+              <li><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v14H5zM1 5h1v6H1zM14 5h1v6h-1zM3 4h1v8H3zM12 4h1v8h-1z"/><path class="set-ic-hole" d="M6 3h4v9H6z"/></svg>
+                <span id="lblVibrate">Vibration</span><button class="switch" role="switch" data-pref="vibrate" aria-labelledby="lblVibrate"></button></li>
+              <li><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v1H5zM3 2h2v1H3zM11 2h2v1h-2zM2 3h1v2H2zM13 3h1v2h-1zM1 5h1v6H1zM14 5h1v6h-1zM2 11h1v2H2zM13 11h1v2h-1zM3 13h2v1H3zM11 13h2v1h-2zM5 14h6v1H5zM7 2h2v12H7zM2 7h12v2H2zM5 3h1v10H5zM10 3h1v10h-1z"/></svg>
+                <button class="set-row-btn" id="openLanguage"><span>Language</span><span class="set-value">English <span aria-hidden="true">›</span></span></button></li>
+            </ul>
+            <button class="link set-terms" id="openTerms">terms &amp; policies</button>
+            <button class="link set-terms set-signout" id="signOut" hidden>Sign out</button>
+          </div>
+          <div id="setLanguage" hidden>
+            <ul class="set-list" role="radiogroup" aria-label="Language">
+              <li><button class="set-row-btn" role="radio" aria-checked="true"><span>English</span><span class="set-value" aria-hidden="true">✓</span></button></li>
+            </ul>
+            <p class="set-note">More languages are coming.</p>
+            <button class="link set-terms" data-set-back>‹ back</button>
+          </div>
+          <div id="setTerms" hidden>
+            <div class="set-text">
+              <p>Your journal is saved on this device. If you sign in, it is also synced to your account so you can use it on other devices.</p>
+              <p>When AI replies are on, each entry is sent to the AI to write a reply. It is not stored on the server.</p>
+              <p>Your username is your character's name and can't be changed.</p>
             </div>
-          </div>
-          <div id="acctSignedOut">
-            <p class="note">Not signed in: your journal stays only on this device.</p>
-            <div class="actions"><button class="btn primary" id="openSignIn">Sign in or create account</button></div>
-          </div>
-
-          <h3 class="section-title">Sound</h3>
-          <div class="actions">
-            <span>Sound effects</span>
-            <button class="sfx-toggle" id="sfxToggle" aria-pressed="true">SFX ON</button>
-          </div>
-          <div class="grid-form">
-            <label>Character name <input id="nameInput" maxlength="24">
-              <span class="hint" id="nameLock" hidden>Your character's name is your username. It can't be changed.</span></label>
-            <label class="check"><input type="checkbox" id="useQwen"> Let the AI read entries and reply (needs an API key in <code>.env</code>)</label>
-          </div>
-          <p class="note" id="qwenNote"></p>
-          <h3 class="section-title">Test tools</h3>
-          <p class="note">Pretend a day passed without journaling to see the penalty. Current offset: <b id="offsetLabel">0</b> days.</p>
-          <div class="actions">
-            <button class="btn" id="skipDay">Skip a day →</button>
-            <button class="btn ghost" id="resetOffset">Back to real date</button>
-          </div>
-          <h3 class="section-title">Data</h3>
-          <div class="actions">
-            <button class="btn" id="exportData">Export JSON</button>
-            <label class="btn">Import JSON<input type="file" id="importData" accept="application/json" hidden></label>
-            <button class="btn danger" id="resetAll">Reset everything</button>
+            <button class="link set-terms" data-set-back>‹ back</button>
           </div>
         </div>
-      </section>
-    </main>
   </div>
 
   <!-- ============ Bottom navigation ============ -->

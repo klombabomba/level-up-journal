@@ -278,12 +278,23 @@ LU.Game = (function () {
         agg[a.topicId] = agg[a.topicId] || { xp: 0, minutes: 0 };
         agg[a.topicId].xp += a.xp; agg[a.topicId].minutes += a.minutes;
       }
-      const ids = Object.keys(agg).sort((x, y) => (agg[y].xp - agg[x].xp) || (agg[y].minutes - agg[x].minutes));
-      const top = ids.length ? topicById(state, ids[0]) : null;
-      const pose = top ? top.pose : 'idle';
+      // Buddy acts out the newest entry. With several activities he takes turns doing each one,
+      // biggest first. (Falls back to the whole day when the newest entry has no activity.)
+      const latest = [...todays].reverse().find(e => e.activities.length);
+      const ids = latest
+        ? [...latest.activities].sort((x, y) => (y.xp - x.xp) || (y.minutes - x.minutes)).map(a => a.topicId)
+        : Object.keys(agg).sort((x, y) => (agg[y].xp - agg[x].xp) || (agg[y].minutes - agg[x].minutes));
+      const topics = ids.map(id => topicById(state, id)).filter(Boolean);
+      const top = topics[0] || null;
+      const poses = [...new Set(topics.map(tp => tp.pose))];
+      const pose = poses.length > 1 ? poses : poses[0] || 'idle';
       const mood = todays[todays.length - 1].mood;
-      const face = { happy: 'smile', sad: 'sad', tired: 'lazy' }[mood] || C.POSE_DEFAULT_FACE[pose] || LU.Sprite.defaultFace(pose);
-      const caption = top ? `Today: ${top.name} · ${fmtMinutes(agg[top.id].minutes)} · mood ${mood}` : `Journaled today · mood ${mood}`;
+      const moodFace = { happy: 'smile', sad: 'sad', tired: 'lazy' }[mood];
+      // 'auto' = each animation's own face (used while he takes turns).
+      const face = moodFace || (Array.isArray(pose) ? 'auto' : C.POSE_DEFAULT_FACE[pose] || LU.Sprite.defaultFace(pose));
+      const caption = !top ? `Journaled today · mood ${mood}`
+        : topics.length > 1 ? `Today: ${topics.map(tp => tp.name).join(' + ')} · mood ${mood}`
+        : `Today: ${top.name} · ${fmtMinutes(agg[top.id].minutes)} · mood ${mood}`;
       return { pose, face, caption, say: todays[todays.length - 1].reply, alert: false };
     }
     const missed = missedStreak(state);

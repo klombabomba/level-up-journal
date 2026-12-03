@@ -53,17 +53,18 @@
     LU.Sprite.set(cs.pose, cs.face, cs.alert);
     $('#status').textContent = cs.pose === 'showcase'
       ? `Showing off every move — ${cs.caption}`
-      : `${LU.Sprite.label(cs.pose)} · ${FACE_NAMES[cs.face] || cs.face} — ${cs.caption}`;
+      : `${LU.Sprite.label(cs.pose)}${cs.face === 'auto' ? '' : ' · ' + (FACE_NAMES[cs.face] || cs.face)} — ${cs.caption}`;
     $('#status').classList.toggle('alert', cs.alert);
     $('#bubble').textContent = cs.say || '';
     $('#bubble').hidden = !cs.say;
+    placeBubble();
     $('#charName').textContent = state.name;
   }
 
   function renderLevel() {
     const L = G.overallLevel(state);
     $('#lvNum').textContent = L.level;
-    $('#xpText').textContent = `${L.into} / ${L.need} XP · total ${Math.round(state.xp)}`;
+    $('#xpText').textContent = `${L.into} / ${L.need} XP`;
     $('#xpFill').style.width = (L.progress * 100).toFixed(1) + '%';
   }
 
@@ -178,33 +179,13 @@
   };
 
   function renderSettings() {
-    const locked = lockedName();
-    $('#nameInput').value = state.name;
-    $('#nameInput').disabled = !!locked;
-    $('#nameLock').hidden = !locked;
-    $('#useQwen').checked = state.useQwen;
-    $('#offsetLabel').textContent = state.dayOffset;
-    const net = LU.Net.status(), quota = LU.Net.quota();
-    const aiKnown = net !== 'noai' && net !== 'unknown';
-    const out = aiKnown && !!quota && quota.remaining === 0;
+    const net = LU.Net.status();
     const pending = state.useQwen && net !== 'noai' ? pendingCount() : 0;
-    const [label, cls, hint] = !state.useQwen ? ['AI: off · offline reader', '', 'Offline reader'] : NET_TEXT[net];
+    const [label, cls] = !state.useQwen ? ['AI: off · offline reader', '', 'Offline reader'] : NET_TEXT[net];
     const badge = $('#qwenBadge');
     badge.textContent = label + (pending ? ` · ${pending} waiting` : '');
     badge.className = 'qwen-badge' + (cls ? ' ' + cls : '');
     badge.title = pending ? `${pending} entr${pending === 1 ? 'y is' : 'ies are'} saved and waiting for your buddy's reply.` : '';
-    $('#qwenNote').innerHTML = aiKnown && quota
-      ? `You get ${quota.limit} AI replies per day; after that the offline reader takes over. ${LU.Cloud.signedIn() ? 'Your journal is saved on this device and synced to your account.' : 'Your journal is stored only on this device.'} Each entry is sent to the AI to get a reply and is not saved on the server. Entries written offline count right away and get their reply when you reconnect (within 2 days).`
-      : aiKnown
-      ? 'The AI is connected. Your key stays in the .env file, never in the page.'
-      : location.protocol === 'file:'
-        ? 'You opened the file directly, so the built-in offline reader handles your entries. For AI replies use the desktop app or run <code>node server.js</code> with a key in <code>.env</code>.'
-        : net === 'unknown' ? 'Checking the connection…'
-        : 'No API key found in <code>.env</code>, so the built-in offline reader is used. See README.';
-    $('#parserHint').textContent = !state.useQwen ? 'Offline reader'
-      : out ? 'AI replies are used up for today. The offline reader counts your XP until tomorrow.'
-      : net === 'online' ? (quota ? `AI replies left today: ${quota.remaining}/${quota.limit}` : 'Your buddy reads and replies')
-      : hint;
   }
 
   function renderDate() {
@@ -226,6 +207,47 @@
     setTimeout(() => el.remove(), 2200);
   }
 
+  // Device settings (Settings panel), not synced. Everything is on by default.
+  const PREFS_KEY = 'levelup.prefs';
+  const prefs = { notify: true, vibrate: true };
+  try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY)) || {}); } catch (e) { /* ignore */ }
+
+  // Pop-up notification at the top of the screen.
+  let toastTimer = null;
+  function toast(text, ms = 4500) {
+    if (!prefs.notify) return;                                 // Settings > Notifications off
+    const el = $('#toast');
+    clearTimeout(toastTimer);
+    el.textContent = text; el.classList.remove('out'); el.hidden = false;
+    toastTimer = setTimeout(closeToast, ms);
+  }
+  function closeToast() {
+    const el = $('#toast');
+    el.classList.add('out');
+    toastTimer = setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 260);
+  }
+  $('#toast').addEventListener('click', () => { clearTimeout(toastTimer); closeToast(); });
+
+  // The AI status ("AI replies left today: 4/5", used up, offline…), shown as a notification when
+  // the player enters the app, and again only when the kind of status changes.
+  let aiNoteKind = null;
+  function aiStatus() {
+    const net = LU.Net.status(), quota = LU.Net.quota();
+    if (!state.useQwen) return ['off', 'AI is off. The offline reader replies to your entries.'];
+    if (net === 'unknown') return null;
+    if (net !== 'noai' && quota && quota.remaining === 0) return ['out', 'AI replies are used up for today. The offline reader counts your XP until tomorrow.'];
+    if (net === 'online') return ['online', quota ? `AI replies left today: ${quota.remaining}/${quota.limit}` : 'Your buddy reads and replies.'];
+    if (net === 'noai') return ['noai', 'No AI right now. The offline reader replies to your entries.'];
+    return [net, NET_TEXT[net][2]];
+  }
+  function notifyAiStatus() {
+    if (view === 'auth' || $('#loader')) return;             // wait until the player is in the app
+    const s = aiStatus();
+    if (!s || !s[1] || s[0] === aiNoteKind) return;
+    aiNoteKind = s[0];
+    toast(s[1]);
+  }
+
   function showPenalty(list) {
     const total = list.reduce((s, p) => s + p.xp, 0);
     LU.Sprite.burst('down');
@@ -237,9 +259,13 @@
   let previewTimer;
   function updatePreview() {
     const text = $('#entry').value.trim();
-    if (!text) { $('#preview').innerHTML = ''; return; }
+    if (!text) { $('#preview').innerHTML = ''; LU.Sprite.preview(null); return; }
     const parsed = LU.Parser.parse(text, state.topics);
     const rows = G.preview(state, parsed);
+    // Buddy acts out what you're typing until you send it, taking turns if there are several.
+    const poses = [...new Set([...rows].sort((x, y) => (y.xp - x.xp) || (y.minutes - x.minutes))
+      .map(r => (G.topicById(state, r.topicId) || {}).pose).filter(Boolean))];
+    LU.Sprite.preview(poses.length > 1 ? poses : poses[0] || null, 'auto');
     $('#preview').innerHTML = rows.length
       ? '<span class="muted">Detected:</span> ' + rows.map(r =>
         `<span class="chip">${esc(r.name)} · ${G.fmtMinutes(r.minutes)}${r.assumed ? '?' : ''}${r.feeling !== 'neutral' ? ' · ' + r.feeling : ''} · ~+${r.xp}</span>`).join('')
@@ -291,7 +317,7 @@
     if (queue) res.entry.pendingAi = { since: Date.now(), tries: 0, next: late ? Date.now() + 90000 : 0 };
     lastResult = res;
     save();
-    box.value = ''; $('#preview').innerHTML = ''; clearDraft();
+    box.value = ''; $('#preview').innerHTML = ''; LU.Sprite.preview(null); clearDraft();
     btn.disabled = false; btn.textContent = 'Write entry';
     if (late) late.then(p => applyUpgrade(res.entry.id, p), e => outboxFailed(res.entry.id, e));
     else if (queue) drainOutbox();
@@ -415,13 +441,12 @@
     const rows = e.activities.map(a => {
       const t = G.topicById(state, a.topicId), b = a.breakdown;
       return `<tr><td>${esc(t.name)}</td><td>${G.fmtMinutes(a.minutes)}${a.assumed ? ' <span class="muted">(assumed)</span>' : ''}</td>
-        <td class="mono">${C.XP.BASE_PER_HOUR}×${b.effHours.toFixed(2)}h × ${b.diff} × ${b.personal} × ${b.feelMult} × ${b.rarity}</td>
         <td><b>+${a.xp}</b>${b.rarityLabel ? ` <span class="muted">${esc(b.rarityLabel)}</span>` : ''}</td></tr>`;
     }).join('');
     $('#result').hidden = false;
     $('#result').innerHTML = `
       <div class="result-head">+${e.total} XP <span class="muted">via ${e.source === 'qwen' ? 'AI' : 'offline reader'} · mood ${e.mood}${e.pendingAi ? ' · reply comes when you reconnect' : ''}</span></div>
-      ${rows ? `<table class="breakdown"><thead><tr><th>Skill</th><th>Time</th><th>base × hours × difficulty × hard-for-me × feeling × rarity</th><th>XP</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+      ${rows ? `<table class="breakdown"><thead><tr><th>Skill</th><th>Time</th><th>XP</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
       ${e.bonus ? `<p class="muted">+${e.bonus} daily journal bonus</p>` : ''}`;
   }
 
@@ -447,20 +472,52 @@
 
   // Screens: Home / Journey (bottom nav), Settings / Skills & XP (header icons; tap again to go back home).
   // 'auth' is the sign-in screen: full page, no header or bottom bar.
-  const VIEWS = ['auth', 'home', 'map', 'table', 'settings'];
+  const VIEWS = ['auth', 'home', 'map', 'table'];
   let view = 'home';
+  // The header floats over the room on Home; the speech bubble sits just under it.
+  const hud = document.querySelector('.hud');
+  const setHudH = () => document.documentElement.style.setProperty('--hud-h', hud.offsetHeight + 'px');
+  if ('ResizeObserver' in window) new ResizeObserver(setHudH).observe(hud); else setHudH();
+  // The room fills the screen down to the diary box. Measure the box in its resting state
+  // (without the preview / result parts), so the room doesn't jump while typing.
+  const diary = document.querySelector('.diary');
+  const outer = el => {
+    if (el.hidden || !el.offsetHeight) return 0;
+    const cs = getComputedStyle(el);
+    return el.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+  };
+  const setDiaryH = () => {
+    if (!diary.offsetHeight) return;
+    const h = diary.offsetHeight - outer($('#preview')) - outer($('#result'));
+    document.documentElement.style.setProperty('--diary-h', Math.round(h) + 'px');
+  };
+  if ('ResizeObserver' in window) new ResizeObserver(setDiaryH).observe(diary); else setDiaryH();
+  document.body.classList.add('home');
+  // Tap the avatar or the level box to show / hide the character's name.
+  for (const el of hud.querySelectorAll('.avatar, .hud-level')) {
+    el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-expanded', 'false');
+    if (el.classList.contains('avatar')) el.setAttribute('alt', 'Show name');
+    const toggle = () => {
+      const on = hud.classList.toggle('show-name');
+      hud.querySelectorAll('.avatar, .hud-level').forEach(b => b.setAttribute('aria-expanded', String(on)));
+    };
+    el.addEventListener('click', toggle);
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  }
+
   function showView(name) {
     view = VIEWS.includes(name) ? name : 'home';
     for (const v of VIEWS) $('#view-' + v).classList.toggle('active', v === view);
     document.body.classList.toggle('gate', view === 'auth');
+    document.body.classList.toggle('home', view === 'home');   // header floats over the room
     document.querySelectorAll('[data-view]').forEach(b => {
       const on = b.dataset.view === view;
       if (b.classList.contains('nav-btn')) { if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
       else b.setAttribute('aria-pressed', String(on));
     });
-    $('#app').classList.toggle('wide', view === 'table' || view === 'settings');
-    window.scrollTo(0, 0);
+    $('#app').classList.toggle('wide', view === 'table');    window.scrollTo(0, 0);
     if (view === 'home') updateSkillsCount();
+    if (view !== 'auth') notifyAiStatus(); // just came in from the sign-in screen
   }
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
     showView(b.classList.contains('icon-btn') && b.dataset.view === view ? 'home' : b.dataset.view);
@@ -506,40 +563,52 @@
     LU.Store.applyTuning(state); save(); updatePreview();
   });
 
-  // Settings
-  $('#nameInput').addEventListener('change', e => { if (lockedName()) return; state.name = e.target.value.trim() || 'Buddy'; save(); renderCharacter(); });
-  $('#useQwen').addEventListener('change', e => { state.useQwen = e.target.checked; save(); renderSettings(); renderHistory(); drainOutbox(); });
-  $('#skipDay').addEventListener('click', () => {
-    state.dayOffset++;
-    const p = G.applyPenalties(state); save(); renderAll();
-    if (p.length) showPenalty(p);
+  /* ---------------- Settings: music, SFX, notifications, vibration ---------------- */
+  // (prefs are loaded next to toast() above.)
+  const PREF = {
+    music: { get: () => LU.Sfx.musicOn(), set: on => LU.Sfx.setMusic(on) },
+    sfx: { get: () => !LU.Sfx.isMuted(), set: on => LU.Sfx.setMuted(!on) },
+    notify: { get: () => prefs.notify, set: on => { prefs.notify = on; if (!on) closeToast(); } },
+    vibrate: { get: () => prefs.vibrate, set: on => { prefs.vibrate = on; if (on) buzz(30); } },
+  };
+  function buzz(ms) { if (prefs.vibrate && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { /* ignore */ } }
+  const renderPrefs = () => document.querySelectorAll('.switch[data-pref]').forEach(b => b.setAttribute('aria-checked', String(PREF[b.dataset.pref].get())));
+  document.querySelectorAll('.switch[data-pref]').forEach(b => b.addEventListener('click', () => {
+    const p = PREF[b.dataset.pref], on = !p.get();
+    p.set(on);
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ }
+    renderPrefs();
+    LU.Sfx.play(on ? 'toggleOn' : 'toggleOff');
+  }));
+  renderPrefs();
+  // Language and terms open inside the panel; "back" returns to the list.
+  const setPage = id => ['setMain', 'setLanguage', 'setTerms'].forEach(p => { $('#' + p).hidden = p !== id; });
+  $('#openLanguage').addEventListener('click', () => setPage('setLanguage'));
+  $('#openTerms').addEventListener('click', () => setPage('setTerms'));
+  document.querySelectorAll('[data-set-back]').forEach(b => b.addEventListener('click', () => setPage('setMain')));
+  // The panel is a pop-up over the current page: the gear opens it; tapping outside it, Esc or the gear closes it.
+  const setOverlay = $('#settings'), gear = $('#openSettings');
+  function openSettings() {
+    if (!$('#toast').hidden) { clearTimeout(toastTimer); closeToast(); }   // don't cover the title
+    setPage('setMain'); setOverlay.hidden = false; gear.setAttribute('aria-expanded', 'true');
+    setOverlay.querySelector('.set-panel').focus();
+  }
+  function closeSettings() {
+    if (setOverlay.hidden) return;
+    setOverlay.hidden = true; gear.setAttribute('aria-expanded', 'false'); gear.focus();
+    LU.Sfx.play('close');
+  }
+  gear.addEventListener('click', () => (setOverlay.hidden ? openSettings() : closeSettings()));
+  $('#signOut').addEventListener('click', () => {
+    if (!confirm('Sign out? Your journal stays on this device; it just stops syncing.')) return;
+    closeSettings();
+    LU.Cloud.signOut();                                       // back to the sign-in screen
   });
-  $('#resetOffset').addEventListener('click', () => {
-    state.dayOffset = 0; state.penalizedThrough = Math.min(state.penalizedThrough, G.today(state) - 1);
-    save(); renderAll();
-  });
-  $('#exportData').addEventListener('click', () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
-    a.download = 'level-up-journal.json'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  });
-  $('#importData').addEventListener('change', async e => {
-    const f = e.target.files[0]; if (!f) return;
-    try {
-      const data = JSON.parse(await f.text());
-      if (!Array.isArray(data.entries) || !Array.isArray(data.topics)) throw new Error('not a Level Up export');
-      state = Object.assign(LU.Store.fresh(), data);
-      LU.Store.applyTuning(state); save(); renderAll();
-    } catch (err) { alert('Import failed: ' + err.message); }
-    e.target.value = '';
-  });
-  $('#resetAll').addEventListener('click', () => {
-    if (!confirm('Delete ALL entries, XP and settings? This cannot be undone.')) return;
-    // resetAt tells your other devices (through sync) to drop everything written before now.
-    state = LU.Store.fresh(); state.resetAt = Date.now(); LU.Store.applyTuning(state); lastResult = null; save(); renderAll();
-    $('#result').hidden = true;
-  });
+  setOverlay.addEventListener('click', e => { if (e.target === setOverlay) closeSettings(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
+  // Browsers only play sound after the first tap: start the music then, pause it while the app is hidden.
+  document.addEventListener('pointerdown', () => LU.Sfx.resumeMusic(), { once: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) LU.Sfx.pauseMusic(); else LU.Sfx.resumeMusic(); });
 
   /* ---------------- Cloud account + sync ---------------- */
   // Stable JSON (sorted keys): the database stores the document with its keys reordered.
@@ -596,20 +665,8 @@
     try { localStorage.setItem('levelup.lastSync', String(lastSync)); } catch (e) { /* ignore */ }
   }
 
-  function ago(ms) {
-    const s = Math.round((Date.now() - ms) / 1000);
-    return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : LU.Days.label(LU.Days.key(new Date(ms)));
-  }
-
-  function renderAccount(busy) {
-    const on = LU.Cloud.signedIn();
-    $('#acctSignedIn').hidden = !on;
-    $('#acctSignedOut').hidden = on;
-    if (!on) return;
-    const who = acctName ? `${acctName}` : LU.Cloud.email() || 'your account';
-    const status = busy || (syncing ? 'Syncing…' : syncError || (lastSync ? `Synced ${ago(lastSync)}.` : 'Not synced yet.'));
-    $('#acctStatus').textContent = `Signed in as ${who}. ${status}`;
-  }
+  // Sync runs by itself; Settings only shows "Sign out" while signed in.
+  function renderAccount() { $('#signOut').hidden = !LU.Cloud.signedIn(); }
 
   function acctMsg(text, bad) {
     const el = $('#acctMsg');
@@ -643,12 +700,6 @@
   $('#googleSignIn').addEventListener('click', () => {
     LU.Cloud.signInWithGoogle().catch(e => acctMsg(e.message, true));
   });
-  $('#signOut').addEventListener('click', () => {
-    if (!confirm('Sign out? Your journal stays on this device; it just stops syncing.')) return;
-    LU.Cloud.signOut();
-  });
-  $('#syncNow').addEventListener('click', () => syncNow());
-  $('#openSignIn').addEventListener('click', () => { acctMsg(''); showView('auth'); });
 
   // "Continue without an account": use the app on this device only, until the app is closed.
   const GUEST_KEY = 'levelup.guest';
@@ -706,7 +757,7 @@
   // Every button/tab/chip/checkbox gets a sound. Capture phase so it plays before confirm() dialogs open.
   document.addEventListener('click', e => {
     const el = e.target.closest('button, label.btn, summary, input[type=checkbox]');
-    if (!el || el.id === 'sfxToggle') return;
+    if (!el || el.classList.contains('switch')) return;      // switches play their own on/off sound
     let s = 'click';
     if (el.matches('input[type=checkbox]')) s = el.checked ? 'toggleOn' : 'toggleOff';
     else if (el.matches('summary')) s = el.parentElement.open ? 'close' : 'open';
@@ -719,10 +770,6 @@
   }, true);
   document.addEventListener('change', e => { if (e.target.matches('select, input[type=number], input[type=file]')) LU.Sfx.play('chip'); });
 
-  const sfxBtn = $('#sfxToggle');
-  const renderSfx = () => { const on = !LU.Sfx.isMuted(); sfxBtn.textContent = on ? 'SFX ON' : 'SFX OFF'; sfxBtn.setAttribute('aria-pressed', String(on)); };
-  sfxBtn.addEventListener('click', () => { LU.Sfx.setMuted(!LU.Sfx.isMuted()); renderSfx(); LU.Sfx.play('toggleOn'); });
-  renderSfx();
 
   /* ---------------- Ragdoll reactions ---------------- */
   const SAY = {
@@ -730,18 +777,40 @@
     throw: ['AAAAAA!', 'Wheeeee!', 'I can fly!', 'Nooooo!'],
     land: ['Ow… my diaper.', 'Everything is spinning…', 'Did I level up?', 'I saw stars. Literally.'],
     getup: ["I'm okay!", 'Again! Again!', 'Ta-da!', 'Totally meant to do that.'],
+    launch: ['To infinity!', 'Bye-bye ceiling!', 'I believe I can fly!', 'Houston, we have a problem!'],
   };
   const pick = a => a[Math.floor(Math.random() * a.length)];
   let sayTimer;
   function say(text, ms = 2200) {
     clearTimeout(sayTimer);
     $('#bubble').textContent = text; $('#bubble').hidden = false;
+    placeBubble();
     sayTimer = setTimeout(renderCharacter, ms);
   }
+  // The speech bubble sits just above Buddy's head (the sprite reports where it is), its tail
+  // pointing at him. It never rises into the header.
+  let head = null;
+  function placeBubble() {
+    const b = $('#bubble');
+    if (!head || b.hidden) return;
+    const stage = b.offsetParent; if (!stage) return;
+    const hudBottom = view === 'home' ? hud.offsetHeight + 10 : 10;
+    b.style.top = Math.max(hudBottom, head.y - 18 - b.offsetHeight) + 'px';
+    const left = (stage.clientWidth - b.offsetWidth) / 2;
+    b.style.setProperty('--tail-x', Math.min(b.offsetWidth - 18, Math.max(18, head.x - left)) + 'px');
+  }
+  if ('ResizeObserver' in window) new ResizeObserver(placeBubble).observe($('#bubble'));
   LU.Sprite.on((type, v) => {
-    if (type === 'grab') { LU.Sfx.play('grab'); say(pick(SAY.grab)); }
+    if (type === 'head') { head = v; placeBubble(); return; }
+    if (type === 'grab') { LU.Sfx.play('grab'); buzz(15); say(pick(SAY.grab)); }
     else if (type === 'throw') { LU.Sfx.play('throw', v); if (v > 2.5) say(pick(SAY.throw)); }
-    else if (type === 'bonk') LU.Sfx.play('bonk', v);
+    else if (type === 'bonk') { LU.Sfx.play('bonk', v); buzz(Math.min(60, 10 + v * 8)); }
+    else if (type === 'launch') { LU.Sfx.play('throw', 9); buzz(40); say(pick(SAY.launch), 1600); }
+    else if (type === 'floor') document.documentElement.style.setProperty('--floor-img', `url(${v})`);
+    else if (type === 'altitude') {                            // the meter while he's out of the room
+      $('#altMeter').hidden = !v;
+      if (v) { $('#altM').textContent = v.m; $('#altZone').textContent = v.zone; }
+    }
     else if (type === 'land') { LU.Sfx.play('dizzy'); say(pick(SAY.land), 3000); }
     else if (type === 'getup') { LU.Sfx.play('getUp'); say(pick(SAY.getup)); }
   });
@@ -759,7 +828,7 @@
   restoreDraft();
 
   // Connection changes: re-render the badge, and send waiting entries when we're back.
-  LU.Net.on(net => { renderSettings(); if (net === 'online' || net === 'slow') drainOutbox(); });
+  LU.Net.on(net => { renderSettings(); notifyAiStatus(); if (net === 'online' || net === 'slow') drainOutbox(); });
   LU.Net.check();
 
   // Another tab (or the home-screen app next to Safari) saved: take its copy instead of overwriting it later.
@@ -781,7 +850,7 @@
     const el = $('#loader');
     setTimeout(() => {
       el.classList.add('done');
-      setTimeout(() => el.remove(), 400);
+      setTimeout(() => { el.remove(); notifyAiStatus(); }, 400);
     }, Math.max(0, 700 - (performance.now() - loaderShownAt)));
   }
   LU.Cloud.finishRedirect()

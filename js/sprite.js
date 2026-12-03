@@ -13,11 +13,15 @@
  *                        draw   – (ctx, t, face) draws props + character
  * Add a new skill animation by adding one entry to ANIMS below.
  *
- * The canvas is 80x56 logical pixels, scaled up with CSS
- * (image-rendering: pixelated) so every pixel stays crisp.
+ * The scene is 80x56 logical pixels, scaled up with CSS
+ * (image-rendering: pixelated) so every pixel stays crisp. The canvas
+ * itself is SCALE times larger: scenes and props still draw in logical
+ * pixels, but the character's body parts and face draw at the finer
+ * resolution (half-size pixels), for smoother curves and more detail.
  * ===================================================================== */
 LU.Sprite = (function () {
   const W = 80, H = 56, FLOOR = 46;
+  const SCALE = 2, HALF = 1 / SCALE;
 
   // Palette sampled from the reference character (+ a few prop colours).
   const PAL = {
@@ -58,7 +62,8 @@ LU.Sprite = (function () {
       'OBBbdWWWWBBO',
       '.ONNNNNNNNO.',
     ]),
-    arm: pad(['.OO.', 'OSSO', 'OHSO', 'OHSO', 'OSSO', 'OSSO', 'OSSO', '.OO.']),
+    // Shoulder at the top: rounded on the outside, flat where it meets the body.
+    arm: pad(['.OOO', 'OSSO', 'OHSO', 'OHSO', 'OSSO', 'OSSO', 'OSSO', '.OO.']),
     leg: pad(['OSSO', 'OSSO', 'OSSO', 'OSSSO', 'OOOOO']),
     legSquat: pad(['OSSSO', 'OSSSSO', 'OOOOOO']),
     legsCross: pad([
@@ -83,6 +88,50 @@ LU.Sprite = (function () {
     bulb: pad(['.##.', '#..#', '#..#', '.##.', '.##.']),
   };
 
+  /* ---------- Fine body parts (2x resolution) ----------
+   * Made from the grids above: Scale2x rounds off the stair-step corners,
+   * the outline is thinned to one fine pixel, skin next to the outline on the
+   * right and bottom gets a shadow, and the hands get fingers. */
+  function upscale(rows) {
+    const g = rows.map(r => r.split('')), h = g.length, w = g[0].length;
+    const at = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : g[y][x]);
+    const out = Array.from({ length: h * 2 }, () => Array(w * 2).fill('.'));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const P = g[y][x], A = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1);
+      out[2 * y][2 * x] = C === A && C !== D && A !== B ? A : P;
+      out[2 * y][2 * x + 1] = A === B && A !== C && B !== D ? B : P;
+      out[2 * y + 1][2 * x] = D === C && D !== B && C !== A ? C : P;
+      out[2 * y + 1][2 * x + 1] = B === D && B !== A && D !== C ? D : P;
+    }
+    return out;
+  }
+  function refine(g) {
+    const h = g.length, w = g[0].length;
+    const at = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : g[y][x]);
+    // Thin the outline: an outline pixel with nothing transparent around it takes its neighbour's colour.
+    let out = g.map((r, y) => r.map((c, x) => {
+      if (c !== 'O') return c;
+      const n = [at(x, y - 1), at(x + 1, y), at(x, y + 1), at(x - 1, y)];
+      if (n.includes('.')) return c;
+      return n.find(k => k !== 'O') || c;
+    }));
+    // Shade: skin touching the outline on its right or bottom side.
+    const o = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : out[y][x]);
+    out = out.map((r, y) => r.map((c, x) => (c === 'S' && (o(x + 1, y) === 'O' || o(x, y + 1) === 'O') ? 's' : c)));
+    return out.map(r => r.join(''));
+  }
+  const FINE = {};
+  for (const name of ['head', 'torso', 'arm', 'leg', 'legSquat', 'legsCross']) FINE[name] = refine(upscale(PARTS[name]));
+  // Ear (fine rows 10-19, columns 0-5), drawn by hand: outline, a curl with the ear
+  // opening, and a lobe. No line where it joins the head, so it reads as one shape.
+  const EAR = [
+    '..OOOh', '.OSSSS', 'OSsssS', 'OSsSSS', 'OSsSSS',
+    'OSsMsS', 'OSssSS', 'OSSSSS', '.OSSsS', '..OOOs',
+  ];
+  FINE.head = FINE.head.map((r, y) => (y >= 10 && y < 10 + EAR.length ? EAR[y - 10] + r.slice(EAR[0].length) : r));
+  // Fingers: little creases across the bottom of each hand.
+  FINE.arm = FINE.arm.map((r, y) => (y === 12 || y === 13 ? r.slice(0, 3) + 's' + r.slice(4, 5) + 's' + r.slice(6) : r));
+
   // 5x5 glyphs for the language-learning speech bubble.
   const GLYPHS = [
     ['.###.', '#...#', '#####', '#...#', '#...#'],
@@ -93,7 +142,9 @@ LU.Sprite = (function () {
 
   /* ---------- Faces: [x, y, w, h, paletteKey] relative to head ---------- */
   const EYES_OPEN = [[5, 4, 4, 3, 'W'], [11, 4, 3, 3, 'W']];
-  const NOSE = [[12, 7, 1, 1, 'M']];
+  // Half-pixel nose, below the eyes (rows 4-6) and above the mouth (row 9+):
+  // a shadow down the right side of the bridge, a rounded tip, one nostril.
+  const NOSE = [[11, 7, 0.5, 1, 's'], [10, 8, 1.5, 0.5, 's'], [10, 8.5, 1, 0.5, 'M']];
   const BROWS = [[5, 2, 4, 1, 'O'], [11, 2, 4, 1, 'O']];
   const FACES = {
     neutral: [...BROWS, ...EYES_OPEN, [7, 4, 2, 2, 'K'], [12, 4, 2, 2, 'K'], ...NOSE, [7, 10, 5, 1, 'M'], [8, 10, 3, 1, 'm']],
@@ -122,10 +173,10 @@ LU.Sprite = (function () {
 
   /* ---------- Drawing helpers ---------- */
   const cache = {};
-  function transformed(name, rot = 0, flip = false) {
-    const key = name + rot + flip;
+  function transformed(name, rot = 0, flip = false, fine = false) {
+    const key = name + rot + flip + fine;
     if (cache[key]) return cache[key];
-    let g = PARTS[name].map(r => r.split(''));
+    let g = (fine ? FINE : PARTS)[name].map(r => r.split(''));
     if (flip) g = g.map(r => r.slice().reverse());
     for (let i = 0; i < ((rot / 90) % 4 + 4) % 4; i++) {           // rotate 90° clockwise
       const h = g.length, w = g[0].length, n = [];
@@ -135,7 +186,17 @@ LU.Sprite = (function () {
     return (cache[key] = g);
   }
   function rect(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+  // Unrounded rectangle, for half pixels.
+  function fine(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
   function blit(ctx, name, x, y, o = {}) {
+    if (FINE[name] && !o.color) {                         // body parts: draw the fine grid
+      const g = transformed(name, o.rot || 0, !!o.flip, true), x0 = Math.round(x), y0 = Math.round(y);
+      for (let j = 0; j < g.length; j++) for (let i = 0; i < g[j].length; i++) {
+        const c = g[j][i];
+        if (c !== '.') fine(ctx, x0 + i * HALF, y0 + j * HALF, HALF, HALF, PAL[c] || c);
+      }
+      return;
+    }
     const g = transformed(name, o.rot || 0, !!o.flip);
     for (let j = 0; j < g.length; j++) for (let i = 0; i < g[j].length; i++) {
       const c = g[j][i];
@@ -164,6 +225,18 @@ LU.Sprite = (function () {
   const blinkAt = t => (t % 3700) < 140;
   const every = (t, ms, n = 2) => Math.floor(t / ms) % n;
 
+  // Face rectangles at (hx, hy). Pupils get a brown iris ring and a white glint in half pixels.
+  function drawFace(ctx, hx, hy, rects) {
+    hx = Math.round(hx); hy = Math.round(hy);
+    for (const [x, y, w, h, c] of rects) {
+      if (c === 'K' && w >= 2 && h >= 2) {
+        fine(ctx, hx + x, hy + y, w, h, PAL.D);
+        fine(ctx, hx + x + HALF, hy + y + HALF, w - 2 * HALF, h - 2 * HALF, PAL.K);
+        fine(ctx, hx + x + HALF, hy + y + HALF, HALF, HALF, PAL.W);
+      } else fine(ctx, hx + x, hy + y, w, h, PAL[c]);
+    }
+  }
+
   /* ---------- Character (rig -> pixels) ---------- */
   // Origin (ox, oy) = top-left of head. Torso sits at (ox+2, oy+14).
   function drawCharacter(ctx, ox, oy, rig) {
@@ -171,7 +244,7 @@ LU.Sprite = (function () {
     const L = rig.legL || {}, R = rig.legR || {};
     if (!rig.legsGrid) {
       blit(ctx, L.grid || 'leg', tx + 1 + (L.dx || 0), ty + 8 + (L.dy || 0));
-      blit(ctx, R.grid || 'leg', tx + 6 + (R.dx || 0) - (R.grid === 'legSquat' ? 1 : 0), ty + 8 + (R.dy || 0), { flip: true });
+      blit(ctx, R.grid || 'leg', tx + 6 + (R.dx || 0) - (R.grid === 'legSquat' ? 1 : 0), ty + 8 + (R.dy || 0)); // both feet point the way he faces
     }
     blit(ctx, 'torso', tx, ty);
     if (rig.legsGrid) blit(ctx, rig.legsGrid, tx - 2, ty + 7);
@@ -179,15 +252,18 @@ LU.Sprite = (function () {
     const hx = ox + (rig.headDx || 0), hy = oy + (rig.headDy || 0);
     blit(ctx, 'head', hx, hy);
     const f = FACES[rig.face] || FACES.neutral;
-    const face = rig.blink && !['sleep', 'calm'].includes(rig.face) ? BLINK.concat(f.filter(r => r[1] >= 7)) : f;
-    for (const [x, y, w, h, c] of face) rect(ctx, hx + x, hy + y, w, h, PAL[c]);
+    const face = rig.blink && !['sleep', 'calm'].includes(rig.face) ? BLINK.concat(f.filter(r => r[1] >= 7 || NOSE.includes(r))) : f;
+    drawFace(ctx, hx, hy, face);
     const info = { tx, ty, hx, hy };
+    if (!headAt || hy < headAt.y) headAt = { x: hx, y: hy, over: rig.hat ? 8 : 1 };   // topmost head this frame
     if (rig.hat) rig.hat(ctx, info);
     if (rig.mid) rig.mid(ctx, info);                      // props between body and arms (held objects)
 
     const aL = rig.armL || {}, aR = rig.armR || {};
-    if (!aL.hide) blit(ctx, 'arm', aL.x != null ? aL.x : tx - 3 + (aL.dx || 0), aL.y != null ? aL.y : ty + 1 + (aL.dy || 0), { rot: aL.rot });
-    if (!aR.hide) blit(ctx, 'arm', aR.x != null ? aR.x : tx + 11 + (aR.dx || 0), aR.y != null ? aR.y : ty + 1 + (aR.dy || 0), { rot: aR.rot, flip: true });
+    // Resting arms hang straight down flush against the torso: shoulders level with the top
+    // of the body, sharing its outline, hands at the hips.
+    if (!aL.hide) blit(ctx, 'arm', aL.x != null ? aL.x : tx - 3 + (aL.dx || 0), aL.y != null ? aL.y : ty + (aL.dy || 0), { rot: aL.rot });
+    if (!aR.hide) blit(ctx, 'arm', aR.x != null ? aR.x : tx + 11 + (aR.dx || 0), aR.y != null ? aR.y : ty + (aR.dy || 0), { rot: aR.rot, flip: true });
     return info;
   }
 
@@ -422,11 +498,12 @@ LU.Sprite = (function () {
       rect(ctx, 14, 44, 2, 2, '#5d4037'); rect(ctx, 64, 44, 2, 2, '#5d4037');
       rect(ctx, 13, 31, 11, 6, '#ffffff'); rect(ctx, 13, 36, 11, 1, '#cfd8dc');
       // character lying down: draw upright on an offscreen canvas, rotate -90°
-      const off = sleepCanvas || (sleepCanvas = Object.assign(document.createElement('canvas'), { width: 20, height: 28 }));
+      const off = sleepCanvas || (sleepCanvas = Object.assign(document.createElement('canvas'), { width: 20 * SCALE, height: 28 * SCALE }));
       const o = off.getContext('2d');
+      o.setTransform(SCALE, 0, 0, SCALE, 0, 0);
       o.clearRect(0, 0, 20, 28);
       drawCharacter(o, 2, 0, { face: 'sleep', blink: false });
-      ctx.save(); ctx.translate(13, 39); ctx.rotate(-Math.PI / 2); ctx.drawImage(off, 0, 0); ctx.restore();
+      ctx.save(); ctx.translate(13, 39); ctx.rotate(-Math.PI / 2); ctx.drawImage(off, 0, 0, 20, 28); ctx.restore();
       const br = every(t, 900);
       rect(ctx, 27, 28 + br, 40, 14 - br, '#42a5f5'); rect(ctx, 27, 28 + br, 40, 2, '#90caf9');
       for (let x = 31; x < 67; x += 8) rect(ctx, x, 32 + br, 1, 9 - br, '#1e88e5');
@@ -711,9 +788,10 @@ LU.Sprite = (function () {
   function drawParticles(ctx) {
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
+      if (p.g) { p.vy += p.g; p.vx *= 0.96; if (p.y > FLOOR - 1 && p.vy > 0) { p.y = FLOOR - 1; p.vy *= -0.2; } }   // dust falls and settles
       p.x += p.vx; p.y += p.vy; p.life--;
       if (p.life <= 0) { particles.splice(i, 1); continue; }
-      rect(ctx, p.x, p.y, 1, 1, p.c);
+      rect(ctx, p.x, p.y, p.s || 1, p.s || 1, p.c);
     }
   }
 
@@ -727,8 +805,23 @@ LU.Sprite = (function () {
    * Events (for sounds/speech): grab, throw(v), bonk(v), land, getup.
    * ===================================================================== */
   const RAG = {
-    GRAVITY: 0.2, DAMPING: 0.992, BOUNCE: 0.55, FRICTION: 0.82, ITERATIONS: 8,
+    GRAVITY: 0.27, DAMPING: 0.992, BOUNCE: 0.55, FRICTION: 0.82, ITERATIONS: 8,
     REST_FRAMES: 70, GETUP_FRAMES: 28, GRAB_RADIUS: 10,
+    MAX_THROW: 9,               // fastest release speed (logical px per frame)
+  };
+  /* Flying out of the room. The top of the room is open: throw Buddy up hard enough and he
+   * leaves it. All the knobs are here. */
+  const FLIGHT = {
+    BOOST: 2.5,                 // launch: speed is multiplied by this as he leaves through the top
+    GRAVITY: 0.2,               // weight in the open air (higher = heavier, shorter flights)
+    AIR_DRAG: 0.998,            // speed kept per frame in the air
+    PX_PER_M: 2.1,              // logical pixels per meter
+    BIOME_M: 100,               // the background changes every 100 m
+    CAM_M: 10,                  // the camera starts following once he is 10 m above the room
+    CAM_EASE: 0.16,             // camera smoothing (0..1, higher = snappier)
+    CAM_AT: 0.4,                // where he sits on screen while followed (0 = top, 1 = bottom)
+    WIPE_MS: 450,               // pixel-wipe time between backgrounds
+    DUST_MIN: 1.2,              // landing speed that starts kicking up dust
   };
   const listeners = [];
   const emit = (type, v) => listeners.forEach(fn => { try { fn(type, v); } catch (e) { /* ignore */ } });
@@ -739,11 +832,12 @@ LU.Sprite = (function () {
     const key = name + flip + (face || '');
     let c = partCanvas[key];
     const g = transformed(name, 0, flip);
-    if (!c) { c = partCanvas[key] = Object.assign(document.createElement('canvas'), { width: g[0].length, height: g.length }); }
+    if (!c) { c = partCanvas[key] = Object.assign(document.createElement('canvas'), { width: g[0].length * SCALE, height: g.length * SCALE }); }
     const x = c.getContext('2d');
-    x.clearRect(0, 0, c.width, c.height);
+    x.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    x.clearRect(0, 0, g[0].length, g.length);
     blit(x, name, 0, 0, { flip });
-    if (face) for (const [fx, fy, w, h, col] of FACES[face]) rect(x, fx, fy, w, h, PAL[col]);
+    if (face) drawFace(x, 0, 0, FACES[face]);
     return c;
   }
 
@@ -751,7 +845,7 @@ LU.Sprite = (function () {
     const ox = STAND_X, oy = STAND_Y;
     return {
       head: [ox + 8, oy + 7, 7], neck: [ox + 8, oy + 14, 2], pelvis: [ox + 8, oy + 21, 2],
-      handL: [ox + 1, oy + 22, 1.5], handR: [ox + 15, oy + 22, 1.5], footL: [ox + 5, oy + 26, 1.5], footR: [ox + 11, oy + 26, 1.5],
+      handL: [ox + 1, oy + 21, 1.5], handR: [ox + 15, oy + 21, 1.5], footL: [ox + 5, oy + 26, 1.5], footR: [ox + 11, oy + 26, 1.5],
     };
   }
   const LINKS = [['head', 'neck'], ['neck', 'pelvis'], ['head', 'pelvis'], ['neck', 'handL'], ['neck', 'handR'],
@@ -766,11 +860,19 @@ LU.Sprite = (function () {
 
   function stepRagdoll() {
     const P = rag.pts;
-    let impact = 0;
+    let impact = 0, landV = 0, landX = 0;
+    const out = P.pelvis.y < -TOP;                            // above the room, in the open air
+    if (out && !rag.launched && !rag.grabbed && P.pelvis.y < P.pelvis.py) {   // just left through the open top
+      rag.launched = true;
+      for (const p of Object.values(P)) { p.px = p.x - (p.x - p.px) * FLIGHT.BOOST; p.py = p.y - (p.y - p.py) * FLIGHT.BOOST; }
+      emit('launch');
+    }
+    if (!out && rag.launched && P.pelvis.y > -TOP + 4) rag.launched = false;  // back inside: next exit launches again
     for (const p of Object.values(P)) {                       // integrate
-      const vx = (p.x - p.px) * RAG.DAMPING, vy = (p.y - p.py) * RAG.DAMPING;
+      const k = out ? FLIGHT.AIR_DRAG : RAG.DAMPING;
+      const vx = (p.x - p.px) * k, vy = (p.y - p.py) * k;
       p.px = p.x; p.py = p.y;
-      p.x += vx; p.y += vy + RAG.GRAVITY;
+      p.x += vx; p.y += vy + (out ? FLIGHT.GRAVITY : RAG.GRAVITY);
     }
     if (rag.grabbed) {                                        // the grabbed point follows the pointer
       const g = P[rag.grabbed];
@@ -789,12 +891,17 @@ LU.Sprite = (function () {
       for (const [k, p] of Object.entries(P)) {               // walls, ceiling, floor
         if (rag.grabbed === k) continue;
         const vx = p.x - p.px, vy = p.y - p.py;
-        if (p.y > FLOOR - p.r) { p.y = FLOOR - p.r; p.py = p.y + vy * RAG.BOUNCE; p.px = p.x - vx * RAG.FRICTION; impact = Math.max(impact, Math.abs(vy)); }
-        if (p.y < p.r) { p.y = p.r; p.py = p.y + vy * RAG.BOUNCE; impact = Math.max(impact, Math.abs(vy)); }
+        if (p.y > FLOOR - p.r) {
+          if (vy > landV) { landV = vy; landX = p.x; }
+          p.y = FLOOR - p.r; p.py = p.y + vy * RAG.BOUNCE; p.px = p.x - vx * RAG.FRICTION; impact = Math.max(impact, Math.abs(vy));
+        }
+        // No ceiling: the top of the room is open (walls and floor stay solid).
         if (p.x < p.r) { p.x = p.r; p.px = p.x + vx * RAG.BOUNCE; impact = Math.max(impact, Math.abs(vx)); }
         if (p.x > W - p.r) { p.x = W - p.r; p.px = p.x + vx * RAG.BOUNCE; impact = Math.max(impact, Math.abs(vx)); }
       }
     }
+    rag.dustCd = Math.max(0, (rag.dustCd || 0) - 1);
+    if (landV > FLIGHT.DUST_MIN && !rag.dustCd) { dust(landX, landV); rag.dustCd = 8; }
     rag.bonkCd = Math.max(0, rag.bonkCd - 1);
     if (impact > 1.1 && rag.bonkCd === 0) { emit('bonk', impact); rag.bonkCd = 6; if (impact > 3) burstAt(P.head.x, P.head.y, 'hit'); }
 
@@ -814,7 +921,7 @@ LU.Sprite = (function () {
   }
 
   function drawPart(c, img, x, y, angle, ox, oy) {
-    c.save(); c.translate(Math.round(x), Math.round(y)); c.rotate(angle); c.drawImage(img, ox, oy); c.restore();
+    c.save(); c.translate(Math.round(x), Math.round(y)); c.rotate(angle); c.drawImage(img, ox, oy, img.width / SCALE, img.height / SCALE); c.restore();
   }
   function drawRagdoll(c, t) {
     const P = rag.pts;
@@ -825,7 +932,7 @@ LU.Sprite = (function () {
 
     const face = rag.grabbed || rag.speed > 1.5 ? 'shock' : rag.landed && !rag.getup ? 'dizzy' : rag.getup ? 'smile' : 'shock';
     limb([P.pelvis.x + px * 3, P.pelvis.y + py * 3], P.footL, partImage('leg', false), 4);
-    limb([P.pelvis.x - px * 3, P.pelvis.y - py * 3], P.footR, partImage('leg', true), 4);
+    limb([P.pelvis.x - px * 3, P.pelvis.y - py * 3], P.footR, partImage('leg', false), 4);
     drawPart(c, partImage('torso', false), P.neck.x, P.neck.y, torsoA, -6, 0);
     limb([P.neck.x + px * 5 + ux, P.neck.y + py * 5 + uy], P.handL, partImage('arm', false), 4);
     limb([P.neck.x - px * 5 + ux, P.neck.y - py * 5 + uy], P.handR, partImage('arm', true), 4);
@@ -844,7 +951,7 @@ LU.Sprite = (function () {
     canvas.style.touchAction = 'none';
     const toLogical = e => {
       const r = canvas.getBoundingClientRect();
-      return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height];
+      return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * (H + TOP + BOT) / r.height - TOP + Math.round(camY)];
     };
     let last = null;
     canvas.addEventListener('pointerdown', e => {
@@ -877,9 +984,13 @@ LU.Sprite = (function () {
     });
     const release = e => {
       if (!rag || !rag.grabbed) return;
-      const max = 9, v = Math.hypot(rag.vx, rag.vy), k = v > max ? max / v : 1;
+      const max = RAG.MAX_THROW, v = Math.hypot(rag.vx, rag.vy), k = v > max ? max / v : 1;
       const g = rag.pts[rag.grabbed];
       g.px = g.x - rag.vx * k; g.py = g.y - rag.vy * k;
+      for (const p of Object.values(rag.pts)) {               // the rest of the body can't be faster than the throw
+        const pv = Math.hypot(p.x - p.px, p.y - p.py);
+        if (pv > max) { p.px = p.x - (p.x - p.px) * max / pv; p.py = p.y - (p.y - p.py) * max / pv; }
+      }
       rag.grabbed = null;
       canvas.style.cursor = 'grab';
       emit('throw', v);
@@ -894,33 +1005,434 @@ LU.Sprite = (function () {
     for (let i = 0; i < 8; i++) particles.push({ x, y, vx: (Math.random() - 0.5) * 1.6, vy: (Math.random() - 0.5) * 1.6, life: 14 + Math.random() * 8, c: colors[i % colors.length] });
   }
 
+  /* ---------- Tall stage ----------
+   * Scenes are drawn on an 80x56 grid. When the canvas box on the page is
+   * taller than that (phone layout), TOP extra rows are added above and the
+   * wall is continued upward, so the room fills the screen. */
+  let TOP = 0, cvs = null;
+  // How to continue each scene upward: [source row, pattern height]. Default: stretch row 0.
+  // A function draws the extra rows itself (patterned walls with objects near the top).
+  const SCENE_UP = {
+    studio: [31, 1],
+    gym(c) {
+      rect(c, 0, -TOP, W, TOP, '#5f6b73');
+      for (let y = -4; y >= -TOP - 4; y -= 4) for (let x = (y / 4) % 2 ? 0 : 5; x < W; x += 10) rect(c, x, y, 9, 3, '#68757e');
+    },
+    musicroom(c, night) {
+      rect(c, 0, -TOP, W, TOP, night ? '#26163a' : '#3b2754');
+      for (let y = -4; y >= -TOP - 6; y -= 6) for (let x = 2; x < W; x += 7) { rect(c, x, y, 5, 5, '#4a3266'); rect(c, x + 1, y + 1, 3, 3, '#563c75'); }
+    },
+  };
+  // The room is painted on its own canvas (rcvs) and then placed on the page canvas, so the
+  // camera can scroll it away when Buddy flies out of the top.
+  let rcvs = null, rctx = null;
+  // The diary box sits over the bottom of the canvas. The room's floor peeks out 36px above
+  // the box (see .diary in style.css); BOT more rows of floor continue down behind the box.
+  const DIARY_PEEK = 36;
+  let BOT = 0, floorKey = '';
+  function fitHeight() {
+    const cw = cvs.clientWidth, ch = cvs.clientHeight;
+    const diaryH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--diary-h')) || 230;  // 230 = CSS fallback
+    const bot = cw && diaryH > DIARY_PEEK ? Math.round((diaryH - DIARY_PEEK) * W / cw) : 0;
+    const top = cw && ch ? Math.max(0, Math.round(W * ch / cw) - H - bot) : 0;
+    if (top === TOP && bot === BOT && rcvs) return;
+    TOP = top; BOT = bot;
+    cvs.height = (H + TOP + BOT) * SCALE;                    // resets the context state
+    ctx.imageSmoothingEnabled = false;
+    rcvs = rcvs || document.createElement('canvas');
+    rcvs.width = W * SCALE; rcvs.height = (H + TOP + BOT) * SCALE;
+    rctx = rcvs.getContext('2d'); rctx.imageSmoothingEnabled = false;
+  }
+  // Continue the floor downward by stretching the room's last row.
+  function extendDown() {
+    if (!BOT) return;
+    const w = W * SCALE;
+    rctx.save(); rctx.setTransform(1, 0, 0, 1, 0, 0);
+    rctx.drawImage(rcvs, 0, (TOP + H - 1) * SCALE, w, SCALE, 0, (TOP + H) * SCALE, w, BOT * SCALE);
+    rctx.restore();
+  }
+  function extendUp(scene, night) {
+    if (!TOP) return;
+    if (typeof SCENE_UP[scene] === 'function') { SCENE_UP[scene](rctx, night); return; }
+    const [row, period] = SCENE_UP[scene] || [0, 1];
+    const src = (TOP + row) * SCALE, p = period * SCALE, w = W * SCALE;
+    rctx.save(); rctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (let y = TOP * SCALE; y > 0; y -= p) { const d = Math.max(0, y - p), h = y - d; rctx.drawImage(rcvs, 0, src + p - h, w, h, 0, d, w, h); }
+    rctx.restore();
+  }
+
+  /* ---------- Camera, altitude and the sky above the room ---------- */
+  let camY = 0, shake = 0, lastMeters = null;
+  let biome = 0, prevBiome = 0, wipeAt = -1e9;
+  const altitude = () => rag ? Math.max(0, (-TOP - rag.pts.pelvis.y) / FLIGHT.PX_PER_M) : 0;
+  function updateCamera() {
+    // Held in the air: the camera stays put (if it followed, the pointer would map higher and higher
+    // and pull him up with it).
+    if (rag && rag.grabbed) return;
+    const m = altitude();
+    let target = 0;
+    if (m > FLIGHT.CAM_M) {                                    // keep him at CAM_AT of the screen
+      const p = rag.pts.pelvis, lead = (p.y - p.py) * 4;       // look a little ahead of where he's going
+      target = Math.min(0, p.y + lead + TOP - FLIGHT.CAM_AT * (H + TOP));
+    }
+    camY += (target - camY) * FLIGHT.CAM_EASE;
+    if (Math.abs(camY) < 0.05) camY = 0;
+  }
+
+  // Landing: a burst of floor dust, bigger and wider the harder he lands, and a little screen shake.
+  function dust(x, v) {
+    const n = Math.min(46, Math.round(6 + v * 5)), spread = 0.4 + v * 0.22;
+    const cols = ['#e8d5b5', '#d7b98e', '#c99e72', '#f3e6cc'];
+    for (let i = 0; i < n; i++) {
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      particles.push({ x: x + (Math.random() - 0.5) * 4, y: FLOOR - 1, vx: dir * Math.random() * spread * 1.6, vy: -Math.random() * spread,
+        g: 0.04, life: 22 + Math.random() * 26 + v * 3, c: cols[i % cols.length], s: Math.random() < 0.3 ? 2 : 1 });
+    }
+    shake = Math.min(5, shake + v * 0.6);
+  }
+
+  /* The backgrounds above the room, one per 100 m. Painted in screen pixels (0..W, 0..VH);
+   * `up` is how far the camera has risen, for parallax. */
+  const hash = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+  function disc(c, cx, cy, r, col) { for (let y = -r; y <= r; y++) { const w = Math.round(Math.sqrt(r * r - y * y)); rect(c, cx - w, cy + y, w * 2 + 1, 1, col); } }
+  function starField(c, n, VH, up, k, t, cols = ['#ffffff']) {
+    for (let i = 0; i < n; i++) {
+      const x = Math.floor(hash(i) * W), y = Math.floor(wrap(hash(i + 99) * VH * 2 + up * k, VH));
+      if ((i % 5) || every(t + i * 271, 900) === 0) rect(c, x, y, 1, 1, cols[i % cols.length]);
+    }
+  }
+  function bands(c, VH, cols) { const h = Math.ceil(VH / cols.length); cols.forEach((col, i) => rect(c, 0, i * h, W, h, col)); }
+  function cloud(c, x, y, w, col, shade) {
+    rect(c, x, y, w, 3, col); rect(c, x + 2, y - 2, w - 6, 2, col); rect(c, x + 4, y - 3, Math.max(2, w - 12), 1, col); rect(c, x + 1, y + 3, w - 2, 1, shade);
+  }
+  const SKY = [
+    { name: 'Sky', draw(c, t, VH, up) {
+      bands(c, VH, ['#4fa9e6', '#5fb4ea', '#6ec0ef', '#88cdf3']);
+      for (let i = 0; i < 4; i++) cloud(c, wrap(i * 27 + t * 0.004, W + 30) - 15, wrap(i * 41 + up * 0.35, VH + 20) - 10, 14, '#ffffff', '#e3f2fd');
+      for (let i = 0; i < 3; i++) {                            // birds
+        const x = wrap(t * 0.01 + i * 23, W + 20) - 10, y = wrap(i * 37 + up * 0.5, VH), f = every(t + i * 130, 200);
+        rect(c, x, y + f, 1, 1, '#37474f'); rect(c, x + 1, y + 1, 1, 1, '#37474f'); rect(c, x + 2, y + f, 1, 1, '#37474f');
+      }
+    } },
+    { name: 'Clouds', draw(c, t, VH, up) {
+      bands(c, VH, ['#8fcbef', '#a5d6f3', '#bfe2f7', '#d5ecfa']);
+      for (let layer = 0; layer < 3; layer++) for (let i = 0; i < 4; i++) {
+        const w = 18 + layer * 8, x = wrap(i * 31 + layer * 13 + t * (0.003 + layer * 0.002), W + w) - w / 2;
+        cloud(c, x, wrap(i * 29 + layer * 17 + up * (0.3 + layer * 0.25), VH + 20) - 10, w, layer === 2 ? '#ffffff' : '#f1f8fd', '#d6e9f6');
+      }
+    } },
+    { name: 'Space', draw(c, t, VH, up) {                    // a rocket flies past
+      bands(c, VH, ['#0d1030', '#141a45', '#1c2357', '#26306a']);
+      starField(c, 30, VH, up, 0.15, t);
+      const x = wrap(t * 0.02, W + 40) - 20, y = Math.round(VH * 0.32 + Math.sin(t / 700) * 2);
+      rect(c, x, y, 12, 5, '#eceff1'); rect(c, x + 12, y + 1, 2, 3, '#e53935'); rect(c, x + 14, y + 2, 1, 1, '#e53935');
+      rect(c, x + 7, y + 1, 2, 2, '#4fc3f7'); rect(c, x + 2, y - 2, 3, 2, '#e53935'); rect(c, x + 2, y + 5, 3, 2, '#e53935');
+      const fl = every(t, 90);
+      rect(c, x - 3 - fl, y + 1, 3 + fl, 3, '#ff9f43'); rect(c, x - 2, y + 2, 2, 1, '#fff59d');
+    } },
+    { name: 'Lost astronaut', draw(c, t, VH, up) {           // drifting, helmet open
+      bands(c, VH, ['#0a0c26', '#0f1233', '#151a42', '#1b2150']);
+      starField(c, 36, VH, up, 0.12, t);
+      const x = Math.round(28 + Math.sin(t / 2600) * 14), y = Math.round(VH * 0.3 + Math.cos(t / 2100) * 5);
+      rect(c, x + 13, y + 9, 10, 1, '#9e9e9e'); rect(c, x + 22, y + 10, 8, 1, '#9e9e9e');           // broken tether
+      rect(c, x + 1, y + 7, 3, 7, '#b0bec5');                                                     // backpack
+      rect(c, x + 3, y + 7, 9, 8, '#eceff1'); rect(c, x + 5, y + 9, 3, 2, '#90a4ae'); rect(c, x + 9, y + 9, 2, 1, '#e53935');
+      rect(c, x - 1, y + 8, 4, 2, '#eceff1'); rect(c, x + 12, y + 6, 4, 2, '#eceff1');             // arms out
+      rect(c, x + 4, y + 15, 3, 4, '#eceff1'); rect(c, x + 8, y + 15, 3, 3, '#eceff1');             // legs
+      rect(c, x + 3, y, 9, 7, '#eceff1');                                                         // helmet
+      rect(c, x + 5, y + 2, 5, 4, '#cfd8dc');                                                     // face (visor open)
+      rect(c, x + 6, y + 3, 1, 1, '#37474f'); rect(c, x + 8, y + 3, 1, 1, '#37474f');               // x_x eyes
+      rect(c, x + 7, y + 5, 1, 1, '#78909c');
+      rect(c, x + 4, y - 2, 7, 2, '#ffb300'); rect(c, x + 5, y - 3, 5, 1, '#ffb300');                // visor flipped up
+    } },
+    { name: 'Meteor', draw(c, t, VH, up) {
+      bands(c, VH, ['#090a20', '#0d0f2b', '#121536', '#171b42']);
+      starField(c, 40, VH, up, 0.12, t);
+      const k = (t % 2600) / 2600, x = Math.round(W + 12 - k * (W + 40)), y = Math.round(-8 + k * VH * 0.75);
+      for (let i = 1; i < 14; i++) rect(c, x + i, y - Math.round(i * 0.6), 2, 2, i < 5 ? '#fff59d' : i < 9 ? '#ff9f43' : '#e5534b');
+      disc(c, x, y, 3, '#6d4c41'); rect(c, x - 2, y - 1, 2, 2, '#8d6e63'); rect(c, x + 1, y + 1, 1, 1, '#4e342e');
+    } },
+    { name: 'Planets', draw(c, t, VH, up) {
+      bands(c, VH, ['#07081c', '#0b0d26', '#101330', '#14183a']);
+      starField(c, 40, VH, up, 0.1, t);
+      const py = Math.round(VH * 0.3 + up * 0.05) % VH;
+      disc(c, 56, py, 10, '#ff9f43'); rect(c, 48, py - 4, 16, 2, '#ffb74d'); rect(c, 47, py + 3, 18, 2, '#e07a1c');
+      rect(c, 40, py, 33, 1, '#ffe0b2'); rect(c, 42, py + 1, 29, 1, '#d7b98e');                  // ring
+      disc(c, 16, Math.round(VH * 0.62) % VH, 5, '#e5534b'); rect(c, 13, Math.round(VH * 0.62) % VH - 2, 3, 1, '#ef9a9a');
+      disc(c, 30, Math.round(VH * 0.14), 2, '#4fc3f7');
+    } },
+    { name: 'Stars', draw(c, t, VH, up) {
+      bands(c, VH, ['#04051a', '#06071f', '#080a25', '#0a0c2a']);
+      starField(c, 110, VH, up, 0.2, t, ['#ffffff', '#fff59d', '#b3e5fc', '#ffffff', '#ffcdd2']);
+      for (let i = 0; i < 4; i++) {                            // a few bright twinkling ones
+        const x = Math.floor(hash(i + 500) * W), y = Math.floor(wrap(hash(i + 600) * VH + up * 0.25, VH)), b = every(t + i * 300, 600);
+        rect(c, x, y, 1, 1, '#fff'); if (b) { rect(c, x - 1, y, 3, 1, 'rgba(255,255,255,.6)'); rect(c, x, y - 1, 1, 3, 'rgba(255,255,255,.6)'); }
+      }
+    } },
+    { name: 'Galaxies', draw(c, t, VH, up) {
+      bands(c, VH, ['#07031a', '#0c0524', '#12072e', '#180a38']);
+      starField(c, 60, VH, up, 0.12, t, ['#ffffff', '#e1bee7']);
+      for (const [gx, gy, r, a, cA, cB] of [[24, 0.28, 13, 1, '#ce93d8', '#f48fb1'], [60, 0.66, 9, -1, '#90caf9', '#b39ddb']]) {
+        const cx = gx, cy = Math.round(VH * gy);
+        for (let i = 0; i < 90; i++) {                         // two spiral arms
+          const arm = i % 2, d = (i / 90) * r, ang = d * 0.55 + arm * Math.PI + a * t / 5000;
+          rect(c, Math.round(cx + Math.cos(ang) * d * 1.4), Math.round(cy + Math.sin(ang) * d * 0.7), 1, 1, i % 3 ? cA : cB);
+        }
+        rect(c, cx - 1, cy - 1, 3, 2, '#fff8e1'); rect(c, cx, cy - 1, 1, 1, '#ffffff');
+      }
+    } },
+    { name: 'The void', draw(c, t, VH, up) {
+      rect(c, 0, 0, W, VH, '#000000');
+      for (let i = 0; i < 6; i++) if (every(t + i * 977, 1700, 5) === 0) rect(c, Math.floor(hash(i + 900) * W), Math.floor(hash(i + 950) * VH), 1, 1, '#2a2a2a');
+    } },
+  ];
+  function drawSky(c, t) {
+    const VH = H + TOP + BOT, up = -camY;
+    const b = Math.min(SKY.length - 1, Math.floor(altitude() / FLIGHT.BIOME_M));
+    if (b !== biome) { prevBiome = biome; biome = b; wipeAt = t; }
+    const k = Math.min(1, (t - wipeAt) / FLIGHT.WIPE_MS);
+    c.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    if (k < 1) SKY[prevBiome].draw(c, t, VH, up);
+    // Pixel wipe: the new background drops in from the top in 4-pixel steps.
+    const rows = k < 1 ? Math.floor(k * VH / 4) * 4 : VH;
+    c.save(); c.beginPath(); c.rect(0, 0, W, rows); c.clip();
+    SKY[biome].draw(c, t, VH, up);
+    c.restore();
+  }
+
+  /* ---------- Details for the extra rows above each scene ----------
+   * Drawn in logical pixels with y < 0 (the band is -TOP..0). Things hang from the
+   * ceiling (anchored at -TOP) or sit just above the old scene (anchored at 0), and
+   * only appear when the band is tall enough for them. */
+  // Where hanging things end: low enough to show below the floating header on a tall screen.
+  const hang = () => Math.max(-TOP + 8, Math.round(-TOP * 0.45));
+  function ceiling(c, dark, trim) { rect(c, 0, -TOP, W, 2, dark); rect(c, 0, -TOP + 2, W, 1, trim); }
+  function hangLamp(c, x, len, shade, glow) {
+    const y = -TOP + 3;
+    rect(c, x, y, 1, len, '#5d4037');
+    rect(c, x - 3, y + len, 7, 2, shade); rect(c, x - 4, y + len + 2, 9, 1, shade);
+    rect(c, x - 1, y + len + 3, 3, 1, glow);
+    c.fillStyle = 'rgba(255,236,170,.12)'; c.fillRect(x - 7, y + len + 3, 15, 6);
+  }
+  function wallFrame(c, x, y, w, h, inner) { rect(c, x, y, w, h, '#8b5524'); rect(c, x + 1, y + 1, w - 2, h - 2, inner); }
+  function stringLights(c, t, y, colors) {               // a sagging string of blinking bulbs
+    for (let x = 0; x < W; x++) {
+      const sag = Math.round(Math.sin((x % 40) / 40 * Math.PI) * 3);
+      rect(c, x, y + sag, 1, 1, '#4e342e');
+      if (x % 6 === 3) rect(c, x, y + sag + 1, 1, 2, colors[(x / 6 + every(t, 600)) % colors.length | 0]);
+    }
+  }
+
+  const SCENE_DECO = {
+    home(c, t, e) {
+      ceiling(c, e.night ? '#241f3a' : '#d9c19c', e.night ? '#3b3660' : '#ead5b4');
+      if (TOP >= 14) hangLamp(c, 40, hang() + TOP - 3, '#ff9f43', '#fff59d');
+      if (TOP >= 18) {                                          // shelf with a plant and books
+        rect(c, 54, -7, 23, 1, '#8b5524'); rect(c, 55, -6, 1, 2, '#8b5524'); rect(c, 75, -6, 1, 2, '#8b5524');
+        plant(c, 56, -18); shelf(c, 64, -13, 12);
+      }
+      if (TOP >= 24) {                                          // little landscape picture
+        wallFrame(c, 6, -20, 13, 10, '#c8e6c9');
+        rect(c, 8, -14, 3, 3, '#81c784'); rect(c, 11, -16, 3, 5, '#66bb6a'); rect(c, 14, -14, 3, 3, '#81c784'); rect(c, 15, -18, 2, 1, '#fff59d');
+      }
+      if (TOP >= 34) { wallFrame(c, 24, -30, 8, 8, '#fff'); rect(c, 27, -28, 1, 3, '#3b2a1a'); rect(c, 27, -26, 3, 1, '#3b2a1a'); } // clock
+    },
+    bedroom(c, t) {
+      ceiling(c, '#211e40', '#36326a');
+      for (let i = 0; i < 14; i++) {                            // glow-in-the-dark star stickers
+        const x = (i * 29 + 7) % (W - 2), y = -3 - ((i * 17) % Math.max(1, TOP - 6));
+        if (every(t + i * 400, 1300) === 0 || i % 3) rect(c, x, y, 1, 1, '#fff9c4');
+        if (i % 4 === 0) { rect(c, x - 1, y, 3, 1, 'rgba(255,249,196,.5)'); rect(c, x, y - 1, 1, 3, 'rgba(255,249,196,.5)'); }
+      }
+      if (TOP >= 16) {                                          // moon mobile
+        const sw = Math.round(Math.sin(t / 900));
+        const y = hang();
+        rect(c, 20, -TOP + 3, 1, y + TOP - 3, '#9e9e9e');
+        rect(c, 18 + sw, y, 4, 5, '#fff59d'); rect(c, 20 + sw, y + 1, 2, 3, '#2b2850');
+      }
+    },
+    library(c, t, e) {
+      for (const x of [2, 58]) {                                // the bookcases go up to the ceiling
+        rect(c, x, -TOP, 20, TOP + 4, '#6d4128');
+        for (let y = -3; y > -TOP + 2; y -= 8) shelf(c, x + 1, y, 18);
+      }
+      ceiling(c, e.night ? '#2e2018' : '#c9a57a', '#6d4128');
+      rect(c, 40, -TOP + 3, 1, TOP + 3, '#6d4128');            // cord of the pendant light
+    },
+    office(c, t, e) {
+      ceiling(c, e.night ? '#1f2738' : '#c7d3dd', e.night ? '#2f3a55' : '#b0bec5');
+      for (const x of [8, 50]) { rect(c, x, -TOP + 3, 22, 2, '#eceff1'); c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(x - 2, -TOP + 5, 26, 5); }
+      if (TOP >= 18) { wallFrame(c, 34, -15, 12, 10, '#fffde7'); rect(c, 36, -13, 8, 1, '#90a4ae'); rect(c, 36, -11, 6, 1, '#90a4ae'); rect(c, 38, -8, 4, 2, '#ffb300'); } // certificate
+      if (TOP >= 26) { rect(c, 62, -22, 14, 4, '#b0bec5'); for (let x = 63; x < 75; x += 2) rect(c, x, -21, 1, 2, '#78909c'); } // air vent
+    },
+    studio(c, t, e) {
+      const wall = e.night ? '#33304a' : '#fbf7f0';
+      rect(c, 20, 0, 40, 4, wall);                              // the skylight moves up to the ceiling
+      rect(c, 0, -TOP, W, 3, '#8d6e63');
+      rect(c, 20, -TOP, 40, 3, '#90caf9'); rect(c, 20, -TOP + 3, 40, 1, '#8d6e63');
+      c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(22, -TOP + 4, 36, TOP + 4);
+      if (TOP >= 12) stringLights(c, t, Math.max(-TOP + 7, hang() - 4), ['#ef5350', '#ffca28', '#42a5f5', '#66bb6a']);
+      if (TOP >= 22) { wallFrame(c, 64, -18, 12, 12, '#ffe0b2'); rect(c, 66, -15, 4, 4, '#42a5f5'); rect(c, 70, -12, 4, 4, '#ef5350'); } // canvas on the wall
+    },
+    outdoor(c, t, e) {
+      const deep = e.night ? ['#141a3d', '#10153a', '#0b0f2c'] : ['#6ec0ef', '#5ab4ea', '#49a6e3'];
+      for (let y = -1, i = 0; y >= -TOP; y--, i++) rect(c, 0, y, W, 1, deep[Math.min(2, Math.floor(i / 14))]);
+      if (e.night) {
+        for (let i = 0; i < 26; i++) {
+          const x = (i * 37 + 11) % W, y = -1 - ((i * 23) % Math.max(1, TOP));
+          if (every(t + i * 333, 1100) === 0 || i % 4) rect(c, x, y, 1, 1, i % 5 ? '#fff' : '#fff59d');
+        }
+      } else {
+        for (let i = 0; i < 3; i++) {                           // high clouds, slower than the low ones
+          const x = wrap(i * 29 - t * 0.0012, W + 24) - 12, y = -6 - i * 11;
+          if (y < -TOP + 2) continue;
+          rect(c, x, y, 12, 2, '#ffffff'); rect(c, x + 3, y - 1, 6, 1, '#ffffff'); rect(c, x + 1, y + 2, 9, 1, '#e3f2fd');
+        }
+        for (let i = 0; i < 2; i++) {                           // birds
+          const x = wrap(t * 0.008 + i * 9, W + 20) - 10, y = -10 - i * 4 + Math.round(Math.sin(t / 400 + i));
+          if (y < -TOP + 1) continue;
+          const up = every(t + i * 150, 220);
+          rect(c, x, y + up, 1, 1, '#37474f'); rect(c, x + 1, y + 1, 1, 1, '#37474f'); rect(c, x + 2, y + up, 1, 1, '#37474f');
+        }
+      }
+    },
+    gym(c, t) {
+      ceiling(c, '#4a555c', '#37474f');
+      for (const x of [16, 64]) { rect(c, x, -TOP + 3, 1, 3, '#263238'); rect(c, x - 3, -TOP + 6, 7, 2, '#cfd8dc'); c.fillStyle = 'rgba(255,255,255,.1)'; c.fillRect(x - 6, -TOP + 8, 13, 8); }
+      if (TOP >= 14) {                                          // pennant flags
+        const y = Math.max(-TOP + 10, hang() - 4), cols = ['#ef5350', '#ffca28', '#42a5f5', '#66bb6a'];
+        rect(c, 0, y, W, 1, '#263238');
+        for (let x = 2, i = 0; x < W - 4; x += 7, i++) for (let r = 0; r < 4; r++) rect(c, x + r, y + 1 + r, 5 - 2 * r > 0 ? 5 - 2 * r : 1, 1, cols[i % 4]);
+      }
+    },
+    zen(c, t, e) {
+      ceiling(c, e.night ? '#24302b' : '#cfd9c4', '#8d6e63');
+      for (const [x, col] of [[24, '#ef5350'], [56, '#fffde7']]) { // paper lanterns
+        if (TOP < 12) break;
+        const sw = Math.round(Math.sin(t / 1100 + x) * 1), len = hang() + TOP - 3 - (x > 40 ? 4 : 0);
+        rect(c, x, -TOP + 3, 1, len, '#5d4037');
+        const y = -TOP + 3 + len;
+        rect(c, x - 2 + sw, y, 5, 1, '#5d4037'); rect(c, x - 3 + sw, y + 1, 7, 6, col); rect(c, x - 2 + sw, y + 7, 5, 1, '#5d4037');
+        rect(c, x - 3 + sw, y + 3, 7, 1, 'rgba(0,0,0,.12)');
+        c.fillStyle = 'rgba(255,230,160,.12)'; c.fillRect(x - 6 + sw, y, 13, 9);
+      }
+    },
+    musicroom(c, t) {
+      ceiling(c, '#1f1230', '#4a3266');
+      if (TOP < 12) return;
+      const y = hang();                                       // disco ball
+      rect(c, 40, -TOP + 3, 1, y + TOP - 3, '#9e9e9e');
+      rect(c, 37, y, 7, 7, '#bdbdbd'); rect(c, 38, y - 1, 5, 9, '#bdbdbd');
+      for (let i = 0; i < 6; i++) rect(c, 37 + (i * 3 + every(t, 200, 3)) % 7, y + (i * 5) % 7, 1, 1, '#ffffff');
+      const beam = every(t, 250) ? 'rgba(255,64,129,.12)' : 'rgba(64,196,255,.12)';
+      c.fillStyle = beam;
+      for (let r = 0; r < 18; r++) { c.fillRect(30 - r, y + 7 + r, 3, 1); c.fillRect(48 + r, y + 7 + r, 3, 1); }
+    },
+    kitchen(c, t, e) {
+      ceiling(c, e.night ? '#2c363e' : '#d3e0ea', '#8d6e63');
+      if (TOP >= 12) {                                          // pot rack with pans
+        const y = hang();
+        rect(c, 12, y, 56, 1, '#5d4037'); rect(c, 12, -TOP + 3, 1, y + TOP - 3, '#5d4037'); rect(c, 67, -TOP + 3, 1, y + TOP - 3, '#5d4037');
+        for (const [x, col] of [[18, '#455a64'], [30, '#b71c1c'], [44, '#455a64'], [56, '#ef6c00']]) {
+          rect(c, x + 2, y + 1, 1, 2, '#37474f'); rect(c, x, y + 3, 5, 4, col); rect(c, x + 2, y + 7, 1, 2, '#37474f');
+        }
+      }
+    },
+    livingroom(c, t, e) {
+      ceiling(c, e.night ? '#2c2030' : '#e6c8d2', '#8d6e63');
+      if (TOP >= 10) {                                          // ceiling fan
+        const y = hang(), f = every(t, 140);
+        rect(c, 40, -TOP + 3, 1, y + TOP - 3, '#5d4037'); rect(c, 38, y, 5, 2, '#8d6e63');
+        if (f) { rect(c, 28, y, 10, 1, '#a1887f'); rect(c, 43, y + 1, 10, 1, '#a1887f'); }
+        else { rect(c, 30, y + 1, 8, 1, '#a1887f'); rect(c, 43, y, 8, 1, '#a1887f'); }
+      }
+      if (TOP >= 18) for (const [x, col] of [[8, '#ffcc80'], [64, '#b39ddb']]) { wallFrame(c, x, -14, 9, 9, col); rect(c, x + 3, -11, 3, 3, '#fff'); }
+    },
+  };
+
   /* ---------- Loop ---------- */
   let ctx, current = { pose: 'idle', face: 'neutral', alert: false }, preview = null, showing = 'idle';
   const SHOWCASE_MS = 3500;
+  const CYCLE_MS = 5000;                     // each activity's turn when an entry has several
   const SHOWCASE = Object.keys(ANIMS).filter(k => !['idle', 'lazy'].includes(k));
 
+  // Where Buddy's head is on the page, so the speech bubble can sit above it.
+  // drawCharacter records the head (logical pixels, room coordinates) each frame.
+  let headAt = null, headSent = null;
+  function trackHead(cam) {
+    let x, y;
+    if (rag) { x = rag.pts.head.x; y = rag.pts.head.y - 9; }
+    else if (headAt) { x = headAt.x + 5; y = headAt.y - headAt.over; }
+    else { x = STAND_X + 6; y = STAND_Y - 1; }
+    const cw = cvs.clientWidth, ch = cvs.clientHeight, rows = H + TOP + BOT;
+    if (!cw || !ch) return;
+    const k = Math.max(cw / W, ch / rows);                    // object-fit: cover, anchored at the bottom
+    const px = (cw - W * k) / 2 + x * k, py = ch - rows * k + (TOP + y - cam) * k;
+    // Small bobs don't move the bubble; flying always does.
+    if (!rag && headSent && Math.abs(py - headSent.y) < 8 && Math.abs(px - headSent.x) < 8) return;
+    headSent = { x: Math.round(px), y: Math.round(py) };
+    emit('head', headSent);
+  }
+
   function init(canvas) {
+    canvas.width = W * SCALE; canvas.height = H * SCALE;
+    cvs = canvas;
     ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     attachPointer(canvas);
     const frame = t => {
       const s = preview || current;
       // "showcase": play every skill animation in turn (SHOWCASE_MS each) with its own default face.
-      const show = s.pose === 'showcase';
-      const name = show ? SHOWCASE[Math.floor(t / SHOWCASE_MS) % SHOWCASE.length] : resolve(s.pose);
-      const anim = ANIMS[name], face = show || !FACES[s.face] ? anim.face : s.face;
+      // A list of poses (an entry with several activities) takes turns the same way, CYCLE_MS each.
+      const showAll = s.pose === 'showcase';
+      const list = showAll ? SHOWCASE : Array.isArray(s.pose) && s.pose.length > 1 ? s.pose.map(resolve) : null;
+      const show = !!list, turnMs = showAll ? SHOWCASE_MS : CYCLE_MS;
+      const name = list ? list[Math.floor(t / turnMs) % list.length] : resolve(Array.isArray(s.pose) ? s.pose[0] : s.pose);
+      const anim = ANIMS[name], face = showAll || !FACES[s.face] ? anim.face : s.face;
+      headAt = null;
       showing = name;
       const hr = new Date().getHours(), night = hr < 6 || hr >= 20;
-      ctx.clearRect(0, 0, W, H);
-      SCENES[anim.scene](ctx, t, { night, alert: s.alert, speed: rag ? 0 : anim.speed || 0 });
-      if (night && anim.scene !== 'bedroom') { ctx.fillStyle = 'rgba(20,10,50,.15)'; ctx.fillRect(0, 0, W, H); }
-      if (rag) { stepRagdoll(); if (rag) drawRagdoll(ctx, t); else anim.draw(ctx, t, face); }
-      else anim.draw(ctx, t, face);
+      fitHeight();
+      // 1. The room, on its own canvas.
+      rctx.setTransform(SCALE, 0, 0, SCALE, 0, TOP * SCALE);   // logical pixels; the band above is y < 0
+      rctx.clearRect(0, -TOP, W, H + TOP + BOT);
+      const env = { night, alert: s.alert, speed: rag ? 0 : anim.speed || 0 };
+      SCENES[anim.scene](rctx, t, env);
+      extendUp(anim.scene, night);
+      extendDown();
+      if (TOP && SCENE_DECO[anim.scene]) SCENE_DECO[anim.scene](rctx, t, env);
+      if (night && anim.scene !== 'bedroom') { rctx.fillStyle = 'rgba(20,10,50,.15)'; rctx.fillRect(0, -TOP, W, H + TOP + BOT); }
+      // Hand the floor's last row to the page, which continues it down behind the rest of Home.
+      const fk = anim.scene + night;
+      if (fk !== floorKey) {
+        floorKey = fk;
+        const f = document.createElement('canvas'); f.width = W; f.height = 1;
+        f.getContext('2d').drawImage(rcvs, 0, (TOP + H + BOT - 1) * SCALE, W * SCALE, 1, 0, 0, W, 1);
+        emit('floor', f.toDataURL());
+      }
+      // 2. Physics, then the camera follows him up.
+      if (rag) stepRagdoll();
+      updateCamera();
+      shake *= 0.82; if (shake < 0.1) shake = 0;
+      const sx = shake ? Math.round((Math.random() - 0.5) * shake) : 0, sy = shake ? Math.round((Math.random() - 0.5) * shake) : 0;
+      // 3. Page canvas: the sky (only while the room is scrolled away), the room, then Buddy.
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cvs.width, cvs.height);
+      const cam = Math.round(camY);
+      if (cam < 0) drawSky(ctx, t);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(rcvs, sx * SCALE, (sy - cam) * SCALE);
+      ctx.setTransform(SCALE, 0, 0, SCALE, sx * SCALE, (TOP - cam + sy) * SCALE);
+      if (rag) drawRagdoll(ctx, t); else anim.draw(ctx, t, face);
       if (show) {                                              // quick fade between animations
-        const k = (t % SHOWCASE_MS) / SHOWCASE_MS, edge = Math.min(k, 1 - k) * SHOWCASE_MS;
-        if (edge < 180) { ctx.fillStyle = `rgba(251,241,223,${(1 - edge / 180).toFixed(2)})`; ctx.fillRect(0, 0, W, H); }
+        const k = (t % turnMs) / turnMs, edge = Math.min(k, 1 - k) * turnMs;
+        if (edge < 180) { ctx.fillStyle = `rgba(251,241,223,${(1 - edge / 180).toFixed(2)})`; ctx.fillRect(0, -TOP + cam, W, H + TOP + BOT); }
       }
       drawParticles(ctx);
+      trackHead(cam);
+      // The altitude counter (shown by the page) changes once per whole meter.
+      const m = rag && rag.pts.pelvis.y < -TOP ? Math.floor(altitude()) : null;
+      if (m !== lastMeters) { lastMeters = m; emit('altitude', m == null ? null : { m, zone: SKY[Math.min(SKY.length - 1, Math.floor(m / FLIGHT.BIOME_M))].name }); }
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -931,11 +1443,12 @@ LU.Sprite = (function () {
     set(pose, face, alert) { current = { pose, face, alert: !!alert }; },
     preview(pose, face) { preview = pose ? { pose, face, alert: false } : null; },
     burst,
-    on: fn => listeners.push(fn),
+    on: fn => { listeners.push(fn); floorKey = ''; },     // a new listener gets the current floor next frame
     isRagdoll: () => !!rag,
     has: name => !!ANIMS[name],
     resolve,
-    label: name => name === 'showcase' ? 'Showing off' : ANIMS[resolve(name)].label,
+    label: name => name === 'showcase' ? 'Showing off'
+      : Array.isArray(name) ? name.map(n => ANIMS[resolve(n)].label).join(' / ') : ANIMS[resolve(name)].label,
     showing: () => showing,
     defaultFace: name => ANIMS[resolve(name)].face,
     POSES: Object.keys(ANIMS),

@@ -111,5 +111,50 @@ LU.Sfx = (function () {
     try { localStorage.setItem(KEY, muted ? '1' : '0'); } catch (e) { /* ignore */ }
   }
 
-  return { play, setMuted, isMuted: () => muted, SOUNDS: Object.keys(SOUNDS) };
+  /* ---------- Background music: a short chiptune loop, scheduled ahead on the audio clock ---------- */
+  const MUSIC_KEY = 'levelup.music';
+  let musicOn = true;
+  try { musicOn = localStorage.getItem(MUSIC_KEY) !== '0'; } catch (e) { /* storage blocked */ }
+  // One step = an eighth note. 0 = rest. Lead on a soft triangle, bass on a quiet square.
+  const LEAD = [523, 0, 659, 0, 784, 0, 659, 0, 587, 0, 698, 0, 880, 0, 698, 0,
+    523, 0, 659, 0, 784, 0, 1047, 0, 988, 0, 784, 0, 587, 0, 0, 0];
+  const BASS = [131, 0, 0, 0, 196, 0, 0, 0, 147, 0, 0, 0, 220, 0, 0, 0,
+    131, 0, 0, 0, 196, 0, 0, 0, 196, 0, 0, 0, 247, 0, 0, 0];
+  const STEP = 0.24;
+  let musicTimer = null, musicGain = null, nextAt = 0, stepNo = 0;
+  function note(f, t, type, vol, dur) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(musicGain);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function tick() {
+    if (ac.state !== 'running') return;                     // wait for the first tap
+    if (nextAt < ac.currentTime) nextAt = ac.currentTime + 0.05;
+    while (nextAt < ac.currentTime + 0.3) {
+      const i = stepNo % LEAD.length;
+      if (LEAD[i]) note(LEAD[i], nextAt, 'triangle', 0.5, STEP * 1.8);
+      if (BASS[i]) note(BASS[i], nextAt, 'square', 0.15, STEP * 3);
+      nextAt += STEP; stepNo++;
+    }
+  }
+  function resumeMusic() {
+    if (!musicOn || musicTimer || document.hidden) return;
+    try {
+      const a = audio(); if (!a) return;
+      if (!musicGain) { musicGain = a.createGain(); musicGain.gain.value = 0.22; musicGain.connect(master); }
+      musicTimer = setInterval(tick, 100); tick();
+    } catch (e) { /* audio not available */ }
+  }
+  function pauseMusic() { clearInterval(musicTimer); musicTimer = null; }
+  function setMusic(on) {
+    musicOn = !!on;
+    try { localStorage.setItem(MUSIC_KEY, musicOn ? '1' : '0'); } catch (e) { /* ignore */ }
+    if (musicOn) resumeMusic(); else pauseMusic();
+  }
+
+  return { play, setMuted, isMuted: () => muted, setMusic, musicOn: () => musicOn, resumeMusic, pauseMusic, SOUNDS: Object.keys(SOUNDS) };
 })();
