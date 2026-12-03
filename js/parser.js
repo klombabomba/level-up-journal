@@ -109,15 +109,86 @@ LU.Parser = (function () {
     return best && best.topic;
   }
 
+  /* ---------- Trigger phrases: "I did <skill>" ----------
+   * Catches skills by NAME without every word form in the keyword list:
+   *  1. find a trigger ("i did", "i just did", "i've done", "i practiced", "i went");
+   *  2. skip filler after it (articles, "some", "a bit of", numbers, "minutes of", "to the");
+   *  3. take the next 1-3 words as the candidate and compare it, longest first, to each
+   *     skill's name and keywords after stemming both sides ("studying"/"studied" -> "study").
+   * No match: no XP. A real-looking word is returned as `untracked`, which the journal
+   * only turns into a skill once it shows up on NEW_SKILL.MIN_DAYS different days. */
+  const TRIGGER_RE = /\bi\s+(?:(?:just|also|finally|really)\s+)?(?:did|practi[cs]ed|went)\b|\bi\s*'?ve\s+(?:just\s+|also\s+)?(?:done|practi[cs]ed)\b|\bi\s+have\s+(?:just\s+)?done\b/g;
+  const FILLER = new Set(['a', 'an', 'the', 'some', 'my', 'this', 'that', 'bit', 'little', 'lot', 'lots', 'of', 'more', 'extra',
+    'quick', 'short', 'long', 'few', 'couple', 'good', 'great', 'nice', 'hard', 'easy', 'light', 'today', 'tonight', 'yesterday',
+    'again', 'really', 'for', 'to', 'at', 'in', 'on', 'go', 'hours', 'hour', 'hrs', 'hr', 'h', 'minutes', 'minute', 'mins', 'min', 'm', 'and']);
+  // Words after a trigger that are not an activity ("I did nothing", "I did it", "I did not ...").
+  const NOT_ACTIVITY = new Set(['nothing', 'it', 'not', 'no', 'well', 'ok', 'okay', 'fine', 'everything', 'anything', 'something',
+    'stuff', 'things', 'thing', 'so', 'too', 'what', 'all', 'them', 'him', 'her', 'you', 'me', 'myself', 'home', 'out', 'back', 'bed', 'sleep']);
+  const IRREGULAR = { ran: 'run', swam: 'swim', drew: 'draw', wrote: 'write', sang: 'sing', rode: 'ride', ate: 'eat', taught: 'teach',
+    made: 'make', built: 'build', fought: 'fight', thought: 'think', spoke: 'speak', did: 'do', done: 'do', went: 'go' };
+
+  // Crude English stemmer, applied to BOTH sides so the two forms meet:
+  // studies/studied/studying -> study, running -> run, coding/code -> cod, practiced/practice -> practic.
+  function stem(w) {
+    w = String(w).toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (IRREGULAR[w]) return IRREGULAR[w];
+    if (w.length > 4 && /ie[sd]$/.test(w)) return w.slice(0, -3) + 'y';
+    if (w.length > 5 && w.endsWith('ing')) w = w.slice(0, -3);
+    else if (w.length > 4 && w.endsWith('ed')) w = w.slice(0, -2);
+    else if (w.length > 3 && /(s|x|z|ch|sh)es$/.test(w)) w = w.slice(0, -2);
+    else if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) w = w.slice(0, -1);
+    if (/([b-df-hj-np-tv-z])\1$/.test(w) && !/(ll|ss|zz|ff)$/.test(w)) w = w.slice(0, -1);
+    if (w.length > 3 && w.endsWith('e')) w = w.slice(0, -1);
+    return w;
+  }
+  const stemPhrase = s => String(s).toLowerCase().split(/[\s-]+/).filter(Boolean).map(stem).join(' ');
+
+  // Does the candidate phrase name this skill? Name, keywords, and "word*" prefixes all count.
+  function namesTopic(phrase, t) {
+    const sp = stemPhrase(phrase);
+    for (const kw of [t.name, t.id, ...(t.keywords || [])]) {
+      if (!kw) continue;
+      const k = String(kw).toLowerCase().trim();
+      if (k.endsWith('*')) { if (phrase.startsWith(k.slice(0, -1))) return true; continue; }
+      if (stemPhrase(k) === sp) return true;
+    }
+    return false;
+  }
+
+  // { topic } when a trigger names a listed skill, { candidate } for an unknown activity word, or {}.
+  function triggerMatch(clause, topics) {
+    TRIGGER_RE.lastIndex = 0;
+    let m;
+    while ((m = TRIGGER_RE.exec(clause))) {
+      const words = clause.slice(m.index + m[0].length).split(/[^a-z0-9'-]+/).filter(Boolean);
+      let i = 0;
+      while (i < words.length && (FILLER.has(words[i]) || /^\d+(\.\d+)?$/.test(words[i]) || words[i] in NUM_WORDS)) i++;
+      if (i >= words.length || NOT_ACTIVITY.has(words[i])) continue;
+      for (let n = Math.min(3, words.length - i); n >= 1; n--) {          // longest first: "rock climbing" before "rock"
+        const phrase = words.slice(i, i + n).join(' ');
+        const topic = topics.find(t => namesTopic(phrase, t));
+        if (topic) return { topic };
+      }
+      if (words[i].length >= 3 && /^[a-z-]+$/.test(words[i])) return { candidate: words[i] };
+    }
+    return {};
+  }
+
   function parse(text, topics) {
     const norm = normalise(text || '');
     const clauses = norm.split(/[.!?;,\n]+|\band\b|\bthen\b|\bafter that\b|\balso\b|\bplus\b/).map(s => s.trim()).filter(Boolean);
     const list = [];
     const skipped = new Set(); // skills mentioned as NOT done ("didn't study")
+    const untracked = new Set(); // "I did <word>" where <word> is no listed skill
     let last = null;
 
     for (const clause of clauses) {
-      const topic = findTopic(clause, topics, skipped);
+      let topic = findTopic(clause, topics, skipped), via = '';
+      if (!topic) {
+        const tr = triggerMatch(clause, topics);
+        if (tr.topic) { topic = tr.topic; via = 'trigger'; }
+        else if (tr.candidate) untracked.add(tr.candidate);
+      }
       const minutes = durationMinutes(clause);
       const feeling = feelingOf(clause);
 
@@ -134,6 +205,7 @@ LU.Parser = (function () {
             assumed: minutes == null,
             feeling: feeling || 'neutral',
           };
+          if (via) last.via = via;          // found by "I did <skill>": the AI path trusts these too
           list.push(last);
         }
       } else if (last) {
@@ -150,8 +222,8 @@ LU.Parser = (function () {
     else if (pos > 0) mood = 'happy';
 
     for (const a of list) skipped.delete(a.topicId);
-    return { activities: list, skipped: [...skipped], mood, source: 'rules' };
+    return { activities: list, skipped: [...skipped], mood, untracked: [...untracked].slice(0, 4).map(name => ({ name, pose: 'idle' })), source: 'rules' };
   }
 
-  return { parse, keywordRe };
+  return { parse, keywordRe, stem, triggerMatch };
 })();

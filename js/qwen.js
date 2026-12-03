@@ -35,7 +35,7 @@ LU.Qwen = (function () {
       r = await LU.Net.timedFetch('/api/entry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Device-Id': LU.Net.deviceId() },
-        body: JSON.stringify({ text, name, memory: memory || [], topics: topics.map(t => ({ id: t.id, name: t.name, keywords: t.keywords.slice(0, 6) })) }),
+        body: JSON.stringify({ text, name, memory: memory || [], topics: topics.map(t => Object.assign({ id: t.id, name: t.name, keywords: t.keywords.slice(0, 6) }, t.negative ? { negative: true } : {})) }),
       }, MAX_WAIT_MS);
     } catch (e) {
       LU.Net.unreachable();
@@ -61,9 +61,13 @@ LU.Qwen = (function () {
       seen[a.topic] = { topicId: a.topic, minutes, assumed: false, feeling };
       activities.push(seen[a.topic]);
     }
+    // Same "I did <skill>" rule as offline: an explicit trigger-phrase hit the AI left out is added,
+    // so a skill named that way (good or bad habit) scores the same online and offline.
+    const rules = LU.Parser.parse(text, topics);
+    for (const a of rules.activities) if (a.via === 'trigger' && !seen[a.topicId]) { seen[a.topicId] = a; activities.push(a); }
     let mood = ['happy', 'sad', 'tired', 'neutral'].includes(data.mood) ? data.mood : 'neutral';
     // Safety net: if the AI says "neutral" but the entry has clear feeling words, trust the keyword parser.
-    if (mood === 'neutral') mood = LU.Parser.parse(text, topics).mood;
+    if (mood === 'neutral') mood = rules.mood;
     const reply = typeof data.reply === 'string' ? data.reply.slice(0, 600) : '';
     // Things they did that fit no skill yet: candidates for a new skill (see LU.Game.skillIdea).
     const untracked = (Array.isArray(data.untracked) ? data.untracked : []).slice(0, 4)

@@ -94,6 +94,8 @@ LU.Game = (function () {
     const sessions = recentSessions(state, topic.id, day);
     const rule = X.RARITY_RULES.find(r => sessions <= r.maxSessions);
     const rarity = rule ? rule.mult : 1;
+    // A bad habit (topic.negative) costs XP: base x hours x difficulty, with no bonuses.
+    if (topic.negative) return { xp: -Math.round(X.BASE_PER_HOUR * effHours * diff), hours, effHours, diff, personal: 1, feelMult: 1, rarity: 1, rarityLabel: 'bad habit', negative: true };
     const xp = Math.round(X.BASE_PER_HOUR * effHours * diff * personal * feelMult * rarity);
     return { xp, hours, effHours, diff, personal, feelMult, rarity, rarityLabel: rule ? rule.label : '' };
   }
@@ -127,7 +129,7 @@ LU.Game = (function () {
     const bonus = firstToday ? C.XP.JOURNAL_BONUS : 0;
     const total = activities.reduce((s, a) => s + a.xp, 0) + bonus;
 
-    state.xp += total;
+    state.xp = Math.max(0, state.xp + total);       // bad habits can't push XP below zero
     for (const a of activities) {
       state.topicXp[a.topicId] = (state.topicXp[a.topicId] || 0) + a.xp;
       const t = topicById(state, a.topicId);
@@ -166,14 +168,14 @@ LU.Game = (function () {
       const b = activityXp(others, t, a, entry.day);
       const cur = entry.activities.find(x => x.topicId === t.id);
       const delta = b.xp - (cur ? cur.xp : 0);
-      if (delta <= 0) continue;
+      if (t.negative ? cur : delta <= 0) continue;   // good skills only go up; a bad habit is added once
       const next = { topicId: t.id, minutes: a.minutes, assumed: false, feeling: a.feeling || 'neutral', xp: b.xp, breakdown: b };
       if (cur) Object.assign(cur, next); else entry.activities.push(next);
       state.topicXp[t.id] = (state.topicXp[t.id] || 0) + delta;
-      t.tracked = true;
+      if (!t.negative) t.tracked = true;
       gained += delta;
     }
-    state.xp += gained;
+    state.xp = Math.max(0, state.xp + gained);
     entry.total += gained;
     if (entry.mood === 'neutral' && parsed.mood) entry.mood = parsed.mood;
     if (parsed.reply) entry.reply = parsed.reply;
@@ -251,7 +253,7 @@ LU.Game = (function () {
     const topicXp = {};
     for (const ev of events) {
       if (ev.e) {
-        xp += ev.e.total;
+        xp = Math.max(0, xp + ev.e.total);
         for (const a of ev.e.activities) topicXp[a.topicId] = (topicXp[a.topicId] || 0) + a.xp;
       } else {
         const m = ev.m;
@@ -318,6 +320,7 @@ LU.Game = (function () {
     const parts = [];
     const nameOf = id => ((topicById(state, id) || {}).name || id).toLowerCase();
     const best = entry.activities.filter(a => a.xp > 0).sort((a, b) => b.xp - a.xp)[0];
+    const worst = entry.activities.filter(a => a.xp < 0).sort((a, b) => a.xp - b.xp)[0];
     const missedOne = skipped && skipped.length ? nameOf(skipped[0]) : '';
 
     if (cameBack) parts.push(pick(['There you are! I missed you.', 'Hey, you\'re back. I missed you.']));
@@ -341,6 +344,10 @@ LU.Game = (function () {
       parts.push(pick(['Thanks for telling me about your day.', 'I\'m listening. Thanks for writing.']));
     }
 
+    if (worst) {
+      const n = nameOf(worst.topicId);
+      parts.push(pick([`The ${n} cost us ${-worst.xp} XP though. Tomorrow's a fresh page.`, `Hmm, ${n}: that's ${-worst.xp} XP gone. We'll win it back.`]));
+    }
     if (leveled) parts.push('We leveled up!');
     return parts.join(' ');
   }

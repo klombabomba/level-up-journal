@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "lan": "node server.js --lan",
-    "public": "node server.js"
+    "public": "node server.js",
+    "test": "node --test tests/"
   },
   "engines": {
     "node": ">=20.12"

@@ -167,7 +167,7 @@ function buildMessages(body) {
   const name = clean(body.name, 24) || 'Buddy';
   const topics = (Array.isArray(body.topics) ? body.topics : []).slice(0, 40)
     .filter(t => t && /^[a-z0-9-]{1,40}$/.test(t.id))
-    .map(t => `- ${t.id}: ${clean(t.name, 40)} (keywords: ${(Array.isArray(t.keywords) ? t.keywords : []).slice(0, 6).map(k => clean(k, 30)).join(', ')})`);
+    .map(t => `- ${t.id}: ${clean(t.name, 40)}${t.negative === true ? ' [bad habit]' : ''} (keywords: ${(Array.isArray(t.keywords) ? t.keywords : []).slice(0, 6).map(k => clean(k, 30)).join(', ')})`);
   if (!text || !topics.length) return null;
   // A few short lines the page builds from the journal (streak, skill levels, recent entries).
   const memory = (Array.isArray(body.memory) ? body.memory : []).slice(0, 14).map(l => '- ' + clean(l, 220)).filter(l => l.length > 2);

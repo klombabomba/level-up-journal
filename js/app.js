@@ -45,6 +45,7 @@
   }
   // Another tab may have saved since we loaded: always start a change from the stored copy.
   function fresh() { state = LU.Store.load(); LU.Store.applyTuning(state); lastSettingsSig = settingsSig(); return state; }
+  const signed = n => (n < 0 ? '−' + -n : '+' + n);         // +12 / −12
   const pendingCount = () => state.entries.filter(e => e.pendingAi).length;
 
   /* ---------------- Rendering ---------------- */
@@ -128,7 +129,7 @@
       const e = it.e;
       const chips = e.activities.map(a => {
         const t = G.topicById(state, a.topicId);
-        return `<span class="chip">${esc(t ? t.name : a.topicId)} · ${G.fmtMinutes(a.minutes)} · +${a.xp}</span>`;
+        return `<span class="chip">${esc(t ? t.name : a.topicId)} · ${G.fmtMinutes(a.minutes)} · ${signed(a.xp)}</span>`;
       }).join('');
       return `<li><div class="h-date">${LU.Days.label(e.day)} · ${new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           <span class="h-xp">+${e.total} XP</span></div>
@@ -149,6 +150,7 @@
         <td><select data-f="feel" aria-label="How hard for me">${opts(5, 1, t.feel)}</select></td>
         <td><select data-f="pose" aria-label="Pose">${LU.Sprite.POSES.map(p => `<option value="${p}" ${p === LU.Sprite.resolve(t.pose) ? 'selected' : ''}>${LU.Sprite.label(p)}</option>`).join('')}</select></td>
         <td><input type="checkbox" data-f="tracked" ${t.tracked ? 'checked' : ''} aria-label="Show in skills"></td>
+        <td><input type="checkbox" data-f="negative" ${t.negative ? 'checked' : ''} aria-label="Bad habit: takes XP away"></td>
         <td><button class="link danger" data-del="${i}" aria-label="Delete">✕</button></td>
       </tr>`).join('');
   }
@@ -269,7 +271,7 @@
     LU.Sprite.preview(poses.length > 1 ? poses : poses[0] || null, 'auto');
     $('#preview').innerHTML = rows.length
       ? '<span class="muted">Detected:</span> ' + rows.map(r =>
-        `<span class="chip">${esc(r.name)} · ${G.fmtMinutes(r.minutes)}${r.assumed ? '?' : ''}${r.feeling !== 'neutral' ? ' · ' + r.feeling : ''} · ~+${r.xp}</span>`).join('')
+        `<span class="chip">${esc(r.name)} · ${G.fmtMinutes(r.minutes)}${r.assumed ? '?' : ''}${r.feeling !== 'neutral' ? ' · ' + r.feeling : ''} · ~${signed(r.xp)}</span>`).join('')
         + ` <span class="chip mood">mood: ${parsed.mood}</span>`
       : '<span class="muted">No activity detected yet: try “studied 2 hours” or “ran 20 min”.</span>';
   }
@@ -325,7 +327,7 @@
 
     renderAll();
     renderResult(res);
-    floatText(`+${res.entry.total} XP`, 'good');
+    floatText(`${signed(res.entry.total)} XP`, res.entry.total < 0 ? 'bad' : 'good');
     setTimeout(() => LU.Sfx.play('coin'), 150);
     if (res.levelUp || res.topicUps.length) setTimeout(() => LU.Sfx.play('levelUp'), 450);
     if (res.levelUp) { LU.Sprite.burst('up'); setTimeout(() => floatText(`LEVEL UP! LV ${res.levelUp}`, 'up'), 500); }
@@ -459,7 +461,7 @@
     const rows = e.activities.map(a => {
       const t = G.topicById(state, a.topicId), b = a.breakdown;
       return `<tr><td>${esc(t.name)}</td><td>${G.fmtMinutes(a.minutes)}${a.assumed ? ' <span class="muted">(assumed)</span>' : ''}</td>
-        <td><b>+${a.xp}</b>${b.rarityLabel ? ` <span class="muted">${esc(b.rarityLabel)}</span>` : ''}</td></tr>`;
+        <td><b>${signed(a.xp)}</b>${b.rarityLabel ? ` <span class="muted">${esc(b.rarityLabel)}</span>` : ''}</td></tr>`;
     }).join('');
     $('#result').hidden = false;
     $('#result').innerHTML = `
@@ -549,6 +551,7 @@
     const t = state.topics[+tr.dataset.i], f = e.target.dataset.f;
     if (f === 'keywords') t.keywords = e.target.value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
     else if (f === 'tracked') t.tracked = e.target.checked;
+    else if (f === 'negative') { if (e.target.checked) t.negative = true; else delete t.negative; }
     else if (f === 'difficulty' || f === 'feel') t[f] = +e.target.value;
     else t[f] = e.target.value;
     save(); renderTopics(); renderCharacter(); updatePreview();
@@ -565,7 +568,9 @@
     const kw = prompt('Keywords, comma separated (word* = prefix):', name.toLowerCase()) || name.toLowerCase();
     let id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'skill';
     while (state.topics.some(t => t.id === id)) id += '-2';
-    state.topics.push({ id, name, difficulty: 3, feel: 3, pose: 'desk', tracked: true, basis: 'Custom skill', keywords: kw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean) });
+    const bad = confirm(`Is "${name}" a bad habit you want to do less?
+OK = it takes XP away when you write it. Cancel = it earns XP.`);
+    state.topics.push(Object.assign({ id, name, difficulty: 3, feel: 3, pose: 'desk', tracked: !bad, basis: bad ? 'Bad habit (costs XP)' : 'Custom skill', keywords: kw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean) }, bad ? { negative: true } : {}));
     save(); renderAll();
   });
   $('#resetTopics').addEventListener('click', () => {

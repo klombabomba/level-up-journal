@@ -50,7 +50,8 @@ public sealed partial class QwenProxy(Settings settings, string promptPath)
                 var id = t?["id"]?.ToString() ?? "";
                 if (!TopicId().IsMatch(id)) continue;
                 var kws = (t?["keywords"] as JsonArray)?.Take(6).Select(k => Clean(k, 30)) ?? [];
-                skills.Add($"- {id}: {Clean(t?["name"], 40)} (keywords: {string.Join(", ", kws)})");
+                var bad = t?["negative"]?.GetValueKind() == System.Text.Json.JsonValueKind.True ? " [bad habit]" : "";
+                skills.Add($"- {id}: {Clean(t?["name"], 40)}{bad} (keywords: {string.Join(", ", kws)})");
             }
         if (text.Length == 0 || skills.Count == 0) return (400, Error("text and topics required"));
 

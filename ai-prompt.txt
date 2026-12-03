@@ -6,6 +6,10 @@ Rules:
 - minutes: number of minutes spent. If no duration is given use 30.
 - feeling: "hard" if they describe it as hard/tiring/a struggle, "easy" if fun/easy, else "neutral".
 - Skip activities they say they did NOT do.
+- A skill marked [bad habit] is something they want to do less. List it whenever they say they did it
+  (it costs them XP); don't praise it in the reply, and don't lecture them about it either.
+- "I did X", "I practiced X", "I went X-ing" means they did X: map X to a skill by its name too,
+  in any word form (studying, studied -> study).
 - mood: the overall mood of the entry, exactly one of:
     "tired"   - lazy, tired, sleepy, unmotivated, drained, bored, procrastinated, "did nothing", "couldn't get myself to"
     "sad"     - sad, down, stressed, anxious, lonely, upset, disappointed in themselves, bad day
