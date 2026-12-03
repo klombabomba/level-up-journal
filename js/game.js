@@ -144,6 +144,7 @@ LU.Game = (function () {
       .filter(a => topicLevel(state, a.topicId).level > topicBefore[a.topicId])
       .map(a => ({ topicId: a.topicId, level: topicLevel(state, a.topicId).level }));
     entry.reply = parsed.reply || ruleReply(state, entry, cameBack, after > before, parsed.skipped);
+    if (parsed.untracked && parsed.untracked.length) entry.untracked = parsed.untracked;
     return { entry, levelUp: after > before ? after : 0, topicUps, cameBack };
   }
 
@@ -175,6 +176,7 @@ LU.Game = (function () {
     entry.total += gained;
     if (entry.mood === 'neutral' && parsed.mood) entry.mood = parsed.mood;
     if (parsed.reply) entry.reply = parsed.reply;
+    if (parsed.untracked && parsed.untracked.length) entry.untracked = parsed.untracked;
     entry.source = 'qwen';
     delete entry.pendingAi;
     const after = overallLevel(state).level;
@@ -349,8 +351,72 @@ LU.Game = (function () {
     return m ? `${h}h ${m}m` : `${h}h`;
   }
 
+  /* ---------- What the AI remembers ----------
+   * A few short lines built from the journal, sent with each entry so the reply can
+   * feel personal (streak, skills, recent days). Excludes the entry being sent. */
+  function memory(state, excludeId) {
+    const t = today(state), lines = [];
+    const past = state.entries.filter(e => e.id !== excludeId).sort((a, b) => b.ts - a.ts);
+    if (!past.length) return lines;
+    const days = journaledDays(state).size, streak = journalStreak(state);
+    lines.push(`Journaled on ${days} day${days === 1 ? '' : 's'} so far; current streak ${streak} day${streak === 1 ? '' : 's'} in a row.`);
+    const skills = state.topics.filter(tp => (state.topicXp[tp.id] || 0) > 0)
+      .sort((a, b) => (state.topicXp[b.id] || 0) - (state.topicXp[a.id] || 0)).slice(0, 6)
+      .map(tp => `${tp.name} level ${topicLevel(state, tp.id).level}`);
+    if (skills.length) lines.push(`Their skills, strongest first: ${skills.join(', ')}.`);
+    const moods = past.slice(0, 7).map(e => e.mood).filter(m => m && m !== 'neutral');
+    if (moods.length >= 3) {
+      const count = {}; for (const m of moods) count[m] = (count[m] || 0) + 1;
+      const [top, n] = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+      if (n >= 3) lines.push(`Mood in recent entries: often ${top}.`);
+    }
+    const idea = skillIdea(state, 1);
+    if (idea) lines.push(`Keeps mentioning ${idea.name} (${idea.days} days).`);
+    for (const e of past.slice(0, 6)) {
+      const ago = t - e.day, when = ago <= 0 ? 'Earlier today' : ago === 1 ? 'Yesterday' : `${ago} days ago`;
+      const did = e.activities.map(a => `${(topicById(state, a.topicId) || {}).name || a.topicId} ${fmtMinutes(a.minutes)}`).join(', ');
+      const text = e.text.replace(/\s+/g, ' ').slice(0, 120) + (e.text.length > 120 ? '…' : '');
+      lines.push(`${when}, mood ${e.mood}: "${text}"${did ? ` (${did})` : ''}`);
+    }
+    return lines;
+  }
+
+  /* ---------- New skills from what you keep doing ----------
+   * The AI lists activities that fit no skill (entry.untracked). The one mentioned on the
+   * most different days becomes a skill once it reaches NEW_SKILL.MIN_DAYS. Names already
+   * covered by a skill, or turned into one before (state.autoSkills), are skipped. */
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  function skillIdea(state, minDays = C.NEW_SKILL.MIN_DAYS) {
+    const done = new Set((state.autoSkills || []).map(norm));
+    const covered = name => state.topics.some(tp => norm(tp.name) === name || tp.id === name.replace(/ /g, '-')
+      || (tp.keywords || []).some(k => norm(k.replace(/\*$/, '')) === name));
+    const seen = {};
+    for (const e of state.entries) for (const u of e.untracked || []) {
+      const name = norm(u.name);
+      if (!name || name.length > 30 || done.has(name)) continue;
+      const s = seen[name] = seen[name] || { name, days: new Set(), poses: {} };
+      s.days.add(e.day);
+      if (u.pose) s.poses[u.pose] = (s.poses[u.pose] || 0) + 1;
+    }
+    const best = Object.values(seen).filter(s => s.days.size >= minDays && !covered(s.name))
+      .sort((a, b) => b.days.size - a.days.size)[0];
+    if (!best) return null;
+    const pose = Object.entries(best.poses).sort((a, b) => b[1] - a[1])[0];
+    return { name: best.name, days: best.days.size, pose: pose ? pose[0] : 'idle' };
+  }
+  // Turn an idea into a skill. Returns the new topic.
+  function makeSkill(state, idea) {
+    const name = idea.name.replace(/\b\w/g, ch => ch.toUpperCase());
+    let id = idea.name.replace(/ /g, '-').slice(0, 30) || 'skill';
+    while (state.topics.some(tp => tp.id === id)) id += '-2';
+    const topic = { id, name, difficulty: 3, feel: 3, pose: idea.pose, tracked: true, basis: 'Learned from your journal', keywords: [idea.name] };
+    state.topics.push(topic);
+    state.autoSkills = [...(state.autoSkills || []), idea.name];
+    return topic;
+  }
+
   return {
     today, topicById, levelInfo, overallLevel, topicLevel, activityXp, preview, addEntry, upgradeEntry, rebuildTotals,
-    applyPenalties, missedStreak, journalStreak, characterState, fmtMinutes, journaledDays,
+    applyPenalties, missedStreak, journalStreak, characterState, fmtMinutes, journaledDays, memory, skillIdea, makeSkill,
   };
 })();

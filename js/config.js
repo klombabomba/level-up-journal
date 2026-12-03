@@ -52,6 +52,10 @@ LU.CONFIG = {
     SLEEP_AFTER_MISSED: 3,  // >= this many: gives up and sleeps in bed
   },
 
+  // Something you keep doing that has no skill yet (the AI lists these per entry) becomes a
+  // skill of its own once it shows up on this many different days.
+  NEW_SKILL: { MIN_DAYS: 3 },
+
   // Optional: override the default face of an animation, e.g. { studying: 'smile' }.
   // Each animation's own default face is set in js/sprite.js (ANIMS).
   POSE_DEFAULT_FACE: {},

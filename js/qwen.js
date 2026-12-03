@@ -27,14 +27,15 @@ LU.Qwen = (function () {
   // Hard cap so a dead connection never leaves a request hanging forever.
   const MAX_WAIT_MS = 75000;
 
-  async function parse(text, topics, name) {
+  // memory: short lines about the journal so far (LU.Game.memory), so the reply can be personal.
+  async function parse(text, topics, name, memory) {
     const t0 = performance.now();
     let r;
     try {
       r = await LU.Net.timedFetch('/api/entry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Device-Id': LU.Net.deviceId() },
-        body: JSON.stringify({ text, name, topics: topics.map(t => ({ id: t.id, name: t.name, keywords: t.keywords.slice(0, 6) })) }),
+        body: JSON.stringify({ text, name, memory: memory || [], topics: topics.map(t => ({ id: t.id, name: t.name, keywords: t.keywords.slice(0, 6) })) }),
       }, MAX_WAIT_MS);
     } catch (e) {
       LU.Net.unreachable();
@@ -64,7 +65,14 @@ LU.Qwen = (function () {
     // Safety net: if the AI says "neutral" but the entry has clear feeling words, trust the keyword parser.
     if (mood === 'neutral') mood = LU.Parser.parse(text, topics).mood;
     const reply = typeof data.reply === 'string' ? data.reply.slice(0, 600) : '';
-    return { activities, mood, reply, source: 'qwen', quota: j.quota || null };
+    // Things they did that fit no skill yet: candidates for a new skill (see LU.Game.skillIdea).
+    const untracked = (Array.isArray(data.untracked) ? data.untracked : []).slice(0, 4)
+      .map(u => ({
+        name: String((u && u.name) || u || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30),
+        pose: u && LU.Sprite.has(u.pose) ? u.pose : 'idle',
+      }))
+      .filter(u => u.name && u.name.split(' ').length <= 3);
+    return { activities, mood, reply, untracked, source: 'qwen', quota: j.quota || null };
   }
 
   return { parse };

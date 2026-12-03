@@ -15,7 +15,7 @@
   // Writes can fail (storage full or blocked). Say so loudly, once per session.
   let warnedSave = false;
   // Settings changes are stamped with a time, so cloud sync knows which device changed them last.
-  const settingsSig = () => JSON.stringify([state.name, state.topics, state.tuning, state.useQwen]);
+  const settingsSig = () => JSON.stringify([state.name, state.topics, state.tuning, state.useQwen, state.autoSkills]);
   let lastSettingsSig = settingsSig();
 
   // Signed in with a chosen username: that username IS the character's name, and it can't be changed.
@@ -297,7 +297,7 @@
     let parsed = null, late = null, limitHit = outOfReplies, failKind = null;
 
     if (aiPossible && !outOfReplies && LU.Net.budget() > 0) {
-      const call = LU.Qwen.parse(text, state.topics, state.name);
+      const call = LU.Qwen.parse(text, state.topics, state.name, G.memory(state));
       const r = await within(call, LU.Net.budget());
       if (r.value) parsed = r.value;
       else if (r.timeout) late = call; // keep the request alive; merge its answer when it lands
@@ -332,6 +332,22 @@
       const t = G.topicById(state, u.topicId);
       setTimeout(() => floatText(`${t.name} LV ${u.level}!`, 'up'), 1000);
     }
+    checkNewSkill();
+  }
+
+  // The thing you keep writing about that has no skill yet becomes one (see G.skillIdea).
+  function checkNewSkill() {
+    fresh();
+    const idea = G.skillIdea(state);
+    if (!idea) return;
+    const topic = G.makeSkill(state, idea);
+    save();
+    renderAll();
+    setTimeout(() => {
+      floatText(`New skill: ${topic.name}!`, 'up');
+      LU.Sfx.play('levelUp');
+      say(`You keep talking about ${idea.name}, so I made it a skill! It levels up from now on.`, 6000);
+    }, 2200);
   }
 
   /* ---------------- Outbox: AI replies for entries written offline ----------------
@@ -355,6 +371,7 @@
     floatText(u.gained ? `+${u.gained} XP · ${state.name} caught up` : `${state.name} replied`, 'good');
     if (u.gained) LU.Sfx.play('coin');
     if (u.levelUp) { LU.Sfx.play('levelUp'); LU.Sprite.burst('up'); setTimeout(() => floatText(`LEVEL UP! LV ${u.levelUp}`, 'up'), 500); }
+    checkNewSkill();
   }
 
   // Record a failed try. Returns true when sending should stop for now.
@@ -404,7 +421,7 @@
           if (!canSend()) break;
           const due = state.entries.filter(e => e.pendingAi && e.pendingAi.next <= Date.now()).sort((a, b) => b.ts - a.ts)[0];
           if (!due) break;
-          try { applyUpgrade(due.id, await LU.Qwen.parse(due.text, state.topics, state.name)); }
+          try { applyUpgrade(due.id, await LU.Qwen.parse(due.text, state.topics, state.name, G.memory(state, due.id))); }
           catch (err) { if (outboxFailed(due.id, err)) break; }
           await sleep(OUTBOX.GAP_MS);
         }

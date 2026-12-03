@@ -207,7 +207,7 @@ LU.Cloud = (function () {
     out.penalizedThrough = Math.max(checked(local), checked(remote));
 
     const settings = (remote.settingsUpdatedAt || 0) > (local.settingsUpdatedAt || 0) ? remote : local;
-    for (const k of ['name', 'topics', 'tuning', 'useQwen']) if (settings[k] !== undefined) out[k] = LU.Store.clone(settings[k]);
+    for (const k of ['name', 'topics', 'tuning', 'useQwen', 'autoSkills']) if (settings[k] !== undefined) out[k] = LU.Store.clone(settings[k]);
     out.settingsUpdatedAt = Math.max(local.settingsUpdatedAt || 0, remote.settingsUpdatedAt || 0);
 
     out.dayOffset = local.dayOffset || 0;

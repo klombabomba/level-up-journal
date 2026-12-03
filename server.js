@@ -169,12 +169,15 @@ function buildMessages(body) {
     .filter(t => t && /^[a-z0-9-]{1,40}$/.test(t.id))
     .map(t => `- ${t.id}: ${clean(t.name, 40)} (keywords: ${(Array.isArray(t.keywords) ? t.keywords : []).slice(0, 6).map(k => clean(k, 30)).join(', ')})`);
   if (!text || !topics.length) return null;
-  const system = PROMPT.replace('{{NAME}}', name).replace('{{SKILLS}}', topics.join('\n'));
+  // A few short lines the page builds from the journal (streak, skill levels, recent entries).
+  const memory = (Array.isArray(body.memory) ? body.memory : []).slice(0, 14).map(l => '- ' + clean(l, 220)).filter(l => l.length > 2);
+  const system = PROMPT.replace('{{NAME}}', name).replace('{{SKILLS}}', topics.join('\n'))
+    .replace('{{MEMORY}}', memory.length ? memory.join('\n') : '(nothing yet: this is one of their first entries)');
   return [{ role: 'system', content: system }, { role: 'user', content: text }];
 }
 
 async function callAI(messages) {
-  const payload = { messages, temperature: 0.2, max_tokens: 400 };
+  const payload = { messages, temperature: 0.2, max_tokens: 500 };
   if (OPENROUTER && env.QWEN_REASONING !== 'on') payload.reasoning = { enabled: false };
   if (!OPENROUTER && !GEMINI) payload.response_format = { type: 'json_object' };
   const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY };

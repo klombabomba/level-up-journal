@@ -54,14 +54,23 @@ public sealed partial class QwenProxy(Settings settings, string promptPath)
             }
         if (text.Length == 0 || skills.Count == 0) return (400, Error("text and topics required"));
 
-        var system = _prompt.Replace("{{NAME}}", name).Replace("{{SKILLS}}", string.Join("\n", skills));
+        // A few short lines the page builds from the journal (streak, skill levels, recent entries).
+        var memory = new List<string>();
+        if (input?["memory"] is JsonArray mem)
+            foreach (var line in mem.Take(14))
+            {
+                var l = Clean(line, 220);
+                if (l.Length > 0) memory.Add("- " + l);
+            }
+        var system = _prompt.Replace("{{NAME}}", name).Replace("{{SKILLS}}", string.Join("\n", skills))
+            .Replace("{{MEMORY}}", memory.Count > 0 ? string.Join("\n", memory) : "(nothing yet: this is one of their first entries)");
         var payload = new JsonObject
         {
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = system },
                 new JsonObject { ["role"] = "user", ["content"] = text }),
             ["temperature"] = 0.2,
-            ["max_tokens"] = 400,
+            ["max_tokens"] = 500,
         };
         if (settings.BaseUrl.Contains("dashscope"))
             payload["response_format"] = new JsonObject { ["type"] = "json_object" };
