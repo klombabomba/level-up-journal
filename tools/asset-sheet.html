@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Level Up — Art kit and inventory</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" crossorigin>
+<style>
+  :root {
+    --bg: #fbf1df; --paper: #fffaf0; --ink: #3b2a1a; --muted: #8c7660; --line: #e8d6b8; --brown: #8b5524;
+    --orange: #ff9f43; --orange-dark: #d9761c; --green: #5fb760;
+    --pixel: 'Press Start 2P', monospace; --body: 'VT323', ui-monospace, monospace;
+    --r-starter: #a99a86; --r-common: #5fb760; --r-rare: #3f8fe0; --r-epic: #9b59d0; --r-legend: #f0a818;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 20px/1.25 var(--body);
+    background-image: radial-gradient(rgba(139, 85, 36, .08) 1px, transparent 1px); background-size: 12px 12px; }
+  canvas { image-rendering: pixelated; display: block; }
+  header { padding: 22px 24px 6px; }
+  h1 { font: 16px/1.4 var(--pixel); margin: 0 0 6px; }
+  h2 { font: 11px/1.4 var(--pixel); margin: 0 0 12px; display: flex; gap: 10px; align-items: baseline; }
+  h2 small, h3 small { font: 18px var(--body); color: var(--muted); }
+  h3 { font: 9px/1.4 var(--pixel); margin: 14px 0 8px; color: var(--brown); }
+  main { padding: 0 24px 40px; display: grid; gap: 22px; }
+  section.card { background: var(--paper); border: 3px solid var(--brown); box-shadow: 4px 4px 0 var(--brown); padding: 16px 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+  .cell { display: grid; justify-items: center; gap: 4px; font-size: 17px; color: var(--muted); text-align: center; }
+  .cell canvas { background: #f3e3c6; border: 2px solid var(--line); }
+  .muted { color: var(--muted); }
+  ul.rules { margin: 0; padding-left: 20px; columns: 2 320px; }
+  ul.rules li { margin: 0 0 4px; break-inside: avoid; }
+  .ramp { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+  .ramp span.sw { width: 26px; height: 26px; border: 1px solid rgba(0,0,0,.12); }
+  .ramps { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 18px; margin-top: 12px; }
+  .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .scenes canvas { width: 100%; height: auto; border: 2px solid var(--brown); }
+
+  /* ---------- Inventory mock-up ---------- */
+  .inv-wrap { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 26px; align-items: start; }
+  @media (max-width: 900px) { .inv-wrap { grid-template-columns: 1fr; } }
+  .phone { width: 390px; max-width: 100%; height: 800px; background: var(--paper); border: 3px solid var(--brown); border-radius: 18px;
+    box-shadow: 4px 4px 0 var(--brown); display: grid; grid-template-rows: auto auto auto 1fr auto; overflow: hidden; }
+  .inv-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 8px; }
+  .inv-top h2 { margin: 0; font-size: 12px; }
+  .coins { font: 10px var(--pixel); background: #fff3d6; border: 2px solid var(--brown); padding: 6px 8px; display: flex; gap: 6px; align-items: center; }
+  .coin { width: 12px; height: 12px; border-radius: 50%; background: #ffc83d; box-shadow: inset -2px -2px 0 #d9961c, 0 0 0 2px #8b5524; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; margin: 0 16px 8px; border: 3px solid var(--brown); }
+  .seg button { font: 9px var(--pixel); padding: 10px; border: 0; background: #f3e3c6; color: var(--ink); cursor: pointer; min-height: 40px; }
+  .seg button[aria-pressed=true] { background: var(--orange); color: #3b1d05; }
+  .rail { display: flex; gap: 6px; padding: 2px 16px 10px; overflow-x: auto; scrollbar-width: none; border-bottom: 2px solid var(--line); }
+  .chip { flex: none; display: grid; justify-items: center; gap: 2px; width: 62px; padding: 6px 2px 4px; border: 2px solid var(--line);
+    background: #fffdf7; cursor: pointer; font: 7px var(--pixel); color: var(--ink); position: relative; }
+  .chip canvas { width: 32px; height: 32px; }
+  .chip .n { position: absolute; top: -6px; right: -6px; background: var(--brown); color: #fff; font: 7px var(--pixel); padding: 3px 4px; border-radius: 8px; }
+  .chip[aria-current=true] { border-color: var(--brown); background: #ffe9c4; }
+  .list { overflow-y: auto; padding: 4px 16px 16px; scroll-behavior: smooth; }
+  .group-h { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 8px; }
+  .group-h b { font: 9px var(--pixel); }
+  .group-h span { font-size: 16px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .tile { position: relative; aspect-ratio: 1; border: 2px solid var(--line); background: #fffdf7; display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .tile.wide { grid-column: span 2; aspect-ratio: 2 / 1; }
+  .tile canvas { width: 70%; height: 70%; }
+  .tile.wide canvas { width: 100%; height: 100%; }
+  .tile .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; }
+  .tile .tag { position: absolute; left: 3px; top: 3px; font: 7px var(--pixel); color: var(--ink); background: rgba(255,250,240,.85); padding: 2px 3px; display: flex; gap: 3px; align-items: center; }
+  .tile .tag .coin { width: 8px; height: 8px; box-shadow: inset -1px -1px 0 #d9961c, 0 0 0 1px #8b5524; }
+  .tile.on { border-color: var(--orange-dark); box-shadow: inset 0 0 0 2px var(--orange); }
+  .tile.on::after { content: ''; position: absolute; right: 3px; top: 3px; width: 10px; height: 10px; background: var(--green); border: 2px solid #2e6b2f; }
+  .tile.locked canvas { opacity: .55; }
+  .tile[aria-pressed=true] { border-color: var(--brown); background: #ffe9c4; }
+  .detail { border-top: 3px solid var(--brown); background: #fff3d6; display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center; padding: 10px 16px 14px; }
+  .detail canvas { width: 96px; height: 160px; background: #f3e3c6; border: 2px solid var(--line); }
+  .detail b { font: 9px/1.5 var(--pixel); display: block; }
+  .detail .meta { font-size: 17px; color: var(--muted); }
+  .detail button { font: 8px var(--pixel); padding: 10px 12px; border: 3px solid var(--brown); background: var(--orange); cursor: pointer; min-height: 44px; }
+  .rar { display: inline-block; font: 7px var(--pixel); color: #fff; padding: 3px 5px; margin-top: 4px; }
+
+  .map { display: grid; gap: 14px; }
+  .map .grp { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .cat { border: 2px solid var(--brown); background: #fffdf7; padding: 8px 10px 10px; }
+  .cat b { font: 8px var(--pixel); display: flex; justify-content: space-between; }
+  .cat .slot { font-size: 16px; color: var(--muted); margin: 2px 0 6px; }
+  .cat .thumbs { display: flex; gap: 4px; }
+  .cat .thumbs canvas { width: 34px; height: 34px; background: #f3e3c6; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 17px; }
+  .legend i { display: inline-block; width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Level Up · Art kit</h1>
+  <div class="muted">Every sprite below is drawn live by <code>js/sprite.js</code> with one shared palette and shading rule set.</div>
+</header>
+<main>
+  <section class="card" id="style">
+    <h2>1 · Style guide <small>outline, ramps, light</small></h2>
+    <ul class="rules">
+      <li>Outlines are a dark, saturated version of the colour they wrap (never pure black).</li>
+      <li>Each colour is a five-step ramp: outline, shadow, base, light, glint.</li>
+      <li>Shadows lean toward blue-violet; lights lean toward warm yellow.</li>
+      <li>Light comes from the top-left: lit top and left edges, shaded bottom and right, one glint.</li>
+      <li>Detail lives at half-pixel resolution (the game's 2× fine grid); shapes stay chunky.</li>
+      <li>Saturated mid-tones; muted colours are kept for walls and floors so Buddy reads first.</li>
+    </ul>
+    <div class="ramps" id="ramps"></div>
+  </section>
+
+  <section class="card">
+    <h2>2 · Characters <small>skin tones and sample outfits</small></h2>
+    <div class="row" id="skins"></div>
+    <h3>Outfits <small>mix of old and new items</small></h3>
+    <div class="row" id="outfits"></div>
+  </section>
+
+  <section class="card">
+    <h2>3 · Clothing <small>every wearable, by category</small></h2>
+    <div id="wear"></div>
+  </section>
+
+  <section class="card">
+    <h2>4 · Objects <small>furniture, decor and gear</small></h2>
+    <div id="objects"></div>
+  </section>
+
+  <section class="card">
+    <h2>5 · Backgrounds <small>every room, day and night</small></h2>
+    <div class="scenes" id="scenes"></div>
+  </section>
+
+  <section class="card">
+    <h2>6 · Inventory <small>proposed categories and layout</small></h2>
+    <div class="inv-wrap">
+      <div class="phone" id="phone">
+        <div class="inv-top"><h2>Inventory</h2><div class="coins"><span class="coin"></span><span id="coins">240</span></div></div>
+        <div class="seg" role="group" aria-label="Item group">
+          <button data-group="wear" aria-pressed="true">Wear</button><button data-group="room" aria-pressed="false">Room</button>
+        </div>
+        <nav class="rail" id="rail" aria-label="Categories"></nav>
+        <div class="list" id="list"></div>
+        <div class="detail" id="detail"></div>
+      </div>
+      <div class="map">
+        <div>
+          <h3>Category map <small>two groups, ten categories</small></h3>
+          <div class="muted">Wear is everything on Buddy, Room is everything around him. Each category is one tab in the rail and one block in the list, so a player scrolls straight through or jumps with a tab.</div>
+        </div>
+        <div><h3>Wear</h3><div class="grp" id="mapWear"></div></div>
+        <div><h3>Room</h3><div class="grp" id="mapRoom"></div></div>
+        <div>
+          <h3>Rarity <small>coloured bar under each tile</small></h3>
+          <div class="legend" id="legend"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="../js/config.js"></script>
+<script src="../js/anim-overrides.js"></script>
+<script src="../js/sprite.js"></script>
+<script src="asset-sheet.js"></script>
+</body>
+</html>
