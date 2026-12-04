@@ -131,3 +131,12 @@ LU.DEFAULT_TOPICS = [
     basis: 'Zero effort: no XP (triggers lazy pose)',
     keywords: ['tv', 'netflix', 'youtube', 'tiktok', 'instagram', 'scroll*', 'gaming', 'video games', 'played games', 'binge*'] },
 ];
+
+/* ---------------------------------------------------------------------
+ * Running as the Android/iPhone app (Capacitor) or as a website?
+ * The app carries its own copy of these files, so it has no server of
+ * its own: the AI calls go to the hosted server instead.
+ * ------------------------------------------------------------------- */
+LU.NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+LU.SITE = 'https://level-up-journal.onrender.com';
+LU.API_BASE = LU.NATIVE ? LU.SITE : '';

@@ -320,6 +320,7 @@
     if (queue) res.entry.pendingAi = { since: Date.now(), tries: 0, next: late ? Date.now() + 90000 : 0 };
     lastResult = res;
     save();
+    LU.Native.schedule(true);                 // journaled today: no reminder tonight
     box.value = ''; $('#preview').innerHTML = ''; LU.Sprite.preview(null); clearDraft();
     btn.disabled = false; btn.textContent = 'Write entry';
     if (late) late.then(p => applyUpgrade(res.entry.id, p), e => outboxFailed(res.entry.id, e));
@@ -604,6 +605,29 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     LU.Sfx.play(on ? 'toggleOn' : 'toggleOff');
   }));
   renderPrefs();
+
+  // Daily reminder: phone app only (a website can't notify reliably when it is closed).
+  const journaledToday = () => state.entries.some(e => e.day === G.today(state));
+  function renderReminder() {
+    const r = LU.Native.reminder();
+    $('#reminderRow').hidden = !LU.Native.on;
+    $('#reminderSwitch').setAttribute('aria-checked', String(r.on));
+    $('#reminderTime').value = r.time;
+  }
+  $('#reminderSwitch').addEventListener('click', async () => {
+    const want = !LU.Native.reminder().on;
+    const r = await LU.Native.setReminder({ on: want }, journaledToday());
+    renderReminder();
+    LU.Sfx.play(r.on ? 'toggleOn' : 'toggleOff');
+    if (want && !r.on) toast('Notifications are blocked for Level Up. Allow them in your phone settings, then try again.');
+  });
+  $('#reminderTime').addEventListener('change', e => {
+    if (/^\d\d:\d\d$/.test(e.target.value)) LU.Native.setReminder({ time: e.target.value }, journaledToday());
+  });
+  renderReminder();
+  LU.Native.schedule(journaledToday());
+  LU.Native.onResume(() => LU.Native.schedule(journaledToday()));
+
   // Language and terms open inside the panel; "back" returns to the list.
   const setPage = id => ['setMain', 'setLanguage', 'setTerms'].forEach(p => { $('#' + p).hidden = p !== id; });
   $('#openLanguage').addEventListener('click', () => setPage('setLanguage'));
@@ -627,7 +651,26 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     closeSettings();
     LU.Cloud.signOut();                                       // back to the sign-in screen
   });
+  // Required by the app stores: an account can be deleted from inside the app.
+  $('#deleteAccount').addEventListener('click', async () => {
+    const typed = prompt('Delete your account? Your journal, XP, coins and username are deleted from the cloud for good. This cannot be undone.\n\nType DELETE to confirm.');
+    if (typed == null) return;
+    if (typed.trim().toUpperCase() !== 'DELETE') { alert('Not deleted: you did not type DELETE.'); return; }
+    const uid = LU.Cloud.userId();
+    try {
+      closeSettings();
+      await LU.Cloud.deleteAccount();                         // signs out: back to the sign-in screen
+      try { localStorage.removeItem(stashKey(uid)); } catch (e) { /* ignore */ }   // and this phone's copy
+      acctMsg('Your account was deleted.');
+    } catch (e) { alert("Couldn't delete the account: " + e.message); }
+  });
   setOverlay.addEventListener('click', e => { if (e.target === setOverlay) closeSettings(); });
+  // Android back button: close what is open, else leave the app.
+  LU.Native.onBack(() => {
+    if (!setOverlay.hidden) { closeSettings(); return true; }
+    if (!$('#wardrobe').hidden) { closeWardrobe(); return true; }
+    return false;
+  });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSettings(); closeWardrobe(); } });
 
   /* ---------------- Wardrobe ----------------
@@ -821,6 +864,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   function renderAccount() {
     const inAcct = LU.Cloud.signedIn();
     $('#signOut').hidden = !inAcct;
+    $('#deleteAccount').hidden = !inAcct;
     $('#signInLink').hidden = inAcct;
   }
 
@@ -857,6 +901,8 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   $('#googleSignIn').addEventListener('click', () => {
     LU.Cloud.signInWithGoogle().catch(e => acctMsg(e.message, true));
   });
+  // Phone app: Google sign-in finished in the browser and came back through the app link.
+  LU.Native.onReturn(url => LU.Cloud.finishRedirect(url).catch(e => { showView('auth'); acctMsg(e.message, true); }));
 
   // "Continue without an account": use the app on this device only, until the app is closed.
   const GUEST_KEY = 'levelup.guest';
@@ -1042,7 +1088,8 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   if (state.entries.length && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   // Keep the app itself on the device so it opens offline (needs https or localhost; not in the desktop app).
-  if ('serviceWorker' in navigator && window.isSecureContext && location.hostname !== 'levelup.local') {
+  // The phone app carries its files inside it, so it needs no offline cache.
+  if ('serviceWorker' in navigator && window.isSecureContext && location.hostname !== 'levelup.local' && !LU.NATIVE) {
     navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline cache unavailable:', e.message));
   }
 

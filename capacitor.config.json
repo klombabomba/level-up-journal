@@ -1,0 +1,8 @@
+{
+  "appId": "com.levelupjournal.app",
+  "appName": "Level Up",
+  "webDir": "app-www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
