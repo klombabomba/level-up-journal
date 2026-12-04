@@ -34,7 +34,7 @@ LU.Qwen = (function () {
     try {
       r = await LU.Net.timedFetch(LU.API_BASE + '/api/entry', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Device-Id': LU.Net.deviceId() },
+        headers: Object.assign({ 'Content-Type': 'application/json', 'X-Device-Id': LU.Net.deviceId() }, await LU.Net.authHeaders()),
         body: JSON.stringify({ text, name, memory: memory || [], topics: topics.map(t => Object.assign({ id: t.id, name: t.name, keywords: t.keywords.slice(0, 6) }, t.negative ? { negative: true } : {})) }),
       }, MAX_WAIT_MS);
     } catch (e) {

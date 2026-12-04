@@ -64,6 +64,10 @@ const LIMITS = {
   total: Number(env.DAILY_LIMIT_TOTAL) || 2000,
   gapMs: (Number(env.MIN_SECONDS_BETWEEN) || 3) * 1000,
 };
+// Owner accounts: no daily AI cap. Supabase user ids, comma separated (default: the "klomba" account).
+const OWNER_IDS = new Set((env.OWNER_USER_IDS || '90ed9292-73ac-4174-ae04-25cc9ddbf16b').split(',').map(s => s.trim()).filter(Boolean));
+const SUPABASE_URL = 'https://tyfmrlsumuztyowneglb.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_BB-lP2XuvXqHMN--h-HUrA_T8wWP8zX';   // public key, same as js/cloud.js
 const PROMPT = fs.readFileSync(path.join(ROOT, 'ai-prompt.txt'), 'utf8');
 
 const TYPES = {
@@ -135,6 +139,26 @@ function deviceId(req) {
   const id = String(req.headers['x-device-id'] || '');
   return /^[a-f0-9-]{36}$/.test(id) ? id : 'none';
 }
+/* ---------- Owner check ----------
+ * The app sends the signed-in user's Supabase access token. Supabase itself confirms
+ * who it belongs to (a header can't be faked this way). Answers are kept for 10 minutes. */
+const ownerCache = new Map();   // token -> { owner, until }
+async function isOwner(req) {
+  const m = /^Bearer ([\w.-]{20,4096})$/.exec(req.headers.authorization || '');
+  if (!m || !OWNER_IDS.size) return false;
+  const token = m[1], now = Date.now(), hit = ownerCache.get(token);
+  if (hit && hit.until > now) return hit.owner;
+  let owner = false;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(5000) });
+    if (r.ok) owner = OWNER_IDS.has((await r.json()).id);
+  } catch (e) { return false; }   // Supabase unreachable: treat as a normal user, don't cache
+  if (ownerCache.size > 500) ownerCache.clear();
+  ownerCache.set(token, { owner, until: now + 10 * 60 * 1000 });
+  return owner;
+}
+const UNLIMITED = { unlimited: true };
+
 function quotaFor(req) {
   if (!PUBLIC) return null;
   rollDay();
@@ -198,20 +222,22 @@ async function callAI(messages) {
 
 async function entryRoute(req, res) {
   if (!KEY) return send(res, 503, { error: 'AI is not configured on this server' });
-  const blocked = checkLimits(req);
-  if (blocked) return send(res, 429, { error: blocked, quota: quotaFor(req) });
+  const owner = await isOwner(req);
+  const quota = () => (owner ? UNLIMITED : quotaFor(req));
+  const blocked = owner ? null : checkLimits(req);
+  if (blocked) return send(res, 429, { error: blocked, quota: quota() });
   let body;
   try { body = JSON.parse(await readBody(req)); } catch (e) { return send(res, 400, { error: 'Bad request' }); }
   const messages = buildMessages(body);
   if (!messages) return send(res, 400, { error: 'text and topics required' });
-  countUse(req);                                 // count before calling, so parallel spam can't slip through
+  if (!owner) countUse(req);                     // count before calling, so parallel spam can't slip through
   try {
     const content = await callAI(messages);
-    send(res, 200, { content, quota: quotaFor(req) });
+    send(res, 200, { content, quota: quota() });
   } catch (e) {
     // Never log or echo journal text: entries are private.
     console.error('AI call failed:', e.message);
-    send(res, 502, { error: 'AI is unavailable right now', quota: quotaFor(req) });
+    send(res, 502, { error: 'AI is unavailable right now', quota: quota() });
   }
 }
 
@@ -244,13 +270,15 @@ http.createServer((req, res) => {
       // compresses the empty reply and older Android WebViews fail to decode it.
       res.writeHead(204, Object.assign({ 'Cache-Control': 'no-store, no-transform' }, app ? {
         'Access-Control-Allow-Methods': 'GET, POST',
-        'Access-Control-Allow-Headers': 'Content-Type, X-Device-Id',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Device-Id, Authorization',
         'Access-Control-Max-Age': '86400',
       } : {}));
       return res.end();
     }
   }
-  if (pathname === '/api/health') return send(res, 200, { ai: !!KEY, model: PUBLIC ? undefined : MODEL, quota: quotaFor(req) });
+  if (pathname === '/api/health') {
+    return isOwner(req).then(owner => send(res, 200, { ai: !!KEY, model: PUBLIC ? undefined : MODEL, quota: owner ? UNLIMITED : quotaFor(req) }));
+  }
   if (pathname === '/api/entry' && req.method === 'POST') return entryRoute(req, res);
   if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, pathname);
   send(res, 405, 'Method not allowed', 'text/plain');
