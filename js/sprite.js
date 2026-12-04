@@ -288,10 +288,18 @@ LU.Sprite = (function () {
   const wrap = (v, m) => ((v % m) + m) % m;
   const blinkAt = t => (t % 3700) < 140;
   const every = (t, ms, n = 2) => Math.floor(t / ms) % n;
+  // Smooth motion, moved in half-pixel steps (the finest pixel Buddy is drawn in):
+  //   ease(t, ms)       0 -> 1 -> 0 over `ms`, slow at both ends (breathing, bobbing);
+  //   wave(t, ms, amp)  the same curve scaled to `amp` pixels and snapped to half pixels;
+  //   arc(k)            0 -> 1 -> 0 as k goes 0 -> 1 (one lift / dip), for a phase k.
+  const ease = (t, ms, phase = 0) => 0.5 - 0.5 * Math.cos((t / ms + phase) * Math.PI * 2);
+  const wave = (t, ms, amp, phase = 0) => snap(ease(t, ms, phase) * amp);
+  const arc = k => Math.sin(Math.max(0, Math.min(1, k)) * Math.PI);
 
   // Face rectangles at (hx, hy). Pupils get a brown iris ring and a white glint in half pixels.
-  function drawFace(ctx, hx, hy, rects) {
-    hx = Math.round(hx); hy = Math.round(hy);
+  // exact: hx, hy are already on the half-pixel grid (the head moves in half pixels).
+  function drawFace(ctx, hx, hy, rects, exact) {
+    if (!exact) { hx = Math.round(hx); hy = Math.round(hy); }
     for (const [x, y, w, h, c] of rects) {
       if (c === 'K' && w >= 2 && h >= 2) {
         fine(ctx, hx + x, hy + y, w, h, PAL.D);
@@ -675,7 +683,7 @@ LU.Sprite = (function () {
     }
     const bx = tx + 1 + X('torso'), by = ty + Y('torso');
     blit(layerFor(ctx, 'torso'), 'torso', bx, by);
-    drawTorsoWear(layerFor(ctx, 'clothes'), Math.round(bx), Math.round(by));
+    drawTorsoWear(layerFor(ctx, 'clothes'), snap(bx), snap(by));
     if (rig.legsGrid) blit(layerFor(ctx, 'legs'), rig.legsGrid, tx - 1 + X('legs'), ty + 7 + Y('legs'));
 
     const hx = ox + (rig.headDx || 0) + X('head'), hy = oy + (rig.headDy || 0) + Y('head');
@@ -683,8 +691,9 @@ LU.Sprite = (function () {
     const fname = P.face || rig.face;
     const f = FACES[fname] || FACES.neutral;
     const face = rig.blink && !['sleep', 'calm'].includes(fname) ? BLINK.concat(f.filter(r => r[1] >= 7 || NOSE.includes(r))) : f;
-    drawFace(layerFor(ctx, 'face'), hx, hy + 0.5, face);
-    drawHeadWear(layerFor(ctx, 'hat & glasses'), Math.round(hx), Math.round(hy), !!rig.hat);
+    // The face sits one pixel below the head's top-left and moves with it in half pixels.
+    drawFace(layerFor(ctx, 'face'), snap(hx), snap(hy) + 1, face, true);
+    drawHeadWear(layerFor(ctx, 'hat & glasses'), snap(hx), snap(hy), !!rig.hat);
     const info = { tx, ty, hx, hy };
     const hatTop = rig.hat ? 8 : worn('hat') ? worn('hat').top || 3 : 1;
     if (!headAt || hy < headAt.y) headAt = { x: hx, y: hy, over: hatTop };   // topmost head this frame
@@ -720,12 +729,14 @@ LU.Sprite = (function () {
     const oy = STAND_Y, tx = STAND_X + 2, ty = oy + 14, top = DESK_TOP;
     box(ctx, tx - 1.5, ty - 2.5, 15, 11, '#7a5245', { glint: true });                // chair back
     if (o.behind) o.behind(ctx, t);
-    const nod = (t % 4200) < 350 ? 1 : 0;
+    // A slow breath, plus a small eased nod now and then.
+    const nod = snap(arc((t % 4200) / 700) + ease(t, 3000) * 0.5);
     let armL, armR;
     if (o.mode === 'write') {
-      const p = (t % 2400) / 2400;
-      armL = { x: tx - 3, y: top - 3, rot: 270 };
-      armR = { x: tx + 7 + Math.round(p * 6) - 3, y: top - 3 - every(t, 140), rot: 90 };
+      // The hand glides along the line, then sweeps back quickly to start the next one.
+      const p = (t % 2400) / 2400, reach = p < 0.85 ? p / 0.85 : 1 - (p - 0.85) / 0.15;
+      armL = { x: tx - 3, y: top - 3 + wave(t, 3000, 0.5), rot: 270 };
+      armR = { x: tx + 4 + snap(reach * 6), y: top - 3 - every(t, 140) * 0.5, rot: 90 };
     } else {
       const k = every(t, 170);
       armL = { x: tx - 3, y: top - 3 - k, rot: 270 };
@@ -1310,8 +1321,9 @@ LU.Sprite = (function () {
    * ===================================================================== */
   const ANIMS = {
     idle: { label: 'Idle', scene: 'home', face: 'smile', draw(ctx, t, face) {
-      const b = every(t, 650);
-      drawCharacter(ctx, STAND_X, STAND_Y, { face, blink: blinkAt(t), headDy: b, armL: { dy: b }, armR: { dy: b } });
+      // Slow breathing: the head rises and falls, the arms follow a moment later.
+      drawCharacter(ctx, STAND_X, STAND_Y, { face, blink: blinkAt(t), headDy: wave(t, 2600, 1),
+        armL: { dy: wave(t, 2600, 1, -0.08) }, armR: { dy: wave(t, 2600, 1, -0.12) } });
     } },
 
     lazy: { label: 'Being lazy', scene: 'livingroom', face: 'lazy', draw(ctx, t, face) { couchScene(ctx, t, face, false); } },
@@ -1330,7 +1342,7 @@ LU.Sprite = (function () {
       drawCharacter(o, 2, 0, { face: 'sleep', blink: false });
       const lc = layerFor(ctx, 'buddy (lying down)');
       lc.save(); lc.translate(13, 39); lc.rotate(-Math.PI / 2); lc.drawImage(off, 0, 0, 20, 28); lc.restore();
-      const br = every(t, 900);
+      const br = wave(t, 1800, 1);                                 // the blanket rises and falls
       rect(ctx, 27, 28 + br, 40, 14 - br, '#42a5f5'); rect(ctx, 27, 28 + br, 40, 2, '#90caf9');
       for (let x = 31; x < 67; x += 8) rect(ctx, x, 32 + br, 1, 9 - br, '#1e88e5');
       for (let i = 0; i < 3; i++) {
@@ -1357,7 +1369,7 @@ LU.Sprite = (function () {
       rect(ctx, 20, 34, 6, 12, '#1b5e20'); rect(ctx, 54, 34, 6, 12, '#1b5e20');
       const oy = STAND_Y + 3, flip = (t % 3600) > 3300;
       const info = drawCharacter(ctx, STAND_X, oy, {
-        face, blink: blinkAt(t), headDy: every(t, 1800),
+        face, blink: blinkAt(t), headDy: wave(t, 3600, 1),
         legL: { grid: 'legSquat', dy: -1, dx: -1 }, legR: { grid: 'legSquat', dy: -1 },
         armL: { dy: 0 }, armR: { dy: 0 },
         mid: (c, i) => {
@@ -1457,33 +1469,34 @@ LU.Sprite = (function () {
     } },
 
     running: { label: 'Running', scene: 'outdoor', speed: 0.05, face: 'smile', draw(ctx, t, face) {
-      const f = every(t, 110, 4), bounce = f % 2 ? 0 : -1;
-      const legs = [[-2, 0], [-1, -1], [0, -2], [-1, -1]][f];
-      const arms = [[1, -1], [0, 0], [-1, 1], [0, 0]][f];
-      drawCharacter(ctx, STAND_X, STAND_Y + bounce, {
-        face, blink: blinkAt(t), legL: { dy: legs[0] }, legR: { dy: legs[1] }, armL: { dy: arms[0] }, armR: { dy: arms[1] },
+      // One stride every 440 ms: legs and arms swing on a smooth cycle, the body rises on each step.
+      const f = every(t, 110, 4), c = Math.cos(t / 440 * Math.PI * 2);
+      drawCharacter(ctx, STAND_X, STAND_Y - snap(Math.abs(c)), {
+        face, blink: blinkAt(t), legL: { dy: snap(-1 - c) }, legR: { dy: snap(-1 + c) }, armL: { dy: snap(c) }, armR: { dy: snap(-c) },
       });
       if (f === 0 || f === 2) { rect(ctx, STAND_X - 2 + (f ? 2 : 0), FLOOR - 2, 2, 1, '#e8d5b5'); rect(ctx, STAND_X - 4, FLOOR - 3, 1, 1, '#e8d5b5'); }
       for (let k = 0; k < 3; k++) rect(ctx, wrap(k * 29 - Math.floor(t / 12), 90) - 8, 24 + k * 6, 5, 1, 'rgba(255,255,255,.6)');
     } },
 
     walking: { label: 'Walking', scene: 'outdoor', speed: 0.015, face: 'smile', draw(ctx, t, face) {
-      const f = every(t, 280, 4);
-      const legs = [[-1, 0], [0, 0], [0, -1], [0, 0]][f];
-      const arms = [[1, -1], [0, 0], [-1, 1], [0, 0]][f];
-      drawCharacter(ctx, STAND_X, STAND_Y - (f % 2 ? 0 : 1), {
-        face, blink: blinkAt(t), legL: { dy: legs[0] }, legR: { dy: legs[1] }, armL: { dy: arms[0] }, armR: { dy: arms[1] },
+      // One stride every 1120 ms: each foot lifts in turn, arms swing opposite.
+      const c = Math.cos(t / 1120 * Math.PI * 2);
+      drawCharacter(ctx, STAND_X, STAND_Y - snap(Math.abs(c)), {
+        face, blink: blinkAt(t), legL: { dy: snap(-Math.max(0, c)) }, legR: { dy: snap(-Math.max(0, -c)) },
+        armL: { dy: snap(c) }, armR: { dy: snap(-c) },
       });
       const bx = wrap(90 - t / 40, 110) - 15, by = 12 + Math.round(Math.sin(t / 300) * 2), wing = every(t, 200);
       rect(ctx, bx, by, 1, 1, '#37474f'); rect(ctx, bx - 1, by - wing, 1, 1, '#37474f'); rect(ctx, bx + 1, by - wing, 1, 1, '#37474f');
     } },
 
     workout: { label: 'Working out', scene: 'gym', face: 'effort', draw(ctx, t, face) {
-      const up = every(t, 500) === 0, oy = STAND_Y + (up ? 0 : 2), tx = STAND_X + 2, ty = oy + 14;
+      // Alternates a lateral raise and a squat; within each half the move eases in and out.
+      const up = every(t, 500) === 0, k = arc((t % 500) / 500);
+      const oy = STAND_Y + (up ? 0 : snap(1 + k)), tx = STAND_X + 2, ty = oy + 14, lift = snap(k * 1.5);
       rect(ctx, 18, FLOOR, 44, 1, '#4db6ac');
       if (up) {
-        drawCharacter(ctx, STAND_X, oy, { face, armL: { x: tx - 8, y: ty + 1, rot: 90 }, armR: { x: tx + 12, y: ty + 1, rot: 270 } });
-        dumbbell(ctx, tx - 10, ty, true); dumbbell(ctx, tx + 19, ty, true);
+        drawCharacter(ctx, STAND_X, oy, { face, armL: { x: tx - 8, y: ty + 1 - lift, rot: 90 }, armR: { x: tx + 12, y: ty + 1 - lift, rot: 270 } });
+        dumbbell(ctx, tx - 10, ty - lift, true); dumbbell(ctx, tx + 19, ty - lift, true);
         if (every(t, 250)) rect(ctx, STAND_X + 17, oy + 1, 1, 2, PAL.T);
       } else {
         drawCharacter(ctx, STAND_X, oy, { face, blink: blinkAt(t), legL: { grid: 'legSquat', dx: -1 }, legR: { grid: 'legSquat' } });
@@ -1493,19 +1506,21 @@ LU.Sprite = (function () {
 
     yoga: { label: 'Yoga', scene: 'zen', face: 'calm', draw(ctx, t, face) {
       rect(ctx, 20, FLOOR, 40, 1, '#9575cd'); rect(ctx, 20, FLOOR - 1, 40, 1, '#b39ddb');
-      const tx = STAND_X + 2, ty = STAND_Y + 14, phase = every(t, 2200);
+      const tx = STAND_X + 2, ty = STAND_Y + 14, phase = every(t, 2200), k = (t % 2200) / 2200;
+      // Slow breath while holding the pose; the knee rises over the first moments of the tree pose.
+      const br = wave(t, 2200, 1), knee = snap(4 * Math.min(1, k / 0.15));
       if (phase === 0) {          // arms up, palms together
-        drawCharacter(ctx, STAND_X, STAND_Y, { face, armL: { x: tx - 4, y: ty - 7, rot: 180 }, armR: { x: tx + 12, y: ty - 7, rot: 180 } });
-        rect(ctx, tx + 4, STAND_Y - 3, 4, 2, PAL.S); rect(ctx, tx + 4, STAND_Y - 4, 4, 1, PAL.O);
+        drawCharacter(ctx, STAND_X, STAND_Y, { face, headDy: br * 0.5, armL: { x: tx - 4, y: ty - 7 - br, rot: 180 }, armR: { x: tx + 12, y: ty - 7 - br, rot: 180 } });
+        rect(ctx, tx + 4, STAND_Y - 3 - br, 4, 2, PAL.S); rect(ctx, tx + 4, STAND_Y - 4 - br, 4, 1, PAL.O);
       } else {                    // tree pose: one knee up, arms out
-        drawCharacter(ctx, STAND_X, STAND_Y, { face, legR: { dy: -4, dx: 1 }, armL: { x: tx - 8, y: ty + 1, rot: 90 }, armR: { x: tx + 12, y: ty + 1, rot: 270 } });
+        drawCharacter(ctx, STAND_X, STAND_Y, { face, headDy: br * 0.5, legR: { dy: -knee, dx: 1 }, armL: { x: tx - 8, y: ty + 1 - br, rot: 90 }, armR: { x: tx + 12, y: ty + 1 - br, rot: 270 } });
       }
-      const br = (t % 4400) / 4400;
-      ring(ctx, STAND_X + 8, STAND_Y + 6, 14 + Math.sin(br * Math.PI * 2) * 2, 'rgba(149,117,205,.25)');
+      const ph = (t % 4400) / 4400;
+      ring(ctx, STAND_X + 8, STAND_Y + 6, 14 + Math.sin(ph * Math.PI * 2) * 2, 'rgba(149,117,205,.25)');
     } },
 
     meditation: { label: 'Meditating', scene: 'zen', face: 'calm', draw(ctx, t, face) {
-      const float = Math.round(Math.sin(t / 700) * 1.5) - 1, oy = STAND_Y + 6 + float;
+      const float = snap(Math.sin(t / 700) * 1.5) - 1, oy = STAND_Y + 6 + float;
       rect(ctx, STAND_X - 1, FLOOR - 1, 18 + float, 1, 'rgba(0,0,0,.15)');
       rect(ctx, 22, FLOOR, 36, 1, '#a5d6a7');
       for (let i = 0; i < 3; i++) {
@@ -1518,7 +1533,7 @@ LU.Sprite = (function () {
     music: { label: 'Playing music', scene: 'musicroom', face: 'smile', draw(ctx, t, face) {
       const strum = every(t, 180), tx = STAND_X + 2, ty = STAND_Y + 14;
       drawCharacter(ctx, STAND_X, STAND_Y, {
-        face, blink: blinkAt(t), headDy: every(t, 360),
+        face, blink: blinkAt(t), headDy: wave(t, 720, 1),              // nods along to the beat
         armL: { x: tx - 8, y: ty, rot: 90 },
         armR: { x: tx + 8, y: ty + 2 + strum },
         mid: (c, i) => {
@@ -1534,8 +1549,9 @@ LU.Sprite = (function () {
     } },
 
     chores: { label: 'Doing chores', scene: 'home', face: 'smile', draw(ctx, t, face) {
-      const sw = Math.round(Math.sin(t / 220) * 4), tx = STAND_X + 2, ty = STAND_Y + 14;
-      drawCharacter(ctx, STAND_X, STAND_Y, { face, blink: blinkAt(t), armL: { dy: 1 }, armR: { dx: 1 } });
+      const s = Math.sin(t / 220), sw = Math.round(s * 4), tx = STAND_X + 2, ty = STAND_Y + 14;
+      // The arm on the broom and the head follow the sweep a little.
+      drawCharacter(ctx, STAND_X, STAND_Y, { face, blink: blinkAt(t), headDx: snap(s * 0.5), armL: { dy: 1 }, armR: { dx: 1 + snap(s * 0.5) } });
       line(ctx, tx + 12, ty - 2, tx + 17 + sw, FLOOR - 5, '#6d4c41'); line(ctx, tx + 13, ty - 2, tx + 18 + sw, FLOOR - 5, '#8d6e63');
       rect(ctx, tx + 13 + sw, FLOOR - 5, 9, 5, '#e0b050'); rect(ctx, tx + 13 + sw, FLOOR - 5, 9, 1, '#c62828');
       for (let x = 0; x < 9; x += 2) rect(ctx, tx + 13 + sw + x, FLOOR - 3, 1, 3, '#c49432');
@@ -1544,9 +1560,10 @@ LU.Sprite = (function () {
     } },
 
     cooking: { label: 'Cooking', scene: 'kitchen', face: 'smile', draw(ctx, t, face) {
-      const tx = STAND_X + 2, ty = STAND_Y + 14;
+      const tx = STAND_X + 2, ty = STAND_Y + 14, p = (t % 1500) / 1500;
+      const flick = snap(arc((p - 0.5) / 0.2) * 1.5);                    // the arm flicks the pan up to flip
       drawCharacter(ctx, STAND_X, STAND_Y, {
-        face, blink: blinkAt(t), armR: { x: tx + 12, y: ty + 2, rot: 270 },
+        face, blink: blinkAt(t), headDy: snap(arc((p - 0.6) / 0.35) * 0.5), armR: { x: tx + 12, y: ty + 2 - flick, rot: 270 },
         hat: (c, i) => {
           rect(c, i.hx + 2, i.hy - 8, 12, 5, '#ffffff'); rect(c, i.hx + 4, i.hy - 9, 8, 1, '#ffffff');   // puff
           rect(c, i.hx + 4, i.hy - 3, 9, 4, '#ffffff'); rect(c, i.hx + 4, i.hy, 9, 1, '#cfd8dc');        // band
@@ -1561,7 +1578,6 @@ LU.Sprite = (function () {
       // pan + flipping pancake
       rect(ctx, tx + 18, DESK_TOP - 4, 3, 1, '#37474f');
       rect(ctx, 54, DESK_TOP - 5, 10, 2, '#263238'); rect(ctx, 53, DESK_TOP - 6, 1, 1, '#263238'); rect(ctx, 64, DESK_TOP - 6, 1, 1, '#263238');
-      const p = (t % 1500) / 1500;
       if (p < 0.55) rect(ctx, 56, DESK_TOP - 6, 6, 1, '#ffcc80');
       else { const k = (p - 0.55) / 0.45, y = DESK_TOP - 6 - Math.round(Math.sin(k * Math.PI) * 12), edge = k > 0.35 && k < 0.65;
         rect(ctx, edge ? 58 : 56, y, edge ? 2 : 6, edge ? 2 : 1, '#ffb74d'); }
@@ -1578,7 +1594,7 @@ LU.Sprite = (function () {
     rect(ctx, 15, 35, 6, 9, '#9575cd'); rect(ctx, 59, 35, 6, 9, '#9575cd');
     rect(ctx, 20, 40, 40, 4, '#9575cd'); rect(ctx, 20, 44, 40, 1, '#4527a0');
     rect(ctx, 18, 45, 2, 1, '#3e2723'); rect(ctx, 60, 45, 2, 1, '#3e2723');
-    const droop = (t % 3200) < 1600 ? 2 : 3, oy = STAND_Y + 4;
+    const droop = 2 + wave(t, 3200, 1), oy = STAND_Y + 4;                  // head slowly nods off and back
     const { tx, ty } = drawCharacter(ctx, STAND_X, oy, {
       face, headDy: droop, legL: { grid: 'legSquat', dy: -2, dx: -1 }, legR: { grid: 'legSquat', dy: -2 }, armL: { dy: 1 },
     });

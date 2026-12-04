@@ -4,6 +4,19 @@
       "asset_id": "8519f172-43a0-4c43-a7d8-bb231fb8310f",
       "sha12": "80d068afb3dd",
       "label": "Room decor 3x3 sheet (test)"
+    },
+    {
+      "asset_id": "63d5bbe8-79be-4830-a6bf-8eaadc4c6cd0",
+      "label": "Buddy idle source (exported from js/sprite.js)"
+    },
+    {
+      "asset_id": "b1f0742d-423a-4a08-8893-2924738d9809",
+      "sha12": "ee316bdea3fe",
+      "label": "Buddy idle animation, 8 frames 236x236, 8 fps",
+      "files": [
+        "art/spritecook/buddy-idle/buddy-idle-sheet.png",
+        "art/spritecook/buddy-idle/buddy-idle.webp"
+      ]
     }
   ]
 }
