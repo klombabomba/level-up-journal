@@ -118,7 +118,19 @@ body.home .app::before {
   background: var(--floor-img, none) 0 0 / 100% 100% no-repeat;
   image-rendering: pixelated; image-rendering: crisp-edges;
 }
-body.home .hud { position: absolute; z-index: 3; top: 0; left: var(--gutter); right: var(--gutter); }
+/* The header stays pinned to the top of the screen while the page scrolls: over the room on
+   Home, on a plain strip elsewhere. Fixed, so it lines up with the app column by hand. */
+.hud {
+  position: sticky; top: 0; z-index: 15; background: var(--bg);
+  margin: 0 calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter);
+}
+body.home .hud {
+  position: fixed; background: none; margin: 0; padding-left: 0; padding-right: 0;
+  left: calc(max(0px, (100% - var(--app-w)) / 2) + var(--gutter));
+  right: calc(max(0px, (100% - var(--app-w)) / 2) + var(--gutter));
+}
+/* Settings and wardrobe get a paper tile so they stay readable over the diary when scrolled. */
+body.home .hud-icons .icon-btn { background: var(--paper); border-color: var(--brown); box-shadow: 2px 2px 0 var(--brown); }
 body.home .hud-level { background: var(--paper); border: 3px solid var(--brown); box-shadow: 3px 3px 0 var(--brown); padding: 6px 8px; }
 .diary {
   position: relative; z-index: 1; margin-top: calc(-1 * var(--diary-h, 230px));
