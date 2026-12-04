@@ -92,6 +92,7 @@ LU.Sfx = (function () {
       noise({ dur: 0.08, vol: 0.06 + k * 0.18, f0: 900, f1: 200, type: 'lowpass' });
       if (k > 0.55) tone({ type: 'triangle', f0: 700 + Math.random() * 300, f1: 300, dur: 0.15, vol: 0.12, delay: 0.02 });
     },
+    tap: () => tone({ type: 'triangle', f0: 950 + Math.random() * 150, f1: 620, dur: 0.05, vol: 0.08 }),   // ceiling patched, a trowel tap
     squeak: () => tone({ type: 'sine', f0: 1400, f1: 2400, dur: 0.09, vol: 0.12 }),
     dizzy: () => [0, 0.16, 0.32].forEach(d => { tone({ type: 'sine', f0: 2200, f1: 2800, dur: 0.07, vol: 0.09, delay: d }); tone({ type: 'sine', f0: 2600, f1: 2000, dur: 0.06, vol: 0.07, delay: d + 0.07 }); }),
     getUp: () => arp([392, 523, 659], 0.06, { type: 'triangle', vol: 0.18 }),

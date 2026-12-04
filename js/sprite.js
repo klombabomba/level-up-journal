@@ -2205,20 +2205,44 @@ LU.Sprite = (function () {
     emit('smash', mat);
   }
   // Cut the holes out of the room canvas (after the room is painted), with torn edges and cracks.
+  // A few seconds after he is back on his feet the holes are patched up: each one closes from
+  // its rim inward in whole-pixel steps (fresh plaster first, settling into the ceiling colour),
+  // its cracks fade out and a little dust puffs off the working edge.
+  const REPAIR_MS = 1600, REPAIR_GAP = 350;                          // per hole; holes are patched one after another
   function carveCeiling(c, t) {
     if (!holes.length) return;
     if (!rag && !repairAt) repairAt = t + 3500;                      // back on his feet: patch it up soon
     if (rag) repairAt = 0;
-    if (repairAt && t > repairAt) {                                  // patched: a little puff where each hole was
-      for (const h of holes) for (let i = 0; i < 10; i++) particles.push({ x: h.x + (Math.random() - 0.5) * h.w, y: -TOP + 2, vx: (Math.random() - 0.5) * 0.5, vy: Math.random() * 0.3, life: 30, c: '#f5f5f5', fade: 20 });
+    const fixing = repairAt && t > repairAt;
+    if (fixing && t > repairAt + (holes.length - 1) * REPAIR_GAP + REPAIR_MS) {   // all patched: a last puff
+      for (const h of holes) for (let i = 0; i < 8; i++) particles.push({ x: h.x + (Math.random() - 0.5) * h.w * 0.6, y: -TOP + 2, vx: (Math.random() - 0.5) * 0.5, vy: Math.random() * 0.3, life: 30, c: '#f5f5f5', fade: 20 });
       holes = []; repairAt = 0; return;
     }
     if (!TOP || !ceilCols) return;
-    const edge = ramp(ceilCols.dark).o, crack = ramp(ceilCols.dark).d;
-    for (const h of holes) {
-      const half = (h.w / 2) * Math.min(1, (t - h.t0) / 120);        // bursts open over 120 ms
-      if (half < 1) continue;
-      for (const pts of h.cracks) for (const [x, y] of pts) if (Math.abs(x - h.x) > half) rect(c, x, y, 1, 1, crack);
+    const edge = ramp(ceilCols.dark).o, crack = ramp(ceilCols.dark).d, fresh = ramp(ceilCols.dark).l;
+    holes.forEach((h, i) => {
+      const full = (h.w / 2) * Math.min(1, (t - h.t0) / 120);        // bursts open over 120 ms
+      // Repair progress 0..1, eased so the last bits go in slowly.
+      const p = fixing ? Math.max(0, Math.min(1, (t - repairAt - i * REPAIR_GAP) / REPAIR_MS)) : 0;
+      const half = Math.floor(full * (1 - (1 - (1 - p) * (1 - p))) * 2) / 2;
+      if (fixing && p > 0) {
+        // Fresh patch over the part already closed; it fades into the ceiling colour as the hole shrinks.
+        const lo = Math.floor(h.x - full), hi = Math.ceil(h.x + full), wet = 1 - p;
+        c.globalAlpha = 0.35 + 0.65 * wet;
+        for (let x = lo; x <= hi; x++) if (Math.abs(x + 0.5 - h.x) > half) rect(c, x, -TOP, 1, 2, fresh);
+        c.globalAlpha = 1;
+        if (half !== h.half) {                                       // the edge moved in: dust and a tap
+          for (const side of [-1, 1]) for (let k = 0; k < 2; k++) particles.push({ x: h.x + side * (half + 0.5), y: -TOP + 2 + Math.random() * 2,
+            vx: side * -Math.random() * 0.3, vy: Math.random() * 0.25, g: 0.004, life: 18 + Math.random() * 14, c: '#f3ece0', fade: 14 });
+          if (h.half != null && (h.taps = (h.taps || 0) + 1) % 2) emit('patch', h.mat);
+          h.half = half;
+        }
+      }
+      // Cracks: each one disappears, point by point, as the patch goes in.
+      h.cracks.forEach((pts, k) => pts.forEach(([x, y], j) => {
+        if (Math.abs(x - h.x) > Math.max(half, 0.5) && hash(h.seed + k * 31 + j) >= p) rect(c, x, y, 1, 1, crack);
+      }));
+      if (half < 1) return;
       for (let x = Math.floor(h.x - half); x <= Math.ceil(h.x + half); x++) {
         const dx = Math.abs(x + 0.5 - h.x) / half, j = hash(h.seed + x);
         // A jagged crater: deepest in the middle (it reaches below the floating header), ragged rim.
@@ -2229,7 +2253,7 @@ LU.Sprite = (function () {
         rect(c, x, -TOP + depth + 1, 1, 1, crack);
         if (j > 0.72) rect(c, x, -TOP + depth + 1, 1, 1, j > 0.86 ? ceilCols.trim : edge);   // bits left hanging
       }
-    }
+    });
   }
   function hangLamp(c, x, len, shade, glow) {
     const y = -TOP + 3;

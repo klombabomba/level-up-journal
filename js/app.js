@@ -1023,6 +1023,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     else if (type === 'throw') { LU.Sfx.play('throw', v); if (v > 2.5) say(pick(SAY.throw)); }
     else if (type === 'bonk') { LU.Sfx.play('bonk', v); buzz(Math.min(60, 10 + v * 8)); }
     else if (type === 'smash') { LU.Sfx.play('bonk', v === 'paper' || v === 'foam' ? 2 : 6); buzz(60); }   // broke through the ceiling
+    else if (type === 'patch') LU.Sfx.play('tap');                       // the ceiling being patched up, tap by tap
     else if (type === 'launch') { LU.Sfx.play('throw', 9); buzz(40); say(pick(SAY.launch), 1600); }
     else if (type === 'floor') document.documentElement.style.setProperty('--floor-img', `url(${v})`);
     else if (type === 'altitude') {                            // the meter while he's out of the room
