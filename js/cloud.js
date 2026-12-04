@@ -143,11 +143,12 @@ LU.Cloud = (function () {
     return true;
   }
 
-  // Signing out keeps this device's copy of the journal.
+  // Signing out keeps this device's copy of the journal. Only this device is signed out:
+  // without scope=local Supabase ends the session on every phone and computer too.
   async function signOut() {
     const t = session && session.access_token;
     store(null);
-    if (t) fetch(`${URL_}/auth/v1/logout`, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + t } }).catch(() => {});
+    if (t) fetch(`${URL_}/auth/v1/logout?scope=local`, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + t } }).catch(() => {});
   }
 
   // Deletes the account and everything saved with it in the cloud (journal, username).
