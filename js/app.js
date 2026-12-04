@@ -239,7 +239,7 @@
     if (!state.useQwen) return ['off', 'AI is off. The offline reader replies to your entries.'];
     if (net === 'unknown') return null;
     if (net !== 'noai' && quota && quota.remaining === 0) return ['out', 'AI replies are used up for today. The offline reader counts your XP until tomorrow.'];
-    if (net === 'online') return ['online', quota ? `AI replies left today: ${quota.remaining}/${quota.limit}` : 'Your buddy reads and replies.'];
+    if (net === 'online') return ['online', quota && quota.unlimited ? 'Owner account: unlimited AI replies.' : quota ? `AI replies left today: ${quota.remaining}/${quota.limit}` : 'Your buddy reads and replies.'];
     if (net === 'noai') return ['noai', 'No AI right now. The offline reader replies to your entries.'];
     return [net, NET_TEXT[net][2]];
   }
@@ -964,6 +964,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
       try { sessionStorage.removeItem(GUEST_KEY); } catch (e) { /* ignore */ }
       if (!acctName) loadProfile();
       if (view === 'auth' && !picking()) { acctMsg(''); showView('home'); }
+      LU.Net.check();                   // the owner account has no AI cap: refresh the quota
       syncNow();
     }
     renderAccount(); renderSettings();

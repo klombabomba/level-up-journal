@@ -77,6 +77,12 @@ LU.Net = (function () {
     retryTimer = setTimeout(() => check(), base * (0.8 + Math.random() * 0.4)); // jitter
   }
 
+  // Signed in: the server checks the account (the owner account has no daily AI cap).
+  async function authHeaders() {
+    const t = LU.Cloud && LU.Cloud.signedIn() ? await LU.Cloud.accessToken() : null;
+    return t ? { Authorization: 'Bearer ' + t } : {};
+  }
+
   async function timedFetch(url, opts, ms) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), ms);
@@ -93,7 +99,7 @@ LU.Net = (function () {
     const wakeTimer = setTimeout(() => { woke = true; setStatus('waking'); }, WAKING_AFTER_MS);
     inflight = (async () => {
       try {
-        const r = await timedFetch(LU.API_BASE + '/api/health', { headers: { 'X-Device-Id': deviceId() }, cache: 'no-store' }, HEALTH_TIMEOUT_MS);
+        const r = await timedFetch(LU.API_BASE + '/api/health', { headers: Object.assign({ 'X-Device-Id': deviceId() }, await authHeaders()), cache: 'no-store' }, HEALTH_TIMEOUT_MS);
         const j = await r.json();
         aiOk = !!(j.ai || j.qwen);
         quota = j.quota || null;
@@ -130,7 +136,7 @@ LU.Net = (function () {
   }
 
   return {
-    deviceId, check, warm, budget, timedFetch, reachable, unreachable,
+    deviceId, authHeaders, check, warm, budget, timedFetch, reachable, unreachable,
     status: () => status,
     quota: () => quota,
     setQuota: q => { if (q) { quota = q; emit(); } },
