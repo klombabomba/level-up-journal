@@ -17,6 +17,14 @@
         "art/spritecook/buddy-idle/buddy-idle-sheet.png",
         "art/spritecook/buddy-idle/buddy-idle.webp"
       ]
+    },
+    {
+      "asset_id": "08428534-c36d-47af-b712-fa46853b1327",
+      "sha12": "d54626e9ed44",
+      "label": "Drifting dead astronaut, 48x48 (embedded in js/sprite.js as ASTRONAUT)",
+      "files": [
+        "art/spritecook/sky/astronaut.png"
+      ]
     }
   ]
 }
