@@ -40,6 +40,7 @@ self.addEventListener('fetch', event => {
 
   if (url.origin === self.location.origin) {
     if (url.pathname.startsWith('/api/')) return; // live data only
+    if (url.pathname.startsWith('/tools/')) return; // the local animation editor: not part of the app
     event.respondWith(fromApp(req, url));
     return;
   }

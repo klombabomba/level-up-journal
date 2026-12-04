@@ -192,7 +192,7 @@ LU.Sprite = (function () {
   function fine(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
   function blit(ctx, name, x, y, o = {}) {
     if (FINE[name] && !o.color) {                         // body parts: draw the fine grid
-      const g = transformed(name, o.rot || 0, !!o.flip, true), x0 = Math.round(x), y0 = Math.round(y);
+      const g = transformed(name, o.rot || 0, !!o.flip, true), x0 = snap(x), y0 = snap(y);
       for (let j = 0; j < g.length; j++) for (let i = 0; i < g[j].length; i++) {
         const c = g[j][i];
         if (c !== '.') fine(ctx, x0 + i * HALF, y0 + j * HALF, HALF, HALF, PAL[c] || c);
@@ -373,36 +373,72 @@ LU.Sprite = (function () {
     headAt = null;
   }
 
+  /* ---------- Edited animations (tools/animator.html) ----------
+   * An edited animation is a list of frames: { t, patch }. The original animation code is
+   * played at time `t` (so props and scenery stay in step) while `patch` moves or changes
+   * Buddy's body parts on top of what the code does:
+   *   patch = { face, body:{x,y}, head:{x,y}, torso:{x,y}, legs:{x,y},
+   *             legL/legR:{x,y,grid,hide}, armL/armR:{x,y,rot,flip,hide} }
+   * Edits come from js/anim-overrides.js (shipped) and, on this computer, from the editor
+   * (localStorage), which wins so you can try changes before saving them to the project. */
+  const OVERRIDE_KEY = 'levelup.animOverrides';
+  let OVERRIDES = {};
+  function loadOverrides() {
+    OVERRIDES = Object.assign({}, LU.ANIM_OVERRIDES || {});
+    try { Object.assign(OVERRIDES, JSON.parse(localStorage.getItem(OVERRIDE_KEY) || '{}')); } catch (e) { /* ignore */ }
+  }
+  loadOverrides();
+  addEventListener('storage', e => { if (e.key === OVERRIDE_KEY) loadOverrides(); });   // saved in the editor tab
+  let rigPatch = null;
+  function drawAnim(name, c, t, face) {
+    const o = OVERRIDES[name];
+    if (!o || !o.frames || !o.frames.length) return ANIMS[name].draw(c, t, face);
+    const fr = o.frames[Math.floor(t / (o.frameMs || 100)) % o.frames.length];
+    rigPatch = fr.patch || null;
+    try { ANIMS[name].draw(c, fr.t, face); } finally { rigPatch = null; }
+  }
+
+  // While exporting art, each body part goes to its own layer (see artFrame).
+  let artSink = null;
+  const layerFor = (ctx, part) => (artSink ? artSink(ctx, part) : ctx);
+
   /* ---------- Character (rig -> pixels) ---------- */
   // Origin (ox, oy) = top-left of head. Torso sits at (ox+2, oy+14).
   function drawCharacter(ctx, ox, oy, rig) {
+    const P = rigPatch || {}, off = n => P[n] || {}, X = n => off(n).x || 0, Y = n => off(n).y || 0;
+    ox += X('body'); oy += Y('body');
     const tx = ox + 2, ty = oy + 14 + (rig.torsoDy || 0);
-    const L = rig.legL || {}, R = rig.legR || {};
+    const L = rig.legL || {}, R = rig.legR || {}, lp = off('legL'), rp = off('legR');
     if (!rig.legsGrid) {
-      blit(ctx, L.grid || 'leg', tx + 1 + (L.dx || 0), ty + 8 + (L.dy || 0));
-      blit(ctx, R.grid || 'leg', tx + 6 + (R.dx || 0) - (R.grid === 'legSquat' ? 1 : 0), ty + 8 + (R.dy || 0)); // both feet point the way he faces
+      const gl = lp.grid || L.grid || 'leg', gr = rp.grid || R.grid || 'leg';
+      if (!lp.hide) blit(layerFor(ctx, 'leg L'), gl, tx + 1 + (L.dx || 0) + X('legL'), ty + 8 + (L.dy || 0) + Y('legL'));
+      if (!rp.hide) blit(layerFor(ctx, 'leg R'), gr, tx + 6 + (R.dx || 0) - (gr === 'legSquat' ? 1 : 0) + X('legR'), ty + 8 + (R.dy || 0) + Y('legR')); // both feet point the way he faces
     }
-    blit(ctx, 'torso', tx, ty);
-    drawTorsoWear(ctx, Math.round(tx), Math.round(ty));
-    if (rig.legsGrid) blit(ctx, rig.legsGrid, tx - 2, ty + 7);
+    const bx = tx + X('torso'), by = ty + Y('torso');
+    blit(layerFor(ctx, 'torso'), 'torso', bx, by);
+    drawTorsoWear(layerFor(ctx, 'clothes'), Math.round(bx), Math.round(by));
+    if (rig.legsGrid) blit(layerFor(ctx, 'legs'), rig.legsGrid, tx - 2 + X('legs'), ty + 7 + Y('legs'));
 
-    const hx = ox + (rig.headDx || 0), hy = oy + (rig.headDy || 0);
-    blit(ctx, 'head', hx, hy);
-    const f = FACES[rig.face] || FACES.neutral;
-    const face = rig.blink && !['sleep', 'calm'].includes(rig.face) ? BLINK.concat(f.filter(r => r[1] >= 7 || NOSE.includes(r))) : f;
-    drawFace(ctx, hx, hy, face);
-    drawHeadWear(ctx, Math.round(hx), Math.round(hy), !!rig.hat);
+    const hx = ox + (rig.headDx || 0) + X('head'), hy = oy + (rig.headDy || 0) + Y('head');
+    blit(layerFor(ctx, 'head'), 'head', hx, hy);
+    const fname = P.face || rig.face;
+    const f = FACES[fname] || FACES.neutral;
+    const face = rig.blink && !['sleep', 'calm'].includes(fname) ? BLINK.concat(f.filter(r => r[1] >= 7 || NOSE.includes(r))) : f;
+    drawFace(layerFor(ctx, 'face'), hx, hy, face);
+    drawHeadWear(layerFor(ctx, 'hat & glasses'), Math.round(hx), Math.round(hy), !!rig.hat);
     const info = { tx, ty, hx, hy };
     const hatTop = rig.hat ? 8 : worn('hat') ? HAT_TOP[outfit.hat] || 3 : 1;
     if (!headAt || hy < headAt.y) headAt = { x: hx, y: hy, over: hatTop };   // topmost head this frame
-    if (rig.hat) rig.hat(ctx, info);
-    if (rig.mid) rig.mid(ctx, info);                      // props between body and arms (held objects)
+    if (rig.hat) rig.hat(layerFor(ctx, 'hat & glasses'), info);
+    if (rig.mid) rig.mid(layerFor(ctx, 'held item'), info);   // props between body and arms (held objects)
 
-    const aL = rig.armL || {}, aR = rig.armR || {};
+    const aL = rig.armL || {}, aR = rig.armR || {}, al = off('armL'), ar = off('armR');
     // Resting arms hang straight down flush against the torso: shoulders level with the top
     // of the body, sharing its outline, hands at the hips.
-    if (!aL.hide) blit(ctx, 'arm', aL.x != null ? aL.x : tx - 3 + (aL.dx || 0), aL.y != null ? aL.y : ty + (aL.dy || 0), { rot: aL.rot });
-    if (!aR.hide) blit(ctx, 'arm', aR.x != null ? aR.x : tx + 11 + (aR.dx || 0), aR.y != null ? aR.y : ty + (aR.dy || 0), { rot: aR.rot, flip: true });
+    if (!(al.hide ?? aL.hide)) blit(layerFor(ctx, 'arm L'), 'arm', (aL.x != null ? aL.x : tx - 3 + (aL.dx || 0)) + X('armL'), (aL.y != null ? aL.y : ty + (aL.dy || 0)) + Y('armL'),
+      { rot: al.rot ?? aL.rot, flip: al.flip ?? false });
+    if (!(ar.hide ?? aR.hide)) blit(layerFor(ctx, 'arm R'), 'arm', (aR.x != null ? aR.x : tx + 11 + (aR.dx || 0)) + X('armR'), (aR.y != null ? aR.y : ty + (aR.dy || 0)) + Y('armR'),
+      { rot: ar.rot ?? aR.rot, flip: ar.flip ?? true });
     return info;
   }
 
@@ -739,7 +775,8 @@ LU.Sprite = (function () {
       o.setTransform(SCALE, 0, 0, SCALE, 0, 0);
       o.clearRect(0, 0, 20, 28);
       drawCharacter(o, 2, 0, { face: 'sleep', blink: false });
-      ctx.save(); ctx.translate(13, 39); ctx.rotate(-Math.PI / 2); ctx.drawImage(off, 0, 0, 20, 28); ctx.restore();
+      const lc = layerFor(ctx, 'buddy (lying down)');
+      lc.save(); lc.translate(13, 39); lc.rotate(-Math.PI / 2); lc.drawImage(off, 0, 0, 20, 28); lc.restore();
       const br = every(t, 900);
       rect(ctx, 27, 28 + br, 40, 14 - br, '#42a5f5'); rect(ctx, 27, 28 + br, 40, 2, '#90caf9');
       for (let x = 31; x < 67; x += 8) rect(ctx, x, 32 + br, 1, 9 - br, '#1e88e5');
@@ -1663,7 +1700,7 @@ LU.Sprite = (function () {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(rcvs, sx * SCALE, (sy - cam) * SCALE);
       ctx.setTransform(SCALE, 0, 0, SCALE, sx * SCALE, (TOP - cam + sy) * SCALE);
-      if (rag) drawRagdoll(ctx, t); else anim.draw(ctx, t, face);
+      if (rag) drawRagdoll(ctx, t); else drawAnim(name, ctx, t, face);
       if (show) {                                              // quick fade between animations
         const k = (t % turnMs) / turnMs, edge = Math.min(k, 1 - k) * turnMs;
         if (edge < 180) { ctx.fillStyle = `rgba(251,241,223,${(1 - edge / 180).toFixed(2)})`; ctx.fillRect(0, -TOP + cam, W, H + TOP + BOT); }
@@ -1678,7 +1715,69 @@ LU.Sprite = (function () {
     requestAnimationFrame(frame);
   }
 
+  /* ---------- Art export + animation editor support ----------
+   * Same drawing code as the game, at the canvas's real resolution (W*SCALE x H*SCALE: one
+   * pixel = the finest pixel Buddy uses). A frame comes apart into transparent layers:
+   * the empty scene, the props, and Buddy split into body parts (bottom to top). */
+  function artCanvas(w, h) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    return [c, g];
+  }
+  // opts: { night, patch, outfit } (outfit null = clean: no clothes, base skin)
+  function artFrame(name, t, opts = {}) {
+    name = resolve(name);
+    const anim = ANIMS[name], keepOutfit = outfit;
+    setOutfit(opts.outfit || null);
+    const [bg, b] = artCanvas(W * SCALE, H * SCALE);
+    SCENES[anim.scene](b, t, { night: !!opts.night, alert: false, speed: anim.speed || 0 });
+    if (opts.night && anim.scene !== 'bedroom') { b.fillStyle = 'rgba(20,10,50,.15)'; b.fillRect(0, 0, W, H); }
+    const [props, pctx] = artCanvas(W * SCALE, H * SCALE);
+    const parts = [];
+    artSink = (ctx, part) => {
+      if (ctx !== pctx) return ctx;                                 // e.g. the off-screen canvas of the sleeping pose
+      let l = parts.find(p => p.name === part);
+      if (!l) { const [c, g] = artCanvas(W * SCALE, H * SCALE); g.setTransform(ctx.getTransform()); l = { name: part, canvas: c, ctx: g }; parts.push(l); }
+      return l.ctx;
+    };
+    rigPatch = opts.patch || null;
+    try { anim.draw(pctx, t, opts.face || anim.face); }
+    finally { artSink = null; rigPatch = null; setOutfit(keepOutfit); headAt = null; }
+    const [buddy, bc] = artCanvas(W * SCALE, H * SCALE);
+    bc.setTransform(1, 0, 0, 1, 0, 0); parts.forEach(p => bc.drawImage(p.canvas, 0, 0));
+    return { bg, props, buddy, parts: parts.map(({ name, canvas }) => ({ name, canvas })), scene: anim.scene, label: anim.label };
+  }
+  // Body parts and small props on their own, plus clean Buddy standing in every face.
+  function artParts() {
+    const keep = outfit; setOutfit(null);
+    const out = [];
+    for (const name of Object.keys(FINE)) {
+      const g = FINE[name], [c, x] = artCanvas(g[0].length, g.length);
+      blit(x, name, 0, 0); out.push({ kind: 'part', name, canvas: c });
+    }
+    for (const name of ['dumbbell', 'guitar', 'z', 'note', 'bulb']) {
+      const g = PARTS[name], [c, x] = artCanvas(g[0].length * SCALE, g.length * SCALE);
+      blit(x, name, 0, 0, /#/.test(g.join('')) ? { color: '#37474f' } : {}); out.push({ kind: 'prop', name, canvas: c });
+    }
+    for (const face of Object.keys(FACES)) {
+      const [c, x] = artCanvas(24 * SCALE, 34 * SCALE);
+      drawCharacter(x, 4, 6, { face }); out.push({ kind: 'face', name: face, canvas: c });
+    }
+    setOutfit(keep); headAt = null;
+    return out;
+  }
+  // The editor saves here; the game picks it up on the next frame.
+  function setOverride(name, data) {
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(OVERRIDE_KEY) || '{}'); } catch (e) { /* ignore */ }
+    if (data) all[name] = data; else delete all[name];
+    try { localStorage.setItem(OVERRIDE_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
+    loadOverrides();
+  }
+
   return {
+    artFrame, artParts, setOverride, overrides: () => JSON.parse(JSON.stringify(OVERRIDES)), localOverrides: () => { try { return JSON.parse(localStorage.getItem(OVERRIDE_KEY) || '{}'); } catch (e) { return {}; } },
+    SCENES: Object.keys(SCENES), SIZE: { w: W * SCALE, h: H * SCALE, scale: SCALE }, ARM_ROTS: [0, 90, 180, 270], LEG_GRIDS: ['leg', 'legSquat'],
     init,
     set(pose, face, alert) { current = { pose, face, alert: !!alert }; },
     preview(pose, face) { preview = pose ? { pose, face, alert: false } : null; },

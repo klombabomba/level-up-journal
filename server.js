@@ -216,7 +216,8 @@ async function entryRoute(req, res) {
 function serveStatic(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname).replace(/^\/+/, '') || 'index.html'; } catch (e) { return send(res, 400, 'Bad path', 'text/plain'); }
-  if (!PUBLIC_FILES.test(rel)) return send(res, 404, 'Not found', 'text/plain');
+  // tools/ (the animation editor) is for this computer only, never served when hosted.
+  if (!PUBLIC_FILES.test(rel) && (PUBLIC || !/^tools\/[\w.-]+$/.test(rel))) return send(res, 404, 'Not found', 'text/plain');
   if (rel === 'sw.js') {
     try { return send(res, 200, serviceWorker(), TYPES['.js'], { 'Cache-Control': 'no-cache' }); }
     catch (e) { return send(res, 500, 'Offline cache unavailable', 'text/plain'); }

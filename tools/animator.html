@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buddy Animator</title>
+<style>
+  :root {
+    --bg: #1f1b24; --panel: #2b2532; --line: #3d3545; --text: #f3ece0; --muted: #a89fb3;
+    --accent: #ff9f43; --accent-2: #7fc8ff; --danger: #ef5350; --sel: #ffd54f;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; overflow-x: hidden; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; color: var(--accent); }
+  label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+  select, input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+  input[type=number] { width: 72px; }
+  button { background: #3a3242; color: var(--text); border: 1px solid #4d4357; border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #463c50; }
+  button.primary { background: var(--accent); color: #2b1a08; border-color: var(--accent); font-weight: 600; }
+  button.danger { color: #ffcdd2; }
+  button[aria-pressed=true] { background: var(--accent-2); color: #0d2233; border-color: var(--accent-2); }
+  button:disabled { opacity: .45; cursor: default; }
+  .grow { flex: 1; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; padding: 16px; }
+  .stage-wrap { background: #141018; border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow: auto; }
+  #stage { display: block; width: 100%; max-width: 960px; aspect-ratio: 160 / 112; image-rendering: pixelated; cursor: crosshair; margin: 0 auto; background: repeating-conic-gradient(#2a2430 0% 25%, #241f2a 0% 50%) 0 / 20px 20px; }
+  .stage-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  aside { display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  .parts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .parts button { padding: 4px 8px; font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  kbd { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; }
+  .timeline { grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .frames { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; }
+  .frame { flex: 0 0 auto; border: 2px solid transparent; border-radius: 6px; background: #141018; padding: 2px; cursor: pointer; text-align: center; font-size: 11px; color: var(--muted); }
+  .frame canvas { display: block; width: 120px; height: 84px; image-rendering: pixelated; }
+  .frame[aria-current=true] { border-color: var(--sel); color: var(--text); }
+  .frame.edited span::after { content: ' •'; color: var(--accent); }
+  #status { color: var(--muted); font-size: 13px; }
+  #status.dirty { color: var(--accent); }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Buddy Animator</h1>
+  <label>Animation <select id="anim"></select></label>
+  <label>Frames <input id="count" type="number" min="1" max="96" value="24"></label>
+  <label>ms / frame <input id="ms" type="number" min="16" max="2000" step="10" value="100"></label>
+  <button id="rebuild" title="Start again from the game's original animation with this many frames">Rebuild from original</button>
+  <span class="grow"></span>
+  <span id="status">Not edited</span>
+  <button id="save" class="primary" title="Ctrl+S. The game on this computer plays it right away.">Save</button>
+  <button id="revert" class="danger" title="Delete your edit of this animation">Revert to original</button>
+  <button id="download" title="All saved edits as js/anim-overrides.js, to put in the project">Download for project</button>
+  <button id="export" title="PNG sprite sheets of everything, clean Buddy (Chrome / Edge)">Export PNG art pack</button>
+</header>
+<main>
+  <div class="stage-wrap">
+    <canvas id="stage" width="160" height="112" aria-label="Animation frame. Click a body part to select it, drag to move it."></canvas>
+    <div class="stage-bar">
+      <button id="prev" title="Previous frame (,)">◀</button>
+      <button id="play" title="Play / pause (Space)">▶ Play</button>
+      <button id="next" title="Next frame (.)">▶▶</button>
+      <span id="frameNo"></span>
+      <span class="grow"></span>
+      <button id="showScene" aria-pressed="true">Scene</button>
+      <button id="showProps" aria-pressed="true">Props</button>
+      <button id="onion" aria-pressed="false" title="Show the previous frame faintly">Onion skin</button>
+      <button id="night" aria-pressed="false">Night</button>
+      <button id="clothes" aria-pressed="false" title="Show Buddy in the outfit he wears in the game">Clothes</button>
+    </div>
+  </div>
+  <aside>
+    <div class="card">
+      <h2>Body part</h2>
+      <div class="parts" id="parts"></div>
+      <div class="row">
+        <label>x <input id="px" type="number" step="0.5"></label>
+        <label>y <input id="py" type="number" step="0.5"></label>
+      </div>
+      <div class="row" id="armRow">
+        <button id="rot" title="Rotate 90° (R)">⟳ Rotate</button>
+        <button id="flip" aria-pressed="false" title="Mirror (F)">Mirror</button>
+      </div>
+      <div class="row" id="legRow">
+        <label>Shape <select id="grid"><option value="">as animated</option><option value="leg">straight</option><option value="legSquat">bent</option></select></label>
+      </div>
+      <div class="row">
+        <button id="hide" aria-pressed="false" title="Hide this part (H)">Hide</button>
+        <button id="resetPart">Reset part</button>
+      </div>
+      <p class="hint">Click a part on the picture to pick it. Drag it, or use <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> (half a pixel; <kbd>Shift</kbd> = 2 pixels). x/y are pixels added to where the game puts it.</p>
+    </div>
+    <div class="card">
+      <h2>This frame</h2>
+      <div class="row"><label>Face <select id="face"></select></label></div>
+      <div class="row"><label>Scene time (ms) <input id="ft" type="number" step="10"></label></div>
+      <div class="row">
+        <button id="dup" title="Copy this frame after itself">Duplicate</button>
+        <button id="del" class="danger">Delete</button>
+        <button id="left" title="Move frame earlier">◀ Move</button>
+        <button id="right" title="Move frame later">Move ▶</button>
+      </div>
+      <div class="row">
+        <button id="resetFrame">Reset frame</button>
+        <button id="toAll" title="Copy this frame's changes to every frame">Copy changes to all frames</button>
+      </div>
+      <p class="hint">Scene time picks which moment of the original animation (props, scenery) this frame shows. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo.</p>
+    </div>
+  </aside>
+  <section class="timeline" aria-label="Frames">
+    <div class="frames" id="frames"></div>
+  </section>
+</main>
+<script src="../js/config.js"></script>
+<script src="../js/anim-overrides.js"></script>
+<script src="../js/sprite.js"></script>
+<script src="art-export.js"></script>
+<script src="animator.js"></script>
+</body>
+</html>

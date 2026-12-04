@@ -13,3 +13,6 @@ desktop/publish/
 # Local tooling
 .claude/
 node_modules/
+
+# Art pack (PNG sprite sheets), made locally with the animation editor
+art/
