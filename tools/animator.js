@@ -6,7 +6,9 @@
  *          (so furniture, props and scenery stay in step);
  *   patch  your changes to Buddy on top of it: move any body part (x, y in
  *          game pixels, steps of 0.5), rotate/mirror arms, bend/straighten
- *          legs, hide parts, change the face.
+ *          legs, hide parts, change the face;
+ *   key    (optional) a key pose: "Fill in-betweens" blends the frames between keys;
+ *   hold   (optional) how many frame-times the frame stays on screen (default 1).
  * Save stores it on this computer (the game in another tab updates at once).
  * "Download for project" writes js/anim-overrides.js so it ships with the app.
  * ===================================================================== */
@@ -45,10 +47,13 @@
     renderAll();
   }
   const savedJson = () => JSON.stringify(S.localOverrides()[name] || null);
+  const isEdited = () => data.frames.some(f => Object.keys(f.patch).length || f.key || (f.hold || 1) > 1);
+  const holdOf = f => f.hold || 1;
+  const totalTicks = () => data.frames.reduce((n, f) => n + holdOf(f), 0);
   const shippedJson = () => JSON.stringify((LU.ANIM_OVERRIDES || {})[name] || null);
   function status() {
     const now = JSON.stringify(data), el = $('#status');
-    const edited = data.frames.some(f => Object.keys(f.patch).length);
+    const edited = isEdited();
     const saved = now === savedJson() || (!edited && !S.localOverrides()[name] && !S.overrides()[name]);
     el.textContent = !saved ? 'Unsaved changes' : S.localOverrides()[name] ? (savedJson() === shippedJson() ? 'Saved, in the project' : 'Saved on this computer') : edited ? 'Unsaved changes' : 'Not edited';
     el.className = saved ? '' : 'dirty';
@@ -91,8 +96,11 @@
     sctx.clearRect(0, 0, W, H);
     if (view.scene) sctx.drawImage(r.bg, 0, 0);
     if (view.props) sctx.drawImage(r.props, 0, 0);
-    if (view.onion && data.frames.length > 1) {
-      sctx.globalAlpha = 0.3; sctx.drawImage(rendered((cur - 1 + data.frames.length) % data.frames.length).buddy, 0, 0); sctx.globalAlpha = 1;
+    if (view.onion && data.frames.length > 1 && !playing) {        // previous frame red, next frame green
+      const n = data.frames.length;
+      sctx.globalAlpha = 0.35; sctx.drawImage(tint(rendered((cur - 1 + n) % n).buddy, '#ff5a5a'), 0, 0);
+      if (n > 2) sctx.drawImage(tint(rendered((cur + 1) % n).buddy, '#5af0a0'), 0, 0);
+      sctx.globalAlpha = 1;
     }
     sctx.drawImage(r.buddy, 0, 0);
     if (!playing) {                                         // outline the selected part
@@ -103,7 +111,8 @@
       }
       for (const p of mine) sctx.drawImage(p.canvas, 0, 0);
     }
-    $('#frameNo').textContent = `Frame ${cur + 1} / ${data.frames.length} · ${data.frameMs} ms`;
+    const h = holdOf(frame());
+    $('#frameNo').textContent = `Frame ${cur + 1} / ${data.frames.length} · ${data.frameMs} ms${h > 1 ? ' × ' + h : ''} · loop ${(totalTicks() * data.frameMs / 1000).toFixed(2)} s`;
   }
   function renderFrameThumb(i) {
     const el = $('#frames').children[i]; if (!el) return;
@@ -111,6 +120,8 @@
     g.imageSmoothingEnabled = false; g.clearRect(0, 0, W, H);
     g.drawImage(r.bg, 0, 0); g.drawImage(r.props, 0, 0); g.drawImage(r.buddy, 0, 0);
     el.classList.toggle('edited', Object.keys(data.frames[i].patch).length > 0);
+    el.classList.toggle('key', !!data.frames[i].key);
+    el.querySelector('span').textContent = (i + 1) + (holdOf(data.frames[i]) > 1 ? ' ×' + holdOf(data.frames[i]) : '');
   }
   function renderTimeline() {
     const box = $('#frames'); box.innerHTML = '';
@@ -135,6 +146,9 @@
     $('#hide').disabled = !(ARMS.includes(sel) || LEGS.includes(sel));
     $('#face').value = frame().patch.face || '';
     $('#ft').value = frame().t;
+    $('#key').setAttribute('aria-pressed', String(!!frame().key));
+    $('#hold').value = holdOf(frame());
+    $('#paste').disabled = !poseClip;
   }
   function renderAll() { renderTimeline(); draw(); panel(); status(); }
   function go(i) {
@@ -150,9 +164,11 @@
     playing = on; $('#play').textContent = on ? '❚❚ Pause' : '▶ Play';
     cancelAnimationFrame(raf);
     if (!on) { draw(); return; }
-    playStart = performance.now() - cur * data.frameMs;
+    const speed = +$('#speed').value || 1, before = data.frames.slice(0, cur).reduce((n, f) => n + holdOf(f), 0);
+    playStart = performance.now() - before * data.frameMs / speed;
     const tick = now => {
-      const i = Math.floor((now - playStart) / data.frameMs) % data.frames.length;
+      let k = Math.floor((now - playStart) * speed / data.frameMs) % totalTicks(), i = 0;
+      while (k >= holdOf(data.frames[i])) { k -= holdOf(data.frames[i]); i++; }
       if (i !== cur) go(i);
       raf = requestAnimationFrame(tick);
     };
@@ -213,6 +229,45 @@
   $('#resetPart').addEventListener('click', () => change(() => { delete frame().patch[sel]; if (sel === 'body') delete frame().patch.body; }));
   $('#face').addEventListener('change', e => change(() => { frame().patch.face = e.target.value; }));
   $('#ft').addEventListener('change', e => change(() => { frame().t = Math.max(0, Math.round(+e.target.value) || 0); }));
+  // Key poses, holds, copy/paste of a pose.
+  let poseClip = null;
+  const toggleKey = () => change(() => { if (frame().key) delete frame().key; else frame().key = true; });
+  $('#key').addEventListener('click', toggleKey);
+  $('#hold').addEventListener('change', e => change(() => { const v = Math.max(1, Math.min(12, Math.round(+e.target.value) || 1)); if (v > 1) frame().hold = v; else delete frame().hold; }, true));
+  const copyPose = () => { poseClip = clone(frame().patch); panel(); };
+  const pastePose = () => { if (poseClip) change(() => { frame().patch = clone(poseClip); }); };
+  $('#copy').addEventListener('click', copyPose);
+  $('#paste').addEventListener('click', pastePose);
+
+  /* In-betweens: every frame between two key poses gets a blend of the two. x/y move along the
+   * chosen ease and snap to half pixels; on/off things (rotation, mirror, leg shape, hidden, face)
+   * switch halfway. Key frames themselves are never changed. */
+  const EASES = { linear: u => u, inout: u => u * u * (3 - 2 * u), out: u => 1 - (1 - u) * (1 - u), in: u => u * u };
+  function blend(A, B, u) {
+    const p = {};
+    for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) {
+      if (k === 'face') continue;
+      const a = A[k] || {}, b = B[k] || {}, o = Object.assign({}, u < 0.5 ? a : b);
+      for (const c of ['x', 'y']) o[c] = Math.round(((a[c] || 0) + ((b[c] || 0) - (a[c] || 0)) * u) * 2) / 2;
+      p[k] = o;
+    }
+    const face = u < 0.5 ? A.face : B.face; if (face) p.face = face;
+    clean(p); return p;
+  }
+  function fillBetweens() {
+    const n = data.frames.length, keys = data.frames.map((f, i) => (f.key ? i : -1)).filter(i => i >= 0);
+    if (keys.length < 2) { alert('Mark at least two frames as key poses first (◆ Key pose, or K).'); return; }
+    const ease = EASES[$('#ease').value] || EASES.inout, pairs = keys.slice(0, -1).map((a, j) => [a, keys[j + 1]]);
+    if ($('#loopKeys').checked) pairs.push([keys[keys.length - 1], keys[0] + n]);
+    change(() => {
+      for (const [a, b] of pairs) {
+        const A = data.frames[a].patch, B = data.frames[b % n].patch;
+        for (let i = a + 1; i < b; i++) { const f = data.frames[i % n]; if (!f.key) f.patch = blend(A, B, ease((i - a) / (b - a))); }
+      }
+    }, true);
+  }
+  $('#tween').addEventListener('click', fillBetweens);
+
   $('#dup').addEventListener('click', () => change(() => { data.frames.splice(cur + 1, 0, clone(frame())); cur++; }, true));
   $('#del').addEventListener('click', () => { if (data.frames.length < 2) return; change(() => { data.frames.splice(cur, 1); cur = Math.min(cur, data.frames.length - 1); }, true); });
   const move = d => { const j = cur + d; if (j < 0 || j >= data.frames.length) return; change(() => { [data.frames[cur], data.frames[j]] = [data.frames[j], data.frames[cur]]; cur = j; }, true); };
@@ -230,12 +285,13 @@
     change(() => { data = fromOriginal(Math.max(1, Math.min(96, +$('#count').value || 24)), Math.max(16, +$('#ms').value || 100)); cur = 0; }, true);
   });
   $('#anim').addEventListener('change', e => {
-    if (JSON.stringify(data) !== savedJson() && data.frames.some(f => Object.keys(f.patch).length) && !confirm('Leave without saving this animation?')) { e.target.value = name; return; }
+    if (JSON.stringify(data) !== savedJson() && isEdited() && !confirm('Leave without saving this animation?')) { e.target.value = name; return; }
     play(false); load(e.target.value);
   });
   $('#prev').addEventListener('click', () => { play(false); go(cur - 1); });
   $('#next').addEventListener('click', () => { play(false); go(cur + 1); });
   $('#play').addEventListener('click', () => play(!playing));
+  $('#speed').addEventListener('change', () => { if (playing) play(true); });
   for (const k of ['scene', 'props', 'onion', 'night', 'clothes']) {
     const b = $('#' + (k === 'scene' ? 'showScene' : k === 'props' ? 'showProps' : k));
     b.addEventListener('click', () => {
@@ -284,14 +340,17 @@ LU.ANIM_OVERRIDES = ${JSON.stringify(all, null, 1)};
     if (e.target.closest('input, select')) return;
     const step = e.shiftKey ? 2 : 0.5;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !getSelection().toString()) { e.preventDefault(); copyPose(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { e.preventDefault(); pastePose(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (undo.length) { redo.push(JSON.stringify(data)); data = JSON.parse(undo.pop()); cur = Math.min(cur, data.frames.length - 1); cache.clear(); renderAll(); } return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); if (redo.length) { undo.push(JSON.stringify(data)); data = JSON.parse(redo.pop()); cur = Math.min(cur, data.frames.length - 1); cache.clear(); renderAll(); } return; }
     const keys = { ArrowLeft: () => nudge(-step, 0), ArrowRight: () => nudge(step, 0), ArrowUp: () => nudge(0, -step), ArrowDown: () => nudge(0, step),
-      ',': () => go(cur - 1), '.': () => go(cur + 1), ' ': () => play(!playing), r: rotate, f: mirror, h: hide };
+      ',': () => go(cur - 1), '.': () => go(cur + 1), ' ': () => play(!playing), r: rotate, f: mirror, h: hide,
+      k: toggleKey, t: fillBetweens, o: () => $('#onion').click() };
     const fn = keys[e.key] || keys[e.key.toLowerCase()];
     if (fn && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fn(); }
   });
-  addEventListener('beforeunload', e => { if (JSON.stringify(data) !== savedJson() && data.frames.some(f => Object.keys(f.patch).length)) e.preventDefault(); });
+  addEventListener('beforeunload', e => { if (JSON.stringify(data) !== savedJson() && isEdited()) e.preventDefault(); });
 
   load(S.POSES[0]);
 })();

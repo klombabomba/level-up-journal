@@ -656,10 +656,17 @@ LU.Sprite = (function () {
   loadOverrides();
   addEventListener('storage', e => { if (e.key === OVERRIDE_KEY) loadOverrides(); });   // saved in the editor tab
   let rigPatch = null;
+  // Which edited frame plays at time t. A frame with hold: n stays on screen n frame-times.
+  function overrideFrame(o, t) {
+    const ms = o.frameMs || 100, F = o.frames, total = F.reduce((n, f) => n + (f.hold || 1), 0);
+    let k = Math.floor(t / ms) % total;
+    for (const f of F) { k -= f.hold || 1; if (k < 0) return f; }
+    return F[F.length - 1];
+  }
   function drawAnim(name, c, t, face) {
     const o = OVERRIDES[name];
     if (!o || !o.frames || !o.frames.length) return ANIMS[name].draw(c, t, face);
-    const fr = o.frames[Math.floor(t / (o.frameMs || 100)) % o.frames.length];
+    const fr = overrideFrame(o, t);
     rigPatch = fr.patch || null;
     try { ANIMS[name].draw(c, fr.t, face); } finally { rigPatch = null; }
   }

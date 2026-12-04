@@ -36,15 +36,17 @@
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
   .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
   kbd { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; }
-  .timeline { grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .timeline { min-width: 0; grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
   .frames { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; }
   .frame { flex: 0 0 auto; border: 2px solid transparent; border-radius: 6px; background: #141018; padding: 2px; cursor: pointer; text-align: center; font-size: 11px; color: var(--muted); }
   .frame canvas { display: block; width: 120px; height: 84px; image-rendering: pixelated; }
   .frame[aria-current=true] { border-color: var(--sel); color: var(--text); }
   .frame.edited span::after { content: ' •'; color: var(--accent); }
+  .frame.key span::before { content: '◆ '; color: var(--accent-2); }
+  .frame.key { border-bottom-color: var(--accent-2); }
   #status { color: var(--muted); font-size: 13px; }
   #status.dirty { color: var(--accent); }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
@@ -72,7 +74,8 @@
       <span class="grow"></span>
       <button id="showScene" aria-pressed="true">Scene</button>
       <button id="showProps" aria-pressed="true">Props</button>
-      <button id="onion" aria-pressed="false" title="Show the previous frame faintly">Onion skin</button>
+      <label title="Playback speed">Speed <select id="speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option></select></label>
+      <button id="onion" aria-pressed="false" title="Show the previous frame (red) and the next frame (green) faintly (O)">Onion skin</button>
       <button id="night" aria-pressed="false">Night</button>
       <button id="clothes" aria-pressed="false" title="Show Buddy in the outfit he wears in the game">Clothes</button>
     </div>
@@ -103,6 +106,14 @@
       <div class="row"><label>Face <select id="face"></select></label></div>
       <div class="row"><label>Scene time (ms) <input id="ft" type="number" step="10"></label></div>
       <div class="row">
+        <button id="key" aria-pressed="false" title="Mark this frame as a key pose (K)">◆ Key pose</button>
+        <label title="How many frame-times this frame stays on screen">Hold <input id="hold" type="number" min="1" max="12" step="1" value="1"></label>
+      </div>
+      <div class="row">
+        <button id="copy" title="Copy this frame's pose (Ctrl+C)">Copy pose</button>
+        <button id="paste" title="Paste the copied pose onto this frame (Ctrl+V)">Paste pose</button>
+      </div>
+      <div class="row">
         <button id="dup" title="Copy this frame after itself">Duplicate</button>
         <button id="del" class="danger">Delete</button>
         <button id="left" title="Move frame earlier">◀ Move</button>
@@ -113,6 +124,17 @@
         <button id="toAll" title="Copy this frame's changes to every frame">Copy changes to all frames</button>
       </div>
       <p class="hint">Scene time picks which moment of the original animation (props, scenery) this frame shows. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo.</p>
+    </div>
+    <div class="card">
+      <h2>In-betweens</h2>
+      <div class="row">
+        <label>Ease <select id="ease"><option value="inout">slow in, slow out</option><option value="out">fast start</option><option value="in">slow start</option><option value="linear">even</option></select></label>
+      </div>
+      <div class="row">
+        <label><input id="loopKeys" type="checkbox" checked> Loop back to the first key</label>
+      </div>
+      <div class="row"><button id="tween" class="primary" title="Fill every frame between key poses (T)">Fill in-betweens</button></div>
+      <p class="hint">Pose a few frames, mark them <b>◆ Key pose</b> (<kbd>K</kbd>), then fill: the frames between them move smoothly from one key to the next. Positions blend in half pixels; rotation, mirror, leg shape, hiding and the face switch halfway.</p>
     </div>
   </aside>
   <section class="timeline" aria-label="Frames">
