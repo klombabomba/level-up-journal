@@ -212,6 +212,10 @@
                 <span id="lblSfx">SFX</span><button class="switch" role="switch" data-pref="sfx" aria-labelledby="lblSfx"></button></li>
               <li><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1h2v2H7zM5 3h6v2H5zM4 5h8v5H4zM3 10h10v2H3zM6 13h4v2H6z"/></svg>
                 <span id="lblNotify">Notifications</span><button class="switch" role="switch" data-pref="notify" aria-labelledby="lblNotify"></button></li>
+              <li id="reminderRow" hidden><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v1H5zM3 2h2v1H3zM11 2h2v1h-2zM2 3h1v2H2zM13 3h1v2h-1zM1 5h1v6H1zM14 5h1v6h-1zM2 11h1v2H2zM13 11h1v2h-1zM3 13h2v1H3zM11 13h2v1h-2zM5 14h6v1H5zM7 4h2v5H7zM9 8h3v1H9z"/></svg>
+                <span id="lblReminder">Daily reminder</span>
+                <input type="time" id="reminderTime" class="set-time" aria-label="Reminder time" value="20:00">
+                <button class="switch" role="switch" id="reminderSwitch" aria-checked="false" aria-labelledby="lblReminder"></button></li>
               <li><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v14H5zM1 5h1v6H1zM14 5h1v6h-1zM3 4h1v8H3zM12 4h1v8h-1z"/><path class="set-ic-hole" d="M6 3h4v9H6z"/></svg>
                 <span id="lblVibrate">Vibration</span><button class="switch" role="switch" data-pref="vibrate" aria-labelledby="lblVibrate"></button></li>
               <li><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v1H5zM3 2h2v1H3zM11 2h2v1h-2zM2 3h1v2H2zM13 3h1v2h-1zM1 5h1v6H1zM14 5h1v6h-1zM2 11h1v2H2zM13 11h1v2h-1zM3 13h2v1H3zM11 13h2v1h-2zM5 14h6v1H5zM7 2h2v12H7zM2 7h12v2H2zM5 3h1v10H5zM10 3h1v10h-1z"/></svg>
@@ -219,6 +223,7 @@
             </ul>
             <button class="link set-terms" id="openTerms">terms &amp; policies</button>
             <button class="link set-terms set-signout" id="signOut" hidden>Sign out</button>
+            <button class="link set-terms set-signout" id="deleteAccount" hidden>Delete my account</button>
             <button class="link set-terms set-signout set-signin" id="signInLink" hidden>Sign in or create an account</button>
           </div>
           <div id="setLanguage" hidden>
@@ -254,6 +259,7 @@
   <script src="js/sprite.js"></script>
   <script src="js/net.js"></script>
   <script src="js/qwen.js"></script>
+  <script src="js/native.js"></script>
   <script src="js/cloud.js"></script>
   <script src="js/app.js"></script>
 </body>

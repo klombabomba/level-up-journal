@@ -91,6 +91,8 @@ function serviceWorker() {
   return fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').replace(/\/\*BUILD\*\/[\s\S]*?\/\*END\*\//, build);
 }
 
+const APP_ORIGINS = new Set(['https://localhost', 'capacitor://localhost']);
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -232,6 +234,19 @@ function serveStatic(req, res, pathname) {
 
 http.createServer((req, res) => {
   const { pathname } = new URL(req.url, 'http://localhost');
+  // The Android/iPhone app runs from its own origin (https://localhost or capacitor://localhost)
+  // and calls the AI here: allow only those origins, and only for /api/.
+  if (pathname.startsWith('/api/')) {
+    const origin = req.headers.origin, app = APP_ORIGINS.has(origin);
+    if (app) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
+    if (req.method === 'OPTIONS') {
+      return send(res, 204, '', 'text/plain', app ? {
+        'Access-Control-Allow-Methods': 'GET, POST',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Device-Id',
+        'Access-Control-Max-Age': '86400',
+      } : {});
+    }
+  }
   if (pathname === '/api/health') return send(res, 200, { ai: !!KEY, model: PUBLIC ? undefined : MODEL, quota: quotaFor(req) });
   if (pathname === '/api/entry' && req.method === 'POST') return entryRoute(req, res);
   if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, pathname);

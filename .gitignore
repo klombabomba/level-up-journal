@@ -16,3 +16,6 @@ node_modules/
 
 # Art pack (PNG sprite sheets), made locally with the animation editor
 art/
+
+# Phone app: copied web files (npm run app:build)
+app-www/

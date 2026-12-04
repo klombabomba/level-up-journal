@@ -14,6 +14,10 @@ LU.Cloud = (function () {
   const SESSION_KEY = 'levelup.session', PKCE_KEY = 'levelup.pkce';
   const subs = [];
   const here = () => location.origin + location.pathname;
+  // Where emails and Google send people back to. The phone app has no web address of its own:
+  // email links open the website, and Google comes back into the app through its own link scheme.
+  const site = () => LU.NATIVE ? LU.SITE + '/' : here();
+  const APP_RETURN = 'com.levelupjournal.app://auth';
   const emit = () => subs.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
 
   /* ---------------- Session ---------------- */
@@ -89,7 +93,7 @@ LU.Cloud = (function () {
     if (!USERNAME.test(username)) throw new Error('Username: 3 to 20 lowercase letters, numbers or _.');
     const free = await call(`${URL_}/rest/v1/rpc/username_available`, { p_username: username });
     if (!free) throw new Error('That username is taken. Try another one.');
-    const j = await auth('signup?redirect_to=' + encodeURIComponent(here()), { email: email.trim(), password, data: { username } });
+    const j = await auth('signup?redirect_to=' + encodeURIComponent(site()), { email: email.trim(), password, data: { username } });
     if (j.access_token) { store(fromAuth(j)); return { signedIn: true }; }
     return { confirmEmail: true }; // the project asks new users to confirm their email
   }
@@ -108,16 +112,22 @@ LU.Cloud = (function () {
     const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
     const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     localStorage.setItem(PKCE_KEY, verifier);
-    location.assign(`${URL_}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(here())}&code_challenge=${challenge}&code_challenge_method=s256`);
+    const url = `${URL_}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(LU.NATIVE ? APP_RETURN : here())}&code_challenge=${challenge}&code_challenge_method=s256`;
+    // Google refuses sign-in inside an app's WebView: the phone app opens the real browser,
+    // and Google's answer comes back through the app link (see LU.Native.onReturn).
+    if (LU.NATIVE) return LU.Native.openBrowser(url);
+    location.assign(url);
   }
 
   // Back from Google (?code=) or from an email confirmation link (#access_token=).
-  async function finishRedirect() {
-    const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+  // `from` = the link the phone app was opened with; else this page's own address.
+  async function finishRedirect(from) {
+    const u = from ? new URL(from) : location;
+    const q = new URLSearchParams(u.search), h = new URLSearchParams(u.hash.slice(1));
     const err = q.get('error_description') || h.get('error_description');
     const code = q.get('code'), access = h.get('access_token');
     if (!err && !code && !access) return false;
-    history.replaceState(null, '', here());
+    if (!from) history.replaceState(null, '', here());
     if (err) throw new Error(err);
     if (code) {
       const verifier = localStorage.getItem(PKCE_KEY);
@@ -138,6 +148,13 @@ LU.Cloud = (function () {
     const t = session && session.access_token;
     store(null);
     if (t) fetch(`${URL_}/auth/v1/logout`, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + t } }).catch(() => {});
+  }
+
+  // Deletes the account and everything saved with it in the cloud (journal, username).
+  // The copy on this device stays until the user clears it.
+  async function deleteAccount() {
+    await rest('rpc/delete_my_account', { method: 'POST', body: '{}' });
+    store(null);
   }
 
   // { username, chosen }: chosen is false for a Google account that has not picked its username yet.
@@ -231,7 +248,7 @@ LU.Cloud = (function () {
     signedIn: () => !!(session && session.user && session.user.id),
     email: () => session && session.user && session.user.email,
     userId: () => session && session.user && session.user.id,
-    signUp, signIn, signInWithGoogle, finishRedirect, signOut, username, profile, claimUsername,
+    signUp, signIn, signInWithGoogle, finishRedirect, signOut, deleteAccount, username, profile, claimUsername,
     pull, push, toDoc, merge,
     onChange: fn => subs.push(fn),
     reloadSession: () => { session = readSession(); emit(); },

@@ -93,7 +93,7 @@ LU.Net = (function () {
     const wakeTimer = setTimeout(() => { woke = true; setStatus('waking'); }, WAKING_AFTER_MS);
     inflight = (async () => {
       try {
-        const r = await timedFetch('/api/health', { headers: { 'X-Device-Id': deviceId() }, cache: 'no-store' }, HEALTH_TIMEOUT_MS);
+        const r = await timedFetch(LU.API_BASE + '/api/health', { headers: { 'X-Device-Id': deviceId() }, cache: 'no-store' }, HEALTH_TIMEOUT_MS);
         const j = await r.json();
         aiOk = !!(j.ai || j.qwen);
         quota = j.quota || null;
