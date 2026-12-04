@@ -119,21 +119,38 @@ LU.Sprite = (function () {
     }));
     // Shade: skin touching the outline on its right or bottom side.
     const o = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : out[y][x]);
-    // Light: skin touching the outline on its left or top side (light comes from the top-left).
-    out = out.map((r, y) => r.map((c, x) => (c !== 'S' ? c : o(x + 1, y) === 'O' || o(x, y + 1) === 'O' ? 's' : o(x - 1, y) === 'O' || o(x, y - 1) === 'O' ? 'L' : c)));
+    out = out.map((r, y) => r.map((c, x) => (c === 'S' && (o(x + 1, y) === 'O' || o(x, y + 1) === 'O') ? 's' : c)));
     return out.map(r => r.join(''));
   }
   const FINE = {};
   for (const name of ['head', 'torso', 'arm', 'leg', 'legSquat', 'legsCross']) FINE[name] = refine(upscale(PARTS[name]));
-  // Ear (fine rows 10-19, columns 0-5), drawn by hand: outline, a curl with the ear
-  // opening, and a lobe. No line where it joins the head, so it reads as one shape.
-  const EAR = [
-    '..OOOh', '.OSSSS', 'OSsssS', 'OSsSSS', 'OSsSSS',
-    'OSsMsS', 'OSssSS', 'OSSSSS', '.OSSsS', '..OOOs',
+  // Head, torso, arms and legs are traced pixel for pixel from the reference Buddy
+  // (fine grid, so 2 columns = 1 game pixel). The face is drawn on top by drawFace.
+  FINE.head = [
+    '.........sssssssssssssssssssO...', '.......ssssssssssssssssssssssOO.', '.......sshSSSSSSSSSSSSSSSSSSSsO.',
+    '.....sshhSSSSSSSSSSSSSSSSSSSSSsO', '.....sshhSSSSSSSSSSSSSSSSSSSSSsO', '....sshhSSSSSSSSSSSSSSSSSSSSSSsO',
+    '....sshhSSSSSSSSSSSSSSSSSSSSSSsO', '....sshhSSSSSSSSSSSSSSSSSSSSSSsO', '....sshhSSSSSSSSSSSSSSSSSSSSSSsO',
+    '....shhSSSSSSSSSSSSSSSSSSSSSSSsO', '..OOOhhSSSSSSSSSSSSSSSSSSSSSSSsO', '.OSSSSSSSSSSSSSSSSSSSSSSSSSSSSsO',
+    'OSsssSSSSSSSSSSSSSSSSSSSSSSSSSsO', 'OSsSSSSSSSSSSSSSSSSSSSSSSSSSSSsO', 'OSsSSSSSSSSSSSSSSSSSSSSSSSSSSSsO',
+    'OSsMsSSSSSSSSSSSSSSSSSSSSSSSSSsO', 'OSssSSSSSSSSSSSSSSSSSSSSSSSSSSsO', 'OSSSSSSSSSSSSSSSSSSSSSSSSSSSSSsO',
+    '.OSSsSSSSSSSSSSSSSSSSSSSSSSSSSsO', '..OOOsSSSSSSSSSSSSSSSSSSSSSSSSsO', '...OOSSSSSSSSSSSSSSSSSSSSSSSSSsO',
+    '....OSSSSSSSSSSSSSSSSSSSSSSSSSO.', '....OssSSSSSSSSSSSSSSSSSSSSSSSO.', '.....OsssSSSSSSSSSSSSSSSSSSSsO..',
+    '.....OsssSSSSSSSSSSSSSSSSSSssO..', '......OssssSSSSSSSSSSSSSSsssOO..', '......OOssssssssssssssssssssOO..',
+    '......OOOOssssssssssssssssOOOO..',
   ];
-  FINE.head = FINE.head.map((r, y) => (y >= 10 && y < 10 + EAR.length ? EAR[y - 10] + r.slice(EAR[0].length) : r));
-  // Fingers: little creases across the bottom of each hand.
-  FINE.arm = FINE.arm.map((r, y) => (y === 12 || y === 13 ? r.slice(0, 3) + 's' + r.slice(4, 5) + 's' + r.slice(6) : r));
+  // Torso: 10 px wide body with a light belly and the nappy; drawn 1 px in from its box.
+  FINE.torso = [
+    '..OSSSSSSSSSSSSSSSSSSO..', '..OSSSSSSSSHHHHSSSSSSO..', '..OSSSSSSHHHHHHHHSSSSO..', '..OSSSSSSHHHHHHHHSSSSO..',
+    '..OSSSSSHHHHHHHHHHSSSO..', '..OSSSSSHHHHHHHHHHSSSO..', '..OSSSSSSHHHHHHHHSSSSO..', '..OSSSSSSHHHHHHHHSSSSO..',
+    '..OSSSSSSSHHHHHHSSSSSO..', '..OBbbddWWWWWWWWWWWWBO..', '..OBBbbddWWWWWWWWWWBBO..', '..OBBbbddWWWWWWWWWWBBO..',
+    '.OBBBBbbddWWWWWWWWBBBBO.', '..OBNNNNNNNNNNNNNNNNBO..', '...ONNNNNNNNNNNNNNNNO...',
+  ];
+  // Arm (left side; the right arm is this flipped): light on the outer side, fingers at the bottom.
+  FINE.arm = [
+    '...OOOO.', '.OOSsOOO', '.OSSSsOO', 'OSSSSSsO', 'OHHSSSsO', 'OHHHSSsO', 'OHHHSSsO', 'OHHSSSsO',
+    'OSSSSSsO', 'OSSSSSsO', 'OSSSSSsO', 'OSSSSSsO', 'OsSsSssO', '.OssSsO.', '.OOssOO.', '...OO...',
+  ];
+  FINE.leg = ['OSSSSSsO..', 'OSSSSSsO..', 'OSSSSSsO..', 'OSSSSSsO..', 'OSSSSSSsO.', 'OsSSSSSsO.', 'OOsSSSSSsO', 'OOOsssssOO', '.OOOOOOOO.'];
 
   // Sleeved arms: the top n fine rows take the shirt's colours (PAL X/x/Y/Z), with a hem below.
   for (const n of [6, 11]) FINE['arm' + n] = FINE.arm.map((r, y) => (y < n ? r.replace(/O/g, 'Z').replace(/L/g, 'Y').replace(/[SH]/g, 'X').replace(/[sh]/g, 'x') : y === n ? r.replace(/[SHLsh]/g, 'Z') : r));
@@ -452,8 +469,9 @@ LU.Sprite = (function () {
    * rows of the arm a shirt covers. Price 0 = free from the start. */
   const HEART = ['.aaa...aaa.', 'aaaaa.aaaaa', 'aaaaaaaaaaa', 'aaaaaaaaaaa', '.aaaaaaaaa.', '..aaaaaaa..', '...aaaaa...', '....aaa....', '.....a.....'];
   const STAR = ['.....a.....', '....aaa....', '....aaa....', 'aaaaaaaaaaa', '.aaaaaaaaa.', '..aaaaaaa..', '..aaaaaaa..', '.aaaa.aaaa.', '.aaa...aaa.', '.a.......a.'];
-  const SHIRT = [['r', 0, 0, 24, 11, 'a'], ['p', [[0, 0], [23, 0]], '.']];
-  const SHORTS = [['r', 0, 0, 24, 6, 'a'], ['r', 1, 6, 10, 3, 'a'], ['r', 13, 6, 10, 3, 'a'], ['r', 0, 0, 24, 2, 'b']];
+  // The body is fine columns 2-21 of the 24-wide torso box; the nappy starts at fine row 9.
+  const SHIRT = [['r', 2, 0, 20, 10, 'a'], ['p', [[2, 0], [21, 0]], '.']];
+  const SHORTS = [['r', 1, 0, 22, 6, 'a'], ['r', 3, 6, 8, 3, 'a'], ['r', 13, 6, 8, 3, 'a'], ['r', 1, 0, 22, 2, 'b']];
   const NECK = ['e', 12, -0.5, 4, 2.5, '.'];
   const ITEMS = [
     // ---- Hats (head offset; y < 0 is above the head) ----
@@ -501,64 +519,64 @@ LU.Sprite = (function () {
       shapes: [['e', 17, 10.5, 16.5, 10.5, 'a'], ['r', 0, 10, 10, 11, 'a'], ['e', 5, 20.5, 5.5, 3, 'a'], ['r', 10, 10, 24, 14, '.'],
         ['g', ['hhhhh', '.....hhhhhhhh', '.............hhhh'], 5, 3], ['p', [[3, 8], [3, 9], [2, 10], [2, 11]], 'h']] },
     // ---- Face: glasses and headphones ----
-    { id: 'round', slot: 'glasses', cat: 'face', name: 'Round glasses', price: 0, at: [2, 2.5], w: 26, h: 11,
+    { id: 'round', slot: 'glasses', cat: 'face', name: 'Round glasses', price: 0, at: [2, 3], w: 26, h: 11,
       map: { g: '=rgba(200,235,255,.28)', f: '=#3b2a1a', w: '=rgba(255,255,255,.75)' },
       shapes: [['e', 9, 5.5, 5, 5.5, 'g'], ['e', 20, 5.5, 4.5, 5.5, 'g'], ['o', 9, 5.5, 5, 5.5, 'f', 1.5], ['o', 20, 5.5, 4.5, 5.5, 'f', 1.5],
         ['r', 0, 4, 5, 1, 'f'], ['p', [[6, 2], [7, 2], [6, 3], [17, 2], [18, 2]], 'w']] },
-    { id: 'shades', slot: 'glasses', cat: 'face', name: 'Sunglasses', price: 40, at: [2, 2.5], w: 27, h: 10,
+    { id: 'shades', slot: 'glasses', cat: 'face', name: 'Sunglasses', price: 40, at: [2, 3], w: 27, h: 10,
       map: { a: '#1a1a24', w: '=#7f8fb3' },
       shapes: [['r', 3, 1, 12, 8, 'a'], ['r', 16, 1, 10, 8, 'a'], ['p', [[3, 8], [14, 8], [16, 8], [25, 8]], '.'], ['r', 14, 2, 3, 1, 'a'], ['r', 0, 2, 4, 2, 'a'],
         ['p', [[6, 3], [7, 3], [6, 4], [19, 3], [20, 3]], 'w']] },
-    { id: 'hearts', slot: 'glasses', cat: 'face', name: 'Heart glasses', price: 60, at: [2, 2], w: 27, h: 10,
+    { id: 'hearts', slot: 'glasses', cat: 'face', name: 'Heart glasses', price: 60, at: [2, 2.5], w: 27, h: 10,
       map: { a: '#ff4f9a' }, shapes: [['g', HEART, 3, 0], ['g', HEART, 15, 0], ['r', 13, 3, 3, 1, 'a'], ['r', 0, 3, 4, 1, 'a']] },
-    { id: 'stars', slot: 'glasses', cat: 'face', name: 'Star glasses', price: 80, at: [2, 2], w: 27, h: 10,
+    { id: 'stars', slot: 'glasses', cat: 'face', name: 'Star glasses', price: 80, at: [2, 2.5], w: 27, h: 10,
       map: { a: '#ffd54f' }, shapes: [['g', STAR, 3, 0], ['g', STAR, 15, 0], ['r', 13, 4, 3, 1, 'a'], ['r', 0, 4, 4, 1, 'a']] },
-    { id: 'monocle', slot: 'glasses', cat: 'face', name: 'Monocle', price: 70, at: [2, 2.5], w: 27, h: 18,
+    { id: 'monocle', slot: 'glasses', cat: 'face', name: 'Monocle', price: 70, at: [2, 3], w: 27, h: 18,
       map: { g: '=rgba(200,235,255,.3)', f: '#e0a800', c: '=#c79100', w: '=rgba(255,255,255,.8)' },
       shapes: [['e', 20, 5.5, 5, 5.5, 'g'], ['o', 20, 5.5, 5, 5.5, 'f', 1.6], ['p', [[17, 2], [18, 2], [17, 3]], 'w'],
         ['p', [[22, 11], [22, 12], [21, 13], [20, 14], [19, 15], [18, 16], [17, 17]], 'c']] },
-    { id: 'visor', slot: 'glasses', cat: 'face', name: 'Cyber visor', price: 90, at: [2, 2.5], w: 28, h: 10,
+    { id: 'visor', slot: 'glasses', cat: 'face', name: 'Cyber visor', price: 90, at: [2, 3], w: 28, h: 10,
       map: { f: '#37474f', g: '=rgba(0,229,255,.5)', b: '=rgba(255,255,255,.65)' },
       shapes: [['r', 2, 1, 26, 8, 'f'], ['p', [[2, 1], [27, 1], [2, 8], [27, 8]], '.'], ['r', 4, 2.5, 22, 5, 'g'], ['r', 6, 4, 18, 1, 'b'], ['r', 0, 3, 3, 2, 'f']] },
     { id: 'phones', slot: 'hat', cat: 'face', name: 'Headphones', price: 70, at: [-1.5, -2], top: 2, w: 40, h: 24,
       map: { k: '#37474f', c: '#26c6da', d: '#00838f' },
       shapes: [['o', 19.5, 13.5, 18, 13, 'k', 2.2], ['r', 8, 12, 24, 12, '.'], ['e', 4.5, 18, 4.5, 5.5, 'c'], ['e', 5.5, 18, 2.3, 3.5, 'd'], ['e', 37, 18, 2.6, 4.5, 'c']] },
     // ---- Tops (torso offset) ----
-    { id: 'tee', slot: 'shirt', cat: 'tops', name: 'Red tee', price: 0, w: 24, h: 11, color: '#e53935', sleeve: 6,
-      map: { a: '#e53935', w: '#ffffff' }, shapes: [...SHIRT, NECK, ['e', 7.5, 5, 2.2, 2, 'w']] },
-    { id: 'stripes', slot: 'shirt', cat: 'tops', name: 'Sailor stripes', price: 40, w: 24, h: 11, color: '#f5f5f5', sleeve: 6,
+    { id: 'tee', slot: 'shirt', cat: 'tops', name: 'Red tee', price: 0, w: 24, h: 10, color: '#e53935', sleeve: 6,
+      map: { a: '#e53935', w: '#ffffff' }, shapes: [...SHIRT, NECK, ['e', 8, 4.5, 2.2, 2, 'w']] },
+    { id: 'stripes', slot: 'shirt', cat: 'tops', name: 'Sailor stripes', price: 40, w: 24, h: 10, color: '#f5f5f5', sleeve: 6,
       map: { a: '#f5f5f5', n: '=#1e4fa8', c: '#1e4fa8' }, shapes: [...SHIRT, ['b', 4, 4, 2, 'n'], ['t', 12, 0, 4, 0, 'c', 7], NECK] },
-    { id: 'hoodie', slot: 'shirt', cat: 'tops', name: 'Green hoodie', price: 60, w: 24, h: 11, color: '#43a047', sleeve: 11,
+    { id: 'hoodie', slot: 'shirt', cat: 'tops', name: 'Green hoodie', price: 60, w: 24, h: 10, color: '#43a047', sleeve: 11,
       map: { a: '#43a047', h: '#2e7d32', p: '#43a047', w: '=#eeeeee' },
-      shapes: [...SHIRT, ['e', 12, 0, 7, 3.5, 'h'], ['e', 12, -0.5, 4, 2.2, '.'], ['r', 6, 6, 12, 5, 'p'], ['r', 9, 3, 1, 4, 'w'], ['r', 14, 3, 1, 4, 'w']] },
-    { id: 'star', slot: 'shirt', cat: 'tops', name: 'Star tee', price: 50, w: 24, h: 11, color: '#7e57c2', sleeve: 6,
+      shapes: [...SHIRT, ['e', 12, 0, 7, 3.5, 'h'], ['e', 12, -0.5, 4, 2.2, '.'], ['r', 7, 5, 10, 5, 'p'], ['r', 9, 3, 1, 4, 'w'], ['r', 14, 3, 1, 4, 'w']] },
+    { id: 'star', slot: 'shirt', cat: 'tops', name: 'Star tee', price: 50, w: 24, h: 10, color: '#7e57c2', sleeve: 6,
       map: { a: '#7e57c2', s: '#ffd54f' }, shapes: [...SHIRT, NECK, ['g', STAR.map(r => r.replace(/a/g, 's')), 6, 1]] },
-    { id: 'sweater', slot: 'shirt', cat: 'tops', name: 'Cozy sweater', price: 55, w: 24, h: 11, color: '#efe3c8', sleeve: 11,
+    { id: 'sweater', slot: 'shirt', cat: 'tops', name: 'Cozy sweater', price: 55, w: 24, h: 10, color: '#efe3c8', sleeve: 11,
       map: { a: '#efe3c8', r: '#c0504d', w: '=#efe3c8', k: '_#efe3c8' },
-      shapes: [...SHIRT, ['b', 4, 100, 3, 'r'], ['m', 0, 5, 24, 1, 'w', 2, 1], ['m', 1, 9, 22, 2, 'k', 2, 1], NECK] },
-    { id: 'hawaii', slot: 'shirt', cat: 'tops', name: 'Beach shirt', price: 65, w: 24, h: 11, color: '#26a69a', sleeve: 6,
+      shapes: [...SHIRT, ['b', 4, 100, 3, 'r'], ['m', 0, 5, 24, 1, 'w', 2, 1], ['m', 3, 8, 18, 2, 'k', 2, 1], NECK] },
+    { id: 'hawaii', slot: 'shirt', cat: 'tops', name: 'Beach shirt', price: 65, w: 24, h: 10, color: '#26a69a', sleeve: 6,
       map: { a: '#26a69a', f: '=#ffeb3b', q: '=#ff7043', u: '=#e0f2f1' },
-      shapes: [...SHIRT, ['t', 12, 0, 3, 0, '.', 3], ...[[5, 4], [17, 3], [10, 8], [20, 8]].map(([x, y]) => ['g', ['.q.', 'qfq', '.q.'], x - 1, y - 1]), ['m', 12, 4, 1, 7, 'u', 1, 3]] },
-    { id: 'jacket', slot: 'shirt', cat: 'tops', name: 'Leather jacket', price: 90, w: 24, h: 11, color: '#4e3a33', sleeve: 11,
+      shapes: [...SHIRT, ['t', 12, 0, 3, 0, '.', 3], ...[[6, 4], [17, 3], [10, 7], [19, 7]].map(([x, y]) => ['g', ['.q.', 'qfq', '.q.'], x - 1, y - 1]), ['m', 12, 4, 1, 6, 'u', 1, 3]] },
+    { id: 'jacket', slot: 'shirt', cat: 'tops', name: 'Leather jacket', price: 90, w: 24, h: 10, color: '#4e3a33', sleeve: 11,
       map: { a: '#4e3a33', l: '#3b2b26', z: '=#cfd8dc', p: '_#4e3a33' },
-      shapes: [...SHIRT, ['t', 12, 0, 4, 0, 'l', 7], ['t', 12, 0, 3, 0, '.', 3.5], ['r', 12, 3, 1, 8, 'z'], ['r', 3, 7, 5, 1, 'p'], ['r', 16, 7, 5, 1, 'p']] },
-    { id: 'suit', slot: 'shirt', cat: 'tops', name: 'Fancy suit', price: 120, w: 24, h: 11, color: '#263238', sleeve: 11,
+      shapes: [...SHIRT, ['t', 12, 0, 4, 0, 'l', 7], ['t', 12, 0, 3, 0, '.', 3.5], ['r', 12, 3, 1, 7, 'z'], ['r', 4, 6, 4, 1, 'p'], ['r', 16, 6, 4, 1, 'p']] },
+    { id: 'suit', slot: 'shirt', cat: 'tops', name: 'Fancy suit', price: 120, w: 24, h: 10, color: '#263238', sleeve: 11,
       map: { a: '#263238', l: '#37474f', w: '#fafafa', r: '#e53935' },
       shapes: [...SHIRT, ['t', 12, 0, 9, 0, 'l', 6.5], ['t', 12, 0, 8, 0, 'w', 5], ['r', 11, 1, 2, 7, 'r'], ['r', 10, 1, 4, 1, 'r'], NECK] },
-    // ---- Bottoms (torso offset: they replace the nappy, rows 5-8) ----
-    { id: 'denim', slot: 'pants', cat: 'bottoms', name: 'Denim shorts', price: 0, at: [0, 5], w: 24, h: 9,
+    // ---- Bottoms (torso offset: they cover the nappy from fine row 9 and the tops of the legs) ----
+    { id: 'denim', slot: 'pants', cat: 'bottoms', name: 'Denim shorts', price: 0, at: [0, 4.5], w: 24, h: 9,
       map: { a: '#3f6fd8', b: '#2f57b8', l: '_#2f57b8', c: '#6a92ee' },
-      shapes: [...SHORTS, ['p', [[4, 0], [4, 1], [12, 0], [12, 1], [19, 0], [19, 1]], 'l'], ['r', 1, 7, 10, 2, 'c'], ['r', 13, 7, 10, 2, 'c']] },
-    { id: 'redshorts', slot: 'pants', cat: 'bottoms', name: 'Red shorts', price: 30, at: [0, 5], w: 24, h: 9,
-      map: { a: '#e53935', b: '#b71c1c', w: '=#ffffff' }, shapes: [...SHORTS, ['r', 1, 2, 1, 6, 'w'], ['r', 22, 2, 1, 6, 'w']] },
-    { id: 'plaid', slot: 'pants', cat: 'bottoms', name: 'Plaid shorts', price: 50, at: [0, 5], w: 24, h: 9,
-      map: { a: '#8d6e63', b: '#5d4037', y: '=#ffca28', z: '=#6d4c41' }, shapes: [...SHORTS, ['m', 4, 2, 18, 7, 'y', 6, 1], ['b', 4, 3, 1, 'z']] },
-    { id: 'blackpants', slot: 'pants', cat: 'bottoms', name: 'Black shorts', price: 40, at: [0, 5], w: 24, h: 9,
+      shapes: [...SHORTS, ['p', [[5, 0], [5, 1], [12, 0], [12, 1], [18, 0], [18, 1]], 'l'], ['r', 3, 7, 8, 2, 'c'], ['r', 13, 7, 8, 2, 'c']] },
+    { id: 'redshorts', slot: 'pants', cat: 'bottoms', name: 'Red shorts', price: 30, at: [0, 4.5], w: 24, h: 9,
+      map: { a: '#e53935', b: '#b71c1c', w: '=#ffffff' }, shapes: [...SHORTS, ['r', 2, 2, 1, 6, 'w'], ['r', 21, 2, 1, 6, 'w']] },
+    { id: 'plaid', slot: 'pants', cat: 'bottoms', name: 'Plaid shorts', price: 50, at: [0, 4.5], w: 24, h: 9,
+      map: { a: '#8d6e63', b: '#5d4037', y: '=#ffca28', z: '=#6d4c41' }, shapes: [...SHORTS, ['m', 4, 2, 16, 7, 'y', 6, 1], ['b', 4, 3, 1, 'z']] },
+    { id: 'blackpants', slot: 'pants', cat: 'bottoms', name: 'Black shorts', price: 40, at: [0, 4.5], w: 24, h: 9,
       map: { a: '#37474f', b: '#263238', w: '=#eceff1' }, shapes: [...SHORTS, ['p', [[11, 2], [12, 2], [10, 3], [13, 3]], 'w']] },
-    { id: 'cargo', slot: 'pants', cat: 'bottoms', name: 'Cargo shorts', price: 45, at: [0, 5], w: 24, h: 9,
-      map: { a: '#b5a26b', b: '#8f7f4f', p: '#a08d58' }, shapes: [...SHORTS, ['r', 1, 3, 5, 4, 'p'], ['r', 18, 3, 5, 4, 'p']] },
-    { id: 'swim', slot: 'pants', cat: 'bottoms', name: 'Swim shorts', price: 35, at: [0, 5], w: 24, h: 9,
-      map: { a: '#00acc1', b: '#00838f', w: '=#e0f7fa' }, shapes: [...SHORTS, ['g', ['w...w...w...w...w...w...', '.w.w.w.w.w.w.w.w.w.w.w.w', '..w...w...w...w...w...w.'], 0, 3]] },
+    { id: 'cargo', slot: 'pants', cat: 'bottoms', name: 'Cargo shorts', price: 45, at: [0, 4.5], w: 24, h: 9,
+      map: { a: '#b5a26b', b: '#8f7f4f', p: '#a08d58' }, shapes: [...SHORTS, ['r', 2, 3, 4, 4, 'p'], ['r', 18, 3, 4, 4, 'p']] },
+    { id: 'swim', slot: 'pants', cat: 'bottoms', name: 'Swim shorts', price: 35, at: [0, 4.5], w: 24, h: 9,
+      map: { a: '#00acc1', b: '#00838f', w: '=#e0f7fa' }, shapes: [...SHORTS, ['g', ['...w...w...w...w...w..', 'w.w.w.w.w.w.w.w.w.w.w.', '.w...w...w...w...w...w'], 1, 3]] },
     // ---- Skin tones ----
     ...Object.keys(SKINS).map(id => ({ id, slot: 'skin', cat: 'skin', name: id[0].toUpperCase() + id.slice(1), price: { mint: 80, sky: 80 }[id] || 0 })),
   ];
@@ -643,7 +661,8 @@ LU.Sprite = (function () {
   const layerFor = (ctx, part) => (artSink ? artSink(ctx, part) : ctx);
 
   /* ---------- Character (rig -> pixels) ---------- */
-  // Origin (ox, oy) = top-left of head. Torso sits at (ox+2, oy+14).
+  // Origin (ox, oy) = top-left of head. tx = ox+2; the 24-fine-wide torso box sits at (tx+1, oy+14).
+  // Explicit armL.x values were laid out for the old, wider torso, so they get +2.
   function drawCharacter(ctx, ox, oy, rig) {
     const P = rigPatch || {}, off = n => P[n] || {}, X = n => off(n).x || 0, Y = n => off(n).y || 0;
     ox += X('body'); oy += Y('body');
@@ -651,20 +670,20 @@ LU.Sprite = (function () {
     const L = rig.legL || {}, R = rig.legR || {}, lp = off('legL'), rp = off('legR');
     if (!rig.legsGrid) {
       const gl = lp.grid || L.grid || 'leg', gr = rp.grid || R.grid || 'leg';
-      if (!lp.hide) blit(layerFor(ctx, 'leg L'), gl, tx + 1 + (L.dx || 0) + X('legL'), ty + 8 + (L.dy || 0) + Y('legL'));
-      if (!rp.hide) blit(layerFor(ctx, 'leg R'), gr, tx + 6 + (R.dx || 0) - (gr === 'legSquat' ? 1 : 0) + X('legR'), ty + 8 + (R.dy || 0) + Y('legR')); // both feet point the way he faces
+      if (!lp.hide) blit(layerFor(ctx, 'leg L'), gl, tx + 2.5 + (L.dx || 0) + X('legL'), ty + 7.5 + (L.dy || 0) + Y('legL'));
+      if (!rp.hide) blit(layerFor(ctx, 'leg R'), gr, tx + 7.5 + (R.dx || 0) - (gr === 'legSquat' ? 1 : 0) + X('legR'), ty + 7.5 + (R.dy || 0) + Y('legR')); // both feet point the way he faces
     }
-    const bx = tx + X('torso'), by = ty + Y('torso');
+    const bx = tx + 1 + X('torso'), by = ty + Y('torso');
     blit(layerFor(ctx, 'torso'), 'torso', bx, by);
     drawTorsoWear(layerFor(ctx, 'clothes'), Math.round(bx), Math.round(by));
-    if (rig.legsGrid) blit(layerFor(ctx, 'legs'), rig.legsGrid, tx - 2 + X('legs'), ty + 7 + Y('legs'));
+    if (rig.legsGrid) blit(layerFor(ctx, 'legs'), rig.legsGrid, tx - 1 + X('legs'), ty + 7 + Y('legs'));
 
     const hx = ox + (rig.headDx || 0) + X('head'), hy = oy + (rig.headDy || 0) + Y('head');
     blit(layerFor(ctx, 'head'), 'head', hx, hy);
     const fname = P.face || rig.face;
     const f = FACES[fname] || FACES.neutral;
     const face = rig.blink && !['sleep', 'calm'].includes(fname) ? BLINK.concat(f.filter(r => r[1] >= 7 || NOSE.includes(r))) : f;
-    drawFace(layerFor(ctx, 'face'), hx, hy, face);
+    drawFace(layerFor(ctx, 'face'), hx, hy + 0.5, face);
     drawHeadWear(layerFor(ctx, 'hat & glasses'), Math.round(hx), Math.round(hy), !!rig.hat);
     const info = { tx, ty, hx, hy };
     const hatTop = rig.hat ? 8 : worn('hat') ? worn('hat').top || 3 : 1;
@@ -675,14 +694,14 @@ LU.Sprite = (function () {
     const aL = rig.armL || {}, aR = rig.armR || {}, al = off('armL'), ar = off('armR');
     // Resting arms hang straight down flush against the torso: shoulders level with the top
     // of the body, sharing its outline, hands at the hips.
-    if (!(al.hide ?? aL.hide)) blit(layerFor(ctx, 'arm L'), armPart(), (aL.x != null ? aL.x : tx - 3 + (aL.dx || 0)) + X('armL'), (aL.y != null ? aL.y : ty + (aL.dy || 0)) + Y('armL'),
+    if (!(al.hide ?? aL.hide)) blit(layerFor(ctx, 'arm L'), armPart(), (aL.x != null ? aL.x + 2 : tx - 1.5 + (aL.dx || 0)) + X('armL'), (aL.y != null ? aL.y : ty - 0.5 + (aL.dy || 0)) + Y('armL'),
       { rot: al.rot ?? aL.rot, flip: al.flip ?? false });
-    if (!(ar.hide ?? aR.hide)) blit(layerFor(ctx, 'arm R'), armPart(), (aR.x != null ? aR.x : tx + 11 + (aR.dx || 0)) + X('armR'), (aR.y != null ? aR.y : ty + (aR.dy || 0)) + Y('armR'),
+    if (!(ar.hide ?? aR.hide)) blit(layerFor(ctx, 'arm R'), armPart(), (aR.x != null ? aR.x : tx + 11.5 + (aR.dx || 0)) + X('armR'), (aR.y != null ? aR.y : ty - 0.5 + (aR.dy || 0)) + Y('armR'),
       { rot: ar.rot ?? aR.rot, flip: ar.flip ?? true });
     return info;
   }
 
-  const STAND_X = 32, STAND_Y = FLOOR - 27, DESK_TOP = 38;
+  const STAND_X = 32, STAND_Y = FLOOR - 26, DESK_TOP = 38;
 
   /* ---------- Shared furniture ---------- */
   // A desk whose top surface (y 38-41) is visible, so items on it sit in front of the arms.
@@ -698,7 +717,7 @@ LU.Sprite = (function () {
 
   // Seated at a desk. mode: 'type' (both hands typing) | 'write' (right hand moves along the desk).
   function seated(ctx, t, face, o = {}) {
-    const oy = STAND_Y + 1, tx = STAND_X + 2, ty = oy + 14, top = DESK_TOP;
+    const oy = STAND_Y, tx = STAND_X + 2, ty = oy + 14, top = DESK_TOP;
     box(ctx, tx - 1.5, ty - 2.5, 15, 11, '#7a5245', { glint: true });                // chair back
     if (o.behind) o.behind(ctx, t);
     const nod = (t % 4200) < 350 ? 1 : 0;
@@ -1035,7 +1054,7 @@ LU.Sprite = (function () {
     if (!it) return;
     if (it.slot === 'skin') {
       const keep = outfit, c = fitCanvas(canvas, 17, 15);
-      setOutfit({ skin: id }); blit(c, 'head', 1, 1); drawFace(c, 1, 1, FACES.smile); setOutfit(keep);
+      setOutfit({ skin: id }); blit(c, 'head', 1, 1); drawFace(c, 1, 1.5, FACES.smile); setOutfit(keep);
       return;
     }
     const spr = sprite('item:' + id, shapes(it.w, it.h, it.shapes), it.map);
