@@ -1630,10 +1630,14 @@ LU.Sprite = (function () {
   function drawParticles(ctx) {
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
-      if (p.g) { p.vy += p.g; p.vx *= 0.96; if (p.y > FLOOR - 1 && p.vy > 0) { p.y = FLOOR - 1; p.vy *= -0.2; } }   // dust falls and settles
+      if (p.g) { p.vy += p.g; p.vx *= 0.96; if (p.y > FLOOR - 1 && p.vy > 0) { p.y = FLOOR - 1; p.vy *= -0.2; p.vx *= 0.5; } }   // dust falls and settles
+      if (p.sway) p.vx += Math.sin(p.life / 6 + p.sway) * 0.03;                     // paper and foam flutter
       p.x += p.vx; p.y += p.vy; p.life--;
       if (p.life <= 0) { particles.splice(i, 1); continue; }
-      rect(ctx, p.x, p.y, p.s || 1, p.s || 1, p.c);
+      const w = p.w || p.s || 1, h = p.h || p.s || 1, spin = p.spin && (p.life >> 2) % 2;   // spinning bits swap width and height
+      if (p.fade) ctx.globalAlpha = Math.min(1, p.life / p.fade);
+      rect(ctx, p.x, p.y, spin ? h : w, spin ? w : h, p.c2 && (p.life >> 1) % 3 === 0 ? p.c2 : p.c);
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -1658,11 +1662,9 @@ LU.Sprite = (function () {
     GRAVITY: 0.2,               // weight in the open air (higher = heavier, shorter flights)
     AIR_DRAG: 0.998,            // speed kept per frame in the air
     PX_PER_M: 2.1,              // logical pixels per meter
-    BIOME_M: 100,               // the background changes every 100 m
     CAM_M: 10,                  // the camera starts following once he is 10 m above the room
     CAM_EASE: 0.16,             // camera smoothing (0..1, higher = snappier)
     CAM_AT: 0.4,                // where he sits on screen while followed (0 = top, 1 = bottom)
-    WIPE_MS: 450,               // pixel-wipe time between backgrounds
     DUST_MIN: 1.2,              // landing speed that starts kicking up dust
   };
   const listeners = [];
@@ -1711,6 +1713,7 @@ LU.Sprite = (function () {
       rag.launched = true;
       for (const p of Object.values(P)) { p.px = p.x - (p.x - p.px) * FLIGHT.BOOST; p.py = p.y - (p.y - p.py) * FLIGHT.BOOST; }
       emit('launch');
+      breakCeiling(P.pelvis.x, Math.hypot(P.pelvis.x - P.pelvis.px, P.pelvis.y - P.pelvis.py));
     }
     if (!out && rag.launched && P.pelvis.y > -TOP + 4) rag.launched = false;  // back inside: next exit launches again
     for (const p of Object.values(P)) {                       // integrate
@@ -1909,7 +1912,6 @@ LU.Sprite = (function () {
 
   /* ---------- Camera, altitude and the sky above the room ---------- */
   let camY = 0, shake = 0, lastMeters = null;
-  let biome = 0, prevBiome = 0, wipeAt = -1e9;
   const altitude = () => rag ? Math.max(0, (-TOP - rag.pts.pelvis.y) / FLIGHT.PX_PER_M) : 0;
   function updateCamera() {
     // Held in the air: the camera stays put (if it followed, the pointer would map higher and higher
@@ -1937,113 +1939,207 @@ LU.Sprite = (function () {
     shake = Math.min(5, shake + v * 0.6);
   }
 
-  /* The backgrounds above the room, one per 100 m. Painted in screen pixels (0..W, 0..VH);
-   * `up` is how far the camera has risen, for parallax. */
+  /* ---------- The sky above the room ----------
+   * One continuous climb, not separate slides. Every screen row knows its own altitude
+   * (row y is (up - y) / PX_PER_M metres up, `up` = how far the camera has risen), so the
+   * air colour, the cloud haze and the stars blend by height, and the set pieces sit at
+   * fixed altitudes and scroll past at their own depth (parallax) while Buddy flies.
+   *   0 m Sky -> 120 m Clouds (thickest ~190 m, breaking up by 330 m) -> 330 m Space
+   *   (rocket ~420 m) -> 520 m Deep space (astronaut ~600, meteor ~680, planets ~760,
+   *   galaxies ~830) -> 880 m+ the void. */
+  const SKY_ZONES = [[0, 'Sky'], [120, 'Clouds'], [330, 'Space'], [520, 'Deep space'], [880, 'The void']];
+  const zoneAt = m => SKY_ZONES.reduce((n, [a, name]) => (m >= a ? name : n), SKY_ZONES[0][1]);
+  const SKY_STOPS = [[0, '#9ad6f6'], [60, '#76c2f1'], [140, '#57a5e3'], [230, '#4085d1'], [300, '#2e5fae'],
+    [370, '#1d3678'], [450, '#121a4a'], [560, '#0c0e2c'], [700, '#07081b'], [820, '#030309'], [900, '#000000']]
+    .map(([m, h]) => [m, [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))]);
   const hash = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+  const smooth = (a, b, x) => { const s = Math.max(0, Math.min(1, (x - a) / (b - a))); return s * s * (3 - 2 * s); };
+  function skyRGB(m) {
+    let i = 0; while (i < SKY_STOPS.length - 2 && m > SKY_STOPS[i + 1][0]) i++;
+    const [m0, a] = SKY_STOPS[i], [m1, b] = SKY_STOPS[i + 1], k = smooth(m0, m1, m);
+    const rgb = a.map((v, j) => v + (b[j] - v) * k);
+    const haze = 0.5 * Math.exp(-(((m - 195) / 55) ** 2));             // inside the cloud deck the air goes milky
+    return rgb.map(v => Math.round(v + (244 - v) * haze));
+  }
   function disc(c, cx, cy, r, col) { for (let y = -r; y <= r; y++) { const w = Math.round(Math.sqrt(r * r - y * y)); rect(c, cx - w, cy + y, w * 2 + 1, 1, col); } }
-  function starField(c, n, VH, up, k, t, cols = ['#ffffff']) {
-    for (let i = 0; i < n; i++) {
-      const x = Math.floor(hash(i) * W), y = Math.floor(wrap(hash(i + 99) * VH * 2 + up * k, VH));
-      if ((i % 5) || every(t + i * 271, 900) === 0) rect(c, x, y, 1, 1, cols[i % cols.length]);
+
+  // A flat-bottomed cumulus of round puffs: shaded body, lit top-left, darker underside.
+  // brk 0..1 breaks it apart: puffs spread, shrink and drop out (high, thinning clouds).
+  function puffCloud(c, x, y, w, brk, seed) {
+    const n = 3 + Math.floor(w / 9), step = (w / n) * (1 + brk * 0.9), puffs = [];
+    for (let k = 0; k < n; k++) {
+      if (brk > 0.15 && hash(seed + k * 7) < brk * 0.55) continue;
+      const r = Math.max(1, Math.round((2.5 + hash(seed + k) * w / 6) * (1 - brk * 0.45) * (k === 0 || k === n - 1 ? 0.7 : 1)));
+      puffs.push([Math.round(x + k * step), r]);
     }
+    for (const [px, r] of puffs) disc(c, px, y - r + 1, r, '#c9dcee');
+    for (const [px, r] of puffs) disc(c, px - 1, y - r, Math.max(1, r - 1), '#f4f9fd');
+    for (const [px, r] of puffs) if (r > 2) rect(c, px - Math.round(r / 2) - 1, y - r - Math.round(r / 2), 2, 1, '#ffffff');
+    if (brk < 0.25 && puffs.length) rect(c, puffs[0][0] - 1, y, puffs[puffs.length - 1][0] - puffs[0][0] + 3, 1, '#aec5dd');
   }
-  function bands(c, VH, cols) { const h = Math.ceil(VH / cols.length); cols.forEach((col, i) => rect(c, 0, i * h, W, h, col)); }
-  function cloud(c, x, y, w, col, shade) {
-    rect(c, x, y, w, 3, col); rect(c, x + 2, y - 2, w - 6, 2, col); rect(c, x + 4, y - 3, Math.max(2, w - 12), 1, col); rect(c, x + 1, y + 3, w - 2, 1, shade);
-  }
-  const SKY = [
-    { name: 'Sky', draw(c, t, VH, up) {
-      bands(c, VH, ['#4fa9e6', '#5fb4ea', '#6ec0ef', '#88cdf3']);
-      for (let i = 0; i < 4; i++) cloud(c, wrap(i * 27 + t * 0.004, W + 30) - 15, wrap(i * 41 + up * 0.35, VH + 20) - 10, 14, '#ffffff', '#e3f2fd');
-      for (let i = 0; i < 3; i++) {                            // birds
-        const x = wrap(t * 0.01 + i * 23, W + 20) - 10, y = wrap(i * 37 + up * 0.5, VH), f = every(t + i * 130, 200);
-        rect(c, x, y + f, 1, 1, '#37474f'); rect(c, x + 1, y + 1, 1, 1, '#37474f'); rect(c, x + 2, y + f, 1, 1, '#37474f');
-      }
-    } },
-    { name: 'Clouds', draw(c, t, VH, up) {
-      bands(c, VH, ['#8fcbef', '#a5d6f3', '#bfe2f7', '#d5ecfa']);
-      for (let layer = 0; layer < 3; layer++) for (let i = 0; i < 4; i++) {
-        const w = 18 + layer * 8, x = wrap(i * 31 + layer * 13 + t * (0.003 + layer * 0.002), W + w) - w / 2;
-        cloud(c, x, wrap(i * 29 + layer * 17 + up * (0.3 + layer * 0.25), VH + 20) - 10, w, layer === 2 ? '#ffffff' : '#f1f8fd', '#d6e9f6');
-      }
-    } },
-    { name: 'Space', draw(c, t, VH, up) {                    // a rocket flies past
-      bands(c, VH, ['#0d1030', '#141a45', '#1c2357', '#26306a']);
-      starField(c, 30, VH, up, 0.15, t);
-      const x = wrap(t * 0.02, W + 40) - 20, y = Math.round(VH * 0.32 + Math.sin(t / 700) * 2);
-      rect(c, x, y, 12, 5, '#eceff1'); rect(c, x + 12, y + 1, 2, 3, '#e53935'); rect(c, x + 14, y + 2, 1, 1, '#e53935');
-      rect(c, x + 7, y + 1, 2, 2, '#4fc3f7'); rect(c, x + 2, y - 2, 3, 2, '#e53935'); rect(c, x + 2, y + 5, 3, 2, '#e53935');
-      const fl = every(t, 90);
-      rect(c, x - 3 - fl, y + 1, 3 + fl, 3, '#ff9f43'); rect(c, x - 2, y + 2, 2, 1, '#fff59d');
-    } },
-    { name: 'Lost astronaut', draw(c, t, VH, up) {           // drifting, helmet open
-      bands(c, VH, ['#0a0c26', '#0f1233', '#151a42', '#1b2150']);
-      starField(c, 36, VH, up, 0.12, t);
-      const x = Math.round(28 + Math.sin(t / 2600) * 14), y = Math.round(VH * 0.3 + Math.cos(t / 2100) * 5);
-      rect(c, x + 13, y + 9, 10, 1, '#9e9e9e'); rect(c, x + 22, y + 10, 8, 1, '#9e9e9e');           // broken tether
-      rect(c, x + 1, y + 7, 3, 7, '#b0bec5');                                                     // backpack
-      rect(c, x + 3, y + 7, 9, 8, '#eceff1'); rect(c, x + 5, y + 9, 3, 2, '#90a4ae'); rect(c, x + 9, y + 9, 2, 1, '#e53935');
-      rect(c, x - 1, y + 8, 4, 2, '#eceff1'); rect(c, x + 12, y + 6, 4, 2, '#eceff1');             // arms out
-      rect(c, x + 4, y + 15, 3, 4, '#eceff1'); rect(c, x + 8, y + 15, 3, 3, '#eceff1');             // legs
-      rect(c, x + 3, y, 9, 7, '#eceff1');                                                         // helmet
-      rect(c, x + 5, y + 2, 5, 4, '#cfd8dc');                                                     // face (visor open)
-      rect(c, x + 6, y + 3, 1, 1, '#37474f'); rect(c, x + 8, y + 3, 1, 1, '#37474f');               // x_x eyes
-      rect(c, x + 7, y + 5, 1, 1, '#78909c');
-      rect(c, x + 4, y - 2, 7, 2, '#ffb300'); rect(c, x + 5, y - 3, 5, 1, '#ffb300');                // visor flipped up
-    } },
-    { name: 'Meteor', draw(c, t, VH, up) {
-      bands(c, VH, ['#090a20', '#0d0f2b', '#121536', '#171b42']);
-      starField(c, 40, VH, up, 0.12, t);
-      const k = (t % 2600) / 2600, x = Math.round(W + 12 - k * (W + 40)), y = Math.round(-8 + k * VH * 0.75);
-      for (let i = 1; i < 14; i++) rect(c, x + i, y - Math.round(i * 0.6), 2, 2, i < 5 ? '#fff59d' : i < 9 ? '#ff9f43' : '#e5534b');
-      disc(c, x, y, 3, '#6d4c41'); rect(c, x - 2, y - 1, 2, 2, '#8d6e63'); rect(c, x + 1, y + 1, 1, 1, '#4e342e');
-    } },
-    { name: 'Planets', draw(c, t, VH, up) {
-      bands(c, VH, ['#07081c', '#0b0d26', '#101330', '#14183a']);
-      starField(c, 40, VH, up, 0.1, t);
-      const py = Math.round(VH * 0.3 + up * 0.05) % VH;
-      disc(c, 56, py, 10, '#ff9f43'); rect(c, 48, py - 4, 16, 2, '#ffb74d'); rect(c, 47, py + 3, 18, 2, '#e07a1c');
-      rect(c, 40, py, 33, 1, '#ffe0b2'); rect(c, 42, py + 1, 29, 1, '#d7b98e');                  // ring
-      disc(c, 16, Math.round(VH * 0.62) % VH, 5, '#e5534b'); rect(c, 13, Math.round(VH * 0.62) % VH - 2, 3, 1, '#ef9a9a');
-      disc(c, 30, Math.round(VH * 0.14), 2, '#4fc3f7');
-    } },
-    { name: 'Stars', draw(c, t, VH, up) {
-      bands(c, VH, ['#04051a', '#06071f', '#080a25', '#0a0c2a']);
-      starField(c, 110, VH, up, 0.2, t, ['#ffffff', '#fff59d', '#b3e5fc', '#ffffff', '#ffcdd2']);
-      for (let i = 0; i < 4; i++) {                            // a few bright twinkling ones
-        const x = Math.floor(hash(i + 500) * W), y = Math.floor(wrap(hash(i + 600) * VH + up * 0.25, VH)), b = every(t + i * 300, 600);
-        rect(c, x, y, 1, 1, '#fff'); if (b) { rect(c, x - 1, y, 3, 1, 'rgba(255,255,255,.6)'); rect(c, x, y - 1, 1, 3, 'rgba(255,255,255,.6)'); }
-      }
-    } },
-    { name: 'Galaxies', draw(c, t, VH, up) {
-      bands(c, VH, ['#07031a', '#0c0524', '#12072e', '#180a38']);
-      starField(c, 60, VH, up, 0.12, t, ['#ffffff', '#e1bee7']);
-      for (const [gx, gy, r, a, cA, cB] of [[24, 0.28, 13, 1, '#ce93d8', '#f48fb1'], [60, 0.66, 9, -1, '#90caf9', '#b39ddb']]) {
-        const cx = gx, cy = Math.round(VH * gy);
-        for (let i = 0; i < 90; i++) {                         // two spiral arms
-          const arm = i % 2, d = (i / 90) * r, ang = d * 0.55 + arm * Math.PI + a * t / 5000;
-          rect(c, Math.round(cx + Math.cos(ang) * d * 1.4), Math.round(cy + Math.sin(ang) * d * 0.7), 1, 1, i % 3 ? cA : cB);
+
+  /* Set pieces. Astronaut: generated with SpriteCook (art/spritecook/sky/astronaut.png, asset id in
+   * spritecook-assets.json). The rest is built from shapes and shaded with the style kit. */
+  const ASTRONAUT = { pal: {"a":"#000001","b":"#9bacbc","c":"#f9fdff","d":"#c9d5df","e":"#8596a7","f":"#333f4e","g":"#909c9b","h":"#596567","i":"#556577","j":"#2d3335","k":"#ba5c3c","l":"#974936","m":"#445364","n":"#68798c","o":"#8f3d3f","p":"#dc7e41","q":"#aa7359","r":"#baabae","s":"#368b93","t":"#64818e"},
+    rows: ["................aaaaaaaa........................","..............aabcccccccaa......................",".............abccccccccccca.....................","aa..........abcccccbbbbbbbda....................","aca........abbcccbeaaaaaaaaba...................","aea........abcccbaafffffccffa...................","aea.......abbccbaffffgghfccffa..................",".ada......abbcbeafhggggggfcffa..................",".ada......abbcbaffgggggggffdfa..................","..ada.....affcbafgggagggaffffa..................","..ada.....accibafggaagggaghffa..................","...ada....abcibafgggaggggghffa..................","....ada..aabcibafhgggggggghfha..................",".....adaadabbfbaffggggjjjghfaa..................","......aaccdaifbdaffggjggghhaa...................","......accciiabbbdaahhggghaadaaaa................","......abbbiiiabbbcdaaaaaaddfbcklaa..............","......abifbiiaabbbbcccccdbfcdcckcbaaa...........","......abffbiiabffbbbbbbbmmcccicccbcccaaa........","......abbbbiabdddmmmmnnbccffnmedcbcccndda.......",".......abbbaocccdccccccfffddncjebndcdnddda......",".......abbnaopqccbcccffddddodiaafbbbiddidda.....",".......abbaopocccbcccfddgfdddicaaaaaafdaada.....","........abarooccdebccfndffdsdiaaa....abana......","........aabcccccbabccnfdtbddiaddda....aaaa......",".........aibbccbabbcccaeddmmbdaffa..............",".........abddecaabbbccaaffbccccceaaaa...........","........abcccdnaabbbdadabccccccceccccaa.........","........abcccdannabbadabccccccccdcccibba........","........abcccdanaaabcabccccccccbdccccnbba.......","........annnnbanadddabbbeeecccbbbcccdcmnda......","........abdddaennaaannndccceebbfbbbdncccca..aa..","........abddddabnnnannccccccibaaabbibccciiaacca.","........abbdadaabnnaabbccccccaa..aaabbcnddbccdba","........aeddaaaaaaaaabbbcccnnna.....abnnddccbiia",".........amda........abbbcnbbbea.....afbbdcbiiia","..........aaa.........abbdnbbbea......abbbbiiia.",".......................abnbibbnda......abbiiia..","........................anbciicca.......aiiaa...",".........................abccccca........aa.....",".........................abbccnna...............","..........................abibddaaa.............","..........................aibddcccca............","...........................abbccccca............","...........................anbcciiia............","............................abiiiia.............","............................aiiiaa..............",".............................aaa................"] };
+  const ROCKET = shapes(38, 17, [['r', 6, 3, 21, 11, 'a'], ['e', 27, 8.5, 8, 5.5, 'a'], ['e', 33, 8.5, 4, 3.2, 'r'],
+    ['g', ['rr....', 'rrrr..', 'rrrrrr'], 5, 0], ['g', ['rrrrrr', 'rrrr..', 'rr....'], 5, 14], ['r', 2, 5, 4, 7, 'k'],
+    ['o', 21, 8.5, 3.5, 3.5, 'k', 1.2], ['e', 21, 8.5, 2.4, 2.4, 'w'], ['r', 12, 3, 2, 11, 'r']]);
+  const METEOR = shapes(12, 11, [['e', 6, 5.5, 5.5, 5, 'a'], ['e', 4, 4, 1.5, 1.3, 'd'], ['e', 8, 7, 1.3, 1.1, 'd'], ['p', [[7, 3], [3, 7]], 'd']]);
+  // A lit sphere (light from the top-left), banded for gas giants, cached as a fine-pixel canvas.
+  const PLANETS = {};
+  function planet(key, R, cols, bands, ring) {
+    if (PLANETS[key]) return PLANETS[key];
+    const pad = ring ? Math.ceil(R * 0.95) : 1, w = 2 * (R + pad), h = 2 * R + 2;
+    const cv = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = cv.getContext('2d');
+    const cx = w / 2, cy = h / 2, L = [-0.55, -0.5, 0.67];
+    const ringPts = front => {
+      for (let a = 0; a < Math.PI * 2; a += 0.01) {
+        const sn = Math.sin(a); if ((sn > 0) !== front) continue;
+        for (let d = 0; d < 3; d++) {
+          const rx = R * 1.75 + d, ry = R * 0.42 + d * 0.3, px = Math.cos(a) * rx, py = sn * ry, tilt = -0.22;
+          g.fillStyle = d === 1 ? ring[1] : ring[0];
+          g.fillRect(Math.round(cx + px * Math.cos(tilt) - py * Math.sin(tilt)), Math.round(cy + px * Math.sin(tilt) + py * Math.cos(tilt)), 1, 1);
         }
-        rect(c, cx - 1, cy - 1, 3, 2, '#fff8e1'); rect(c, cx, cy - 1, 1, 1, '#ffffff');
       }
-    } },
-    { name: 'The void', draw(c, t, VH, up) {
-      rect(c, 0, 0, W, VH, '#000000');
-      for (let i = 0; i < 6; i++) if (every(t + i * 977, 1700, 5) === 0) rect(c, Math.floor(hash(i + 900) * W), Math.floor(hash(i + 950) * VH), 1, 1, '#2a2a2a');
-    } },
-  ];
-  function drawSky(c, t) {
-    const VH = H + TOP + BOT, up = -camY;
-    const b = Math.min(SKY.length - 1, Math.floor(altitude() / FLIGHT.BIOME_M));
-    if (b !== biome) { prevBiome = biome; biome = b; wipeAt = t; }
-    const k = Math.min(1, (t - wipeAt) / FLIGHT.WIPE_MS);
+    };
+    if (ring) ringPts(false);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d2 = dx * dx + dy * dy;
+      if (d2 > R * R) continue;
+      const nz = Math.sqrt(R * R - d2) / R, lit = (dx / R) * L[0] + (dy / R) * L[1] + nz * L[2];
+      const base = bands ? cols[Math.floor((dy / R + 1) * bands) % cols.length] : cols[0], r = ramp(base);
+      g.fillStyle = d2 > (R - 1.2) ** 2 ? r.o : lit < 0.05 ? r.o : lit < 0.38 ? r.d : lit < 0.86 ? r.b : r.l;
+      g.fillRect(x, y, 1, 1);
+    }
+    if (ring) ringPts(true);
+    return (PLANETS[key] = cv);
+  }
+  // Draw a fine-pixel canvas centred at (x, y) logical, rotated by ang (nearest neighbour keeps it pixelated).
+  function spin(c, cv, x, y, ang) {
+    c.save(); c.imageSmoothingEnabled = false; c.translate(snap(x), snap(y)); c.rotate(ang);
+    c.drawImage(cv, -cv.width * HALF / 2, -cv.height * HALF / 2, cv.width * HALF, cv.height * HALF); c.restore();
+  }
+
+  /* Paint the sky as seen with the middle of the screen at `metres` up (for tools and tests).
+   * canvas: W*SCALE wide; its height sets how many rows are shown. */
+  function renderSky(canvas, metres, t = 0, night = false) {
+    const keep = [camY, TOP, BOT], rows = Math.round(canvas.height / SCALE);
+    TOP = rows - H; BOT = 0; camY = -(metres * FLIGHT.PX_PER_M + rows * 0.45);
+    try { drawSky(canvas.getContext("2d"), t, night); } finally { [camY, TOP, BOT] = keep; }
+  }
+  // night: the low sky is dark navy with stars, matching the room's night look.
+  function drawSky(c, t, night) {
+    const VH = H + TOP + BOT, up = -camY, ppm = FLIGHT.PX_PER_M;
+    const rowAlt = y => Math.max(0, (up - y) / ppm);
+    // Where something at altitude A (metres) sits on screen, at depth p (1 = moves with the camera).
+    const at = (A, p) => VH * 0.45 + (up - A * ppm - VH * 0.45) * p;
+    const near = (y, m = 50) => y > -m && y < VH + m;
     c.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    if (k < 1) SKY[prevBiome].draw(c, t, VH, up);
-    // Pixel wipe: the new background drops in from the top in 4-pixel steps.
-    const rows = k < 1 ? Math.floor(k * VH / 4) * 4 : VH;
-    c.save(); c.beginPath(); c.rect(0, 0, W, rows); c.clip();
-    SKY[biome].draw(c, t, VH, up);
-    c.restore();
+    c.imageSmoothingEnabled = false;
+    // 1. The air: one colour per logical row, from its own altitude.
+    const NIGHT = [18, 24, 62];
+    for (let y = 0; y < VH; y++) {
+      const m = rowAlt(y), k = night ? 0.88 * (1 - smooth(320, 520, m)) : 0;
+      const [r, g, b] = skyRGB(m).map((v, i) => Math.round(v + (NIGHT[i] - v) * k));
+      c.fillStyle = `rgb(${r},${g},${b})`; c.fillRect(0, y, W, 1);
+    }
+    // 2. Stars come out as the air thins, three depths, and go out again at the edge of the void.
+    const starA = m => (night ? Math.max(0.75, smooth(290, 450, m)) : smooth(290, 450, m)) * (1 - smooth(830, 900, m));
+    [[46, 0.08, ['#ffffff', '#b3e5fc']], [32, 0.16, ['#ffffff', '#fff59d', '#ffcdd2']], [12, 0.3, ['#ffffff']]].forEach(([n, p, cols], L) => {
+      for (let i = 0; i < n; i++) {
+        const s = i + L * 100, x = Math.floor(hash(s) * W), y = Math.floor(wrap(hash(s + 50) * VH * 3 + up * p, VH));
+        const a = starA(rowAlt(y)) * (0.45 + 0.55 * ease(t, 1300 + hash(s + 7) * 2600, hash(s + 9)));
+        if (a < 0.04) continue;
+        c.globalAlpha = a; rect(c, x, y, 1, 1, cols[i % cols.length]);
+        if (L === 2 && a > 0.75) { c.globalAlpha = a - 0.6; rect(c, x - 1, y, 3, 1, '#ffffff'); rect(c, x, y - 1, 1, 3, '#ffffff'); }
+      }
+    });
+    c.globalAlpha = 1;
+    // Deep-space nebula glow, far behind everything.
+    const neb = at(760, 0.2);
+    if (near(neb, 80)) {
+      const a = smooth(560, 700, rowAlt(neb)) * (1 - smooth(840, 900, rowAlt(neb)));
+      if (a > 0.01) {
+        const gr = c.createRadialGradient(26, neb, 2, 26, neb, 46);
+        gr.addColorStop(0, `rgba(149,94,190,${0.28 * a})`); gr.addColorStop(0.6, `rgba(70,60,150,${0.12 * a})`); gr.addColorStop(1, 'rgba(20,20,60,0)');
+        c.fillStyle = gr; c.fillRect(0, neb - 50, W, 100);
+      }
+    }
+    // 3. Galaxies, slowly turning (~830 m, very far).
+    for (const [gx, A, r, dir, cA, cB] of [[22, 830, 13, 1, '#ce93d8', '#f48fb1'], [60, 800, 9, -1, '#90caf9', '#b39ddb']]) {
+      const cy = at(A, 0.25); if (!near(cy)) continue;
+      c.globalAlpha = 1 - smooth(850, 905, rowAlt(cy));
+      const gl = c.createRadialGradient(gx, cy, 0, gx, cy, r * 1.3);
+      gl.addColorStop(0, 'rgba(255,240,220,.35)'); gl.addColorStop(1, 'rgba(255,240,220,0)'); c.fillStyle = gl; c.fillRect(gx - r * 1.4, cy - r * 1.4, r * 2.8, r * 2.8);
+      for (let i = 0; i < 120; i++) {
+        const arm = i % 2, d = (i / 120) * r, ang = d * 0.5 + arm * Math.PI + dir * t / 6000;
+        rect(c, Math.round(gx + Math.cos(ang) * d * 1.4), Math.round(cy + Math.sin(ang) * d * 0.62), 1, 1, i % 3 ? cA : cB);
+      }
+      rect(c, gx - 1, cy - 1, 3, 2, '#fff8e1');
+    }
+    c.globalAlpha = 1;
+    // 4. Planets (~760 m, far): a ringed giant with a moon on an orbit, and a small red world.
+    const py = at(760, 0.45);
+    if (near(py, 60)) {
+      const giant = planet('giant', 20, ['#ff9f43', '#f08a2c', '#ffb866', '#e57a24'], 7, ['#ffe0b2', '#c9a77c']);
+      const mo = t / 5200, mx = 56 + Math.cos(mo) * 22, my = py + Math.sin(mo) * 6, behind = Math.sin(mo) < 0;
+      const moon = planet('moon', 4, ['#b0bec5']);
+      if (behind) stamp(c, moon, mx - 2, my - 2);
+      stamp(c, giant, 56 - giant.width * HALF / 2, py - giant.height * HALF / 2);
+      if (!behind) stamp(c, moon, mx - 2, my - 2);
+      if (every(t, 2400, 6) === 0) { c.globalAlpha = 0.7; rect(c, 56 - 15 + (t % 2400) / 2400 * 8, py + 3, 1, 1, '#ffffff'); c.globalAlpha = 1; }  // ring glint
+      const red = planet('red', 6, ['#e5534b']);
+      stamp(c, red, 14 - 3, at(735, 0.4) - 3);
+    }
+    // 5. Meteor (~680 m): streaks across every few seconds, the rock tumbling at the head of its trail.
+    const mY = at(680, 0.9);
+    if (near(mY, 60)) {
+      const k = (t % 3400) / 3400, mx = W + 14 - k * (W + 50), my = mY - 22 + k * 40, rock = sprite('meteor', METEOR, { a: '#7a5a48', d: '#4e342e' });
+      for (let i = 1; i < 26; i++) {
+        const f = i / 26; c.globalAlpha = (1 - f) * 0.95;
+        rect(c, Math.round(mx + i * 1.2), Math.round(my - i * 0.9), i < 6 ? 2 : 1, i < 9 ? 2 : 1, f < 0.2 ? '#fffde7' : f < 0.45 ? '#ffd54f' : f < 0.7 ? '#ff9f43' : '#e5534b');
+      }
+      c.globalAlpha = 0.35; disc(c, Math.round(mx), Math.round(my), 4, '#ffb74d'); c.globalAlpha = 1;
+      spin(c, rock, mx, my, t / 180);
+    }
+    // 6. The dead astronaut (~600 m): tumbling slowly end over end, drifting, his snapped tether trailing.
+    const aY = at(600, 0.75);
+    if (near(aY, 60)) {
+      const ax = 40 + Math.sin(t / 5200) * 18, ay = aY + Math.sin(t / 2300) * 3;
+      spin(c, sprite('astronaut', ASTRONAUT.rows, Object.fromEntries(Object.entries(ASTRONAUT.pal).map(([k, v]) => [k, '=' + v]))), ax, ay, t / 7000);
+    }
+    // 7. Rocket (~420 m): crosses the frame on a gentle climb, flame flickering, leaving puffs of smoke.
+    const rY = at(420, 0.9);
+    if (near(rY, 50)) {
+      const k = (t % 7000) / 7000, rx = -24 + k * (W + 48), ry = rY + 8 - k * 16 + Math.sin(t / 260) * 0.5;
+      for (let i = 1; i <= 6; i++) {                            // smoke left behind, fading and spreading
+        const age = i / 6, sx = rx - 10 - i * 6, sy = ry + 1 + i * 2.6 + Math.sin(i * 1.7 + t / 500);
+        c.globalAlpha = 0.5 * (1 - age); disc(c, Math.round(sx), Math.round(sy), 1 + Math.round(age * 2.5), '#cfd8dc');
+      }
+      c.globalAlpha = 1;
+      const fl = every(t, 70, 3), rk = sprite('rocket', ROCKET, { a: '#eceff1', r: '#e53935', k: '#78909c', w: '=#4fc3f7' });
+      c.save(); c.translate(snap(rx), snap(ry)); c.rotate(-0.12);
+      rect(c, -12 - fl * 2, -2, 4 + fl * 2, 4, '#ff7043'); rect(c, -10 - fl, -1, 3 + fl, 2, '#ffd54f'); rect(c, -8, -0.5, 1, 1, '#fffde7');
+      stamp(c, rk, -9.5, -4.5); c.restore();
+    }
+    // 8. Clouds (40-340 m): world-anchored layers at different depths, drifting; the higher
+    //    they are, the thinner, more transparent and more broken apart.
+    for (let i = 0; i < 30; i++) {
+      const A = 40 + hash(i + 300) * 300 + (i % 3) * 8, p = [0.7, 0.85, 1, 1.15][i % 4], y = at(A, p);
+      if (!near(y, 20)) continue;
+      const w = Math.round(14 + hash(i + 400) * 22 * p), brk = smooth(230, 335, A);
+      const x = wrap(hash(i + 500) * W * 2 + t * (0.0025 + p * 0.002), W + w + 30) - w - 15;
+      c.globalAlpha = (1 - smooth(300, 345, A)) * (0.55 + 0.45 * p) * smooth(25, 70, A) * (1 - brk * 0.35) * (night ? 0.3 : 1);
+      if (c.globalAlpha > 0.03) puffCloud(c, x, Math.round(y), w, brk, i * 31);
+    }
+    c.globalAlpha = 1;
+    // 9. Birds near the ground, flapping (they sleep at night).
+    for (let i = 0; i < (night ? 0 : 3); i++) {
+      const y = at(30 + i * 18, 1); if (!near(y)) continue;
+      const x = wrap(t * 0.01 + i * 23, W + 20) - 10, f = every(t + i * 130, 200);
+      rect(c, x, y + f, 1, 1, '#37474f'); rect(c, x + 1, y + 1, 1, 1, '#37474f'); rect(c, x + 2, y + f, 1, 1, '#37474f');
+    }
   }
 
   /* ---------- Details for the extra rows above each scene ----------
@@ -2052,7 +2148,89 @@ LU.Sprite = (function () {
    * only appear when the band is tall enough for them. */
   // Where hanging things end: low enough to show below the floating header on a tall screen.
   const hang = () => Math.max(-TOP + 8, Math.round(-TOP * 0.45));
-  function ceiling(c, dark, trim) { rect(c, 0, -TOP, W, 2, dark); rect(c, 0, -TOP + 2, W, 1, trim); }
+  function ceiling(c, dark, trim) { rect(c, 0, -TOP, W, 2, dark); rect(c, 0, -TOP + 2, W, 1, trim); ceilCols = { dark, trim }; }
+
+  /* ---------- Breaking the ceiling ----------
+   * Thrown out through the top, Buddy smashes a hole in the ceiling. The hole, its cracks and
+   * the falling debris follow the room's theme: the colours come from that room's ceiling()
+   * (day or night) and the material from CEIL_MAT. The sky shows through the hole (the page
+   * paints the sky behind the room while a hole is open), and it is patched up a few seconds
+   * after he is back on his feet. Rooms without a ceiling (outdoor) have nothing to break. */
+  const CEIL_MAT = { home: 'plaster', bedroom: 'plaster', livingroom: 'plaster', library: 'wood', office: 'tile', kitchen: 'tile',
+    studio: 'wood', gym: 'concrete', zen: 'paper', musicroom: 'foam' };
+  const CEIL_FX = {   // per material: debris count, gravity, piece size [w, h], shake, dust colour (null = none)
+    plaster: { n: 1, g: 0.11, size: [[1, 1], [2, 1], [2, 2]], shake: 2.5, dust: '#f3ece0' },
+    wood: { n: 0.8, g: 0.12, size: [[3, 1], [2, 1], [1, 3]], shake: 2.5, dust: null, spin: true },
+    tile: { n: 0.7, g: 0.12, size: [[2, 2], [3, 1]], shake: 2, dust: '#e0e6ea', spin: true },
+    glass: { n: 1.1, g: 0.13, size: [[1, 2], [2, 1], [1, 1]], shake: 1.5, dust: null, glint: '#ffffff', spin: true },
+    concrete: { n: 1, g: 0.14, size: [[2, 2], [3, 2], [1, 1]], shake: 4, dust: '#b0b6ba' },
+    paper: { n: 0.9, g: 0.02, size: [[2, 1], [3, 2], [1, 1]], shake: 1, dust: null, sway: true, life: 120 },
+    foam: { n: 0.9, g: 0.03, size: [[2, 2], [1, 1]], shake: 1, dust: null, sway: true, life: 100 },
+  };
+  let ceilCols = null, ceilScene = '', holes = [], repairAt = 0, nowT = 0;
+  const ceilMat = x => (ceilScene === 'studio' && x > 20 && x < 60 ? 'glass' : CEIL_MAT[ceilScene] || 'plaster');
+  function breakCeiling(x, speed) {
+    if (!TOP || !ceilCols) return;                                   // open sky: nothing to break
+    const mat = ceilMat(x), fx = CEIL_FX[mat], seed = Math.floor(Math.random() * 1000);
+    const w = Math.min(28, 14 + speed * 0.8);
+    const cracks = [];                                               // a few cracks running out from the hole
+    for (let k = 0; k < 4; k++) {
+      const dir = k % 2 ? 1 : -1, down = k > 1, pts = [];
+      let cx = x + dir * w * 0.45, cy = -TOP + (down ? 3 : 1);
+      for (let i = 0; i < (down ? 12 : 6) + (hash(seed + k) * (down ? 14 : 8) | 0); i++) {
+        if (down) { cy += 1; cx += hash(seed + k * 9 + i) < 0.5 ? dir : 0; } else { cx += dir; cy += hash(seed + k * 7 + i) < 0.3 ? 1 : 0; }
+        pts.push([Math.round(cx), Math.min(-TOP + 2 + (down ? 30 : 3), Math.round(cy))]);
+      }
+      cracks.push(pts);
+    }
+    holes.push({ x, w, t0: nowT, seed, cracks, mat });
+    if (holes.length > 3) holes.shift();
+    repairAt = 0;
+    // Debris in this room's colours, thrown up a little then falling into the room.
+    const r = ramp(ceilCols.dark), tr = ramp(ceilCols.trim);
+    const cols = mat === 'glass' ? ['#bbdefb', '#e3f2fd', '#90caf9'] : mat === 'paper' ? ['#fffde7', '#f5f0dc', ceilCols.trim]
+      : [ceilCols.dark, r.d, ceilCols.trim, tr.d];
+    const n = Math.round(Math.min(46, 14 + speed * 2.5) * fx.n);
+    for (let i = 0; i < n; i++) {
+      const [pw, ph] = fx.size[i % fx.size.length];
+      particles.push({ x: x + (Math.random() - 0.5) * w, y: -TOP + 1 + Math.random() * 3, vx: (Math.random() - 0.5) * 1.6, vy: -Math.random() * 1.2 + 0.2,
+        g: fx.g, life: (fx.life || 70) + Math.random() * 40, w: pw, h: ph, c: cols[i % cols.length], c2: fx.glint, spin: fx.spin && i % 2,
+        sway: fx.sway ? Math.random() * 6 : 0, fade: 20 });
+    }
+    if (fx.dust) for (let i = 0; i < 16; i++) {                      // a puff of dust from the hole
+      particles.push({ x: x + (Math.random() - 0.5) * w * 1.2, y: -TOP + 2 + Math.random() * 3, vx: (Math.random() - 0.5) * 0.7, vy: Math.random() * 0.4,
+        g: 0.004, life: 40 + Math.random() * 30, s: Math.random() < 0.4 ? 2 : 1, c: fx.dust, fade: 30 });
+    }
+    shake = Math.min(6, shake + fx.shake);
+    emit('smash', mat);
+  }
+  // Cut the holes out of the room canvas (after the room is painted), with torn edges and cracks.
+  function carveCeiling(c, t) {
+    if (!holes.length) return;
+    if (!rag && !repairAt) repairAt = t + 3500;                      // back on his feet: patch it up soon
+    if (rag) repairAt = 0;
+    if (repairAt && t > repairAt) {                                  // patched: a little puff where each hole was
+      for (const h of holes) for (let i = 0; i < 10; i++) particles.push({ x: h.x + (Math.random() - 0.5) * h.w, y: -TOP + 2, vx: (Math.random() - 0.5) * 0.5, vy: Math.random() * 0.3, life: 30, c: '#f5f5f5', fade: 20 });
+      holes = []; repairAt = 0; return;
+    }
+    if (!TOP || !ceilCols) return;
+    const edge = ramp(ceilCols.dark).o, crack = ramp(ceilCols.dark).d;
+    for (const h of holes) {
+      const half = (h.w / 2) * Math.min(1, (t - h.t0) / 120);        // bursts open over 120 ms
+      if (half < 1) continue;
+      for (const pts of h.cracks) for (const [x, y] of pts) if (Math.abs(x - h.x) > half) rect(c, x, y, 1, 1, crack);
+      for (let x = Math.floor(h.x - half); x <= Math.ceil(h.x + half); x++) {
+        const dx = Math.abs(x + 0.5 - h.x) / half, j = hash(h.seed + x);
+        // A jagged crater: deepest in the middle (it reaches below the floating header), ragged rim.
+        const depth = dx > 1 ? 0 : Math.round(Math.sqrt(1 - dx * dx) * half * 1.25 + 2 + j * 3);
+        if (depth <= 0) continue;
+        c.clearRect(x, -TOP, 1, depth);
+        rect(c, x, -TOP + depth, 1, 1, edge);                         // torn edge
+        rect(c, x, -TOP + depth + 1, 1, 1, crack);
+        if (j > 0.72) rect(c, x, -TOP + depth + 1, 1, 1, j > 0.86 ? ceilCols.trim : edge);   // bits left hanging
+      }
+    }
+  }
   function hangLamp(c, x, len, shade, glow) {
     const y = -TOP + 3;
     rect(c, x, y, 1, len, '#5d4037');
@@ -2114,7 +2292,7 @@ LU.Sprite = (function () {
     studio(c, t, e) {
       const wall = e.night ? '#33304a' : '#fbf7f0';
       rect(c, 20, 0, 40, 4, wall);                              // the skylight moves up to the ceiling
-      rect(c, 0, -TOP, W, 3, '#8d6e63');
+      rect(c, 0, -TOP, W, 3, '#8d6e63'); ceilCols = { dark: '#8d6e63', trim: '#6d4c41' };
       rect(c, 20, -TOP, 40, 3, '#90caf9'); rect(c, 20, -TOP + 3, 40, 1, '#8d6e63');
       c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(22, -TOP + 4, 36, TOP + 4);
       if (TOP >= 12) stringLights(c, t, Math.max(-TOP + 7, hang() - 4), ['#ef5350', '#ffca28', '#42a5f5', '#66bb6a']);
@@ -2246,8 +2424,10 @@ LU.Sprite = (function () {
       SCENES[anim.scene](rctx, t, env);
       extendUp(anim.scene, night);
       extendDown();
+      nowT = t; ceilCols = null; ceilScene = anim.scene;
       if (TOP && SCENE_DECO[anim.scene]) SCENE_DECO[anim.scene](rctx, t, env);
       if (night && anim.scene !== 'bedroom') { rctx.fillStyle = 'rgba(20,10,50,.15)'; rctx.fillRect(0, -TOP, W, H + TOP + BOT); }
+      carveCeiling(rctx, t);
       // Hand the floor's last row to the page, which continues it down behind the rest of Home.
       const fk = anim.scene + night;
       if (fk !== floorKey) {
@@ -2265,7 +2445,7 @@ LU.Sprite = (function () {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, cvs.width, cvs.height);
       const cam = Math.round(camY);
-      if (cam < 0) drawSky(ctx, t);
+      if (cam < 0 || holes.length) drawSky(ctx, t, night);          // the sky also shows through a broken ceiling
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(rcvs, sx * SCALE, (sy - cam) * SCALE);
       ctx.setTransform(SCALE, 0, 0, SCALE, sx * SCALE, (TOP - cam + sy) * SCALE);
@@ -2278,7 +2458,7 @@ LU.Sprite = (function () {
       trackHead(cam);
       // The altitude counter (shown by the page) changes once per whole meter.
       const m = rag && rag.pts.pelvis.y < -TOP ? Math.floor(altitude()) : null;
-      if (m !== lastMeters) { lastMeters = m; emit('altitude', m == null ? null : { m, zone: SKY[Math.min(SKY.length - 1, Math.floor(m / FLIGHT.BIOME_M))].name }); }
+      if (m !== lastMeters) { lastMeters = m; emit('altitude', m == null ? null : { m, zone: zoneAt(m) }); }
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -2361,7 +2541,7 @@ LU.Sprite = (function () {
     // Wardrobe: the item list, what Buddy wears, and a picture of him in any outfit.
     items: () => ITEMS.map(({ id, slot, cat, name, price }) => ({ id, slot, cat, name, price })),
     // Inventory previews (tools/asset-sheet.html): categories, room objects and icons.
-    CATEGORIES, props: () => PROPS.map(({ id, cat, name }) => ({ id, cat, name })), renderItem, renderProp, renderScene, ramp,
+    CATEGORIES, props: () => PROPS.map(({ id, cat, name }) => ({ id, cat, name })), renderItem, renderProp, renderScene, renderSky, zoneAt, smashCeiling: breakCeiling, ramp,
     setOutfit,
     renderOutfit,
     defaultFace: name => ANIMS[resolve(name)].face,
