@@ -49,6 +49,7 @@
   const pendingCount = () => state.entries.filter(e => e.pendingAi).length;
 
   /* ---------------- Rendering ---------------- */
+  let tumble = null;                     // Buddy thrown around: see say() under Ragdoll reactions
   function renderCharacter() {
     const cs = G.characterState(state);
     LU.Sprite.setOutfit(state.wardrobe && state.wardrobe.wear);
@@ -57,9 +58,11 @@
       ? `Showing off every move — ${cs.caption}`
       : `${LU.Sprite.label(cs.pose)}${cs.face === 'auto' ? '' : ' · ' + (FACE_NAMES[cs.face] || cs.face)} — ${cs.caption}`;
     $('#status').classList.toggle('alert', cs.alert);
-    $('#bubble').textContent = cs.say || '';
-    $('#bubble').hidden = !cs.say;
-    placeBubble();
+    if (!tumble) {                                             // while he's thrown around he only shouts about that
+      $('#bubble').textContent = cs.say || '';
+      $('#bubble').hidden = !cs.say;
+      placeBubble();
+    }
     $('#charName').textContent = state.name;
   }
 
@@ -995,14 +998,22 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     land: ['Ow… my diaper.', 'Everything is spinning…', 'Did I level up?', 'I saw stars. Literally.'],
     getup: ["I'm okay!", 'Again! Again!', 'Ta-da!', 'Totally meant to do that.'],
     launch: ['To infinity!', 'Bye-bye ceiling!', 'I believe I can fly!', 'Houston, we have a problem!'],
+    fly: ['Wheeee!', "I'm flying!", 'Look, no hands!', 'So high!', 'Is that a bird?', 'Weeeee!', 'Up up and away!', 'I can see my house!'],
   };
   const pick = a => a[Math.floor(Math.random() * a.length)];
+  // From the moment he's grabbed until he is back on his feet, the bubble only shows his
+  // flying / falling lines (a new flying line every few seconds); the journal reply comes back
+  // once he has got up. 'fly' while held or in the air, 'down' after he lands, null otherwise.
   let sayTimer;
   function say(text, ms = 2200) {
     clearTimeout(sayTimer);
     $('#bubble').textContent = text; $('#bubble').hidden = false;
     placeBubble();
-    sayTimer = setTimeout(renderCharacter, ms);
+    sayTimer = setTimeout(() => {
+      if (tumble === 'fly') say(pick(SAY.fly), 2600);
+      else if (tumble === 'down') say(pick(SAY.land), 3000);
+      else renderCharacter();
+    }, ms);
   }
   // The speech bubble sits just above Buddy's head (the sprite reports where it is), its tail
   // pointing at him. It never rises into the header.
@@ -1019,7 +1030,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   if ('ResizeObserver' in window) new ResizeObserver(placeBubble).observe($('#bubble'));
   LU.Sprite.on((type, v) => {
     if (type === 'head') { head = v; placeBubble(); return; }
-    if (type === 'grab') { LU.Sfx.play('grab'); buzz(15); say(pick(SAY.grab)); }
+    if (type === 'grab') { tumble = 'fly'; LU.Sfx.play('grab'); buzz(15); say(pick(SAY.grab)); }
     else if (type === 'throw') { LU.Sfx.play('throw', v); if (v > 2.5) say(pick(SAY.throw)); }
     else if (type === 'bonk') { LU.Sfx.play('bonk', v); buzz(Math.min(60, 10 + v * 8)); }
     else if (type === 'smash') { LU.Sfx.play('bonk', v === 'paper' || v === 'foam' ? 2 : 6); buzz(60); }   // broke through the ceiling
@@ -1030,8 +1041,8 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
       $('#altMeter').hidden = !v;
       if (v) { $('#altM').textContent = v.m; $('#altZone').textContent = v.zone; }
     }
-    else if (type === 'land') { LU.Sfx.play('dizzy'); say(pick(SAY.land), 3000); }
-    else if (type === 'getup') { LU.Sfx.play('getUp'); say(pick(SAY.getup)); }
+    else if (type === 'land') { tumble = 'down'; LU.Sfx.play('dizzy'); say(pick(SAY.land), 3000); }
+    else if (type === 'getup') { tumble = null; LU.Sfx.play('getUp'); say(pick(SAY.getup)); }
   });
 
   /* ---------------- Boot ---------------- */

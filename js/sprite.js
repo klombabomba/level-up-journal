@@ -22,6 +22,11 @@
 LU.Sprite = (function () {
   const W = 80, H = 56, FLOOR = 46;
   const SCALE = 2, HALF = 1 / SCALE;
+  // Home shows a little more than the room: SIDE extra columns of wall and floor on each side.
+  // Room coordinates stay 0..W; backgrounds paint from X0 to X1 (VW wide), and Buddy's walls are X0 / X1.
+  const SIDE = 8, VW = W + 2 * SIDE, X0 = -SIDE, X1 = W + SIDE;
+  // First x of a repeating pattern (start a, step s) at or left of X0, so it lines up with the room's.
+  const from = (a, s) => a - s * Math.ceil((a - X0) / s);
 
   // Palette sampled from the reference character (+ a few prop colours).
   const PAL = {
@@ -826,32 +831,32 @@ LU.Sprite = (function () {
   // Walls get a faint texture and soft shading, the rail a highlight, the floor planks
   // with staggered seams and wood grain, and a shadow where wall meets floor. All in half pixels.
   function room(ctx, wall, rail, floor, floorLine) {
-    rect(ctx, 0, 0, W, H, wall);
-    speckle(ctx, 0, 0, W, FLOOR - 16, 'rgba(0,0,0,.05)', 0.05, 1);
-    speckle(ctx, 0, 0, W, FLOOR - 16, 'rgba(255,255,255,.07)', 0.04, 7);
-    fade(ctx, 0, 0, W, 6, 'rgba(0,0,0,A)', 0.10);                           // ceiling shadow
+    rect(ctx, X0, 0, VW, H, wall);
+    speckle(ctx, X0, 0, VW, FLOOR - 16, 'rgba(0,0,0,.05)', 0.05, 1);
+    speckle(ctx, X0, 0, VW, FLOOR - 16, 'rgba(255,255,255,.07)', 0.04, 7);
+    fade(ctx, X0, 0, VW, 6, 'rgba(0,0,0,A)', 0.10);                           // ceiling shadow
     // wainscot under the rail: panels with a lit top edge and a dark bottom edge
-    fine(ctx, 0, FLOOR - 15, W, 15, 'rgba(0,0,0,.05)');
-    for (let x = 2; x < W; x += 13) {
+    fine(ctx, X0, FLOOR - 15, VW, 15, 'rgba(0,0,0,.05)');
+    for (let x = from(2, 13); x < X1; x += 13) {
       fine(ctx, x, FLOOR - 12, 10, HALF, 'rgba(0,0,0,.10)'); fine(ctx, x, FLOOR - 12, HALF, 9, 'rgba(0,0,0,.10)');
       fine(ctx, x, FLOOR - 3 - HALF, 10, HALF, 'rgba(255,255,255,.18)'); fine(ctx, x + 10 - HALF, FLOOR - 12, HALF, 9, 'rgba(255,255,255,.18)');
     }
-    rect(ctx, 0, FLOOR - 16, W, 1, rail);
-    fine(ctx, 0, FLOOR - 16, W, HALF, 'rgba(255,255,255,.35)'); fine(ctx, 0, FLOOR - 15, W, HALF, 'rgba(0,0,0,.15)');
+    rect(ctx, X0, FLOOR - 16, VW, 1, rail);
+    fine(ctx, X0, FLOOR - 16, VW, HALF, 'rgba(255,255,255,.35)'); fine(ctx, X0, FLOOR - 15, VW, HALF, 'rgba(0,0,0,.15)');
     // floor planks
-    rect(ctx, 0, FLOOR, W, H - FLOOR, floor);
+    rect(ctx, X0, FLOOR, VW, H - FLOOR, floor);
     // The last row (y 55) is stretched down behind the diary: it only gets the plank seams,
     // which become long boards there, never a horizontal seam or speckles.
     for (let r = 0, y = FLOOR + 1; y < H; r++, y += 3) {
-      if (y + 3 < H) fine(ctx, 0, y + 3 - HALF, W, HALF, 'rgba(0,0,0,.12)');
-      for (let x = (r % 2) * 9 + 4; x < W; x += 18) fine(ctx, x, y, HALF, Math.min(3 - HALF, H - y), 'rgba(0,0,0,.16)');
+      if (y + 3 < H) fine(ctx, X0, y + 3 - HALF, VW, HALF, 'rgba(0,0,0,.12)');
+      for (let x = from((r % 2) * 9 + 4, 18); x < X1; x += 18) fine(ctx, x, y, HALF, Math.min(3 - HALF, H - y), 'rgba(0,0,0,.16)');
     }
-    speckle(ctx, 0, FLOOR + 1, W, H - FLOOR - 2, 'rgba(0,0,0,.08)', 0.07, 3);
-    speckle(ctx, 0, FLOOR + 1, W, H - FLOOR - 2, 'rgba(255,255,255,.10)', 0.04, 9);
-    rect(ctx, 0, FLOOR, W, 1, floorLine);
-    fade(ctx, 0, FLOOR + 1, W, 3, 'rgba(0,0,0,A)', 0.18);                  // wall shadow on the floor
+    speckle(ctx, X0, FLOOR + 1, VW, H - FLOOR - 2, 'rgba(0,0,0,.08)', 0.07, 3);
+    speckle(ctx, X0, FLOOR + 1, VW, H - FLOOR - 2, 'rgba(255,255,255,.10)', 0.04, 9);
+    rect(ctx, X0, FLOOR, VW, 1, floorLine);
+    fade(ctx, X0, FLOOR + 1, VW, 3, 'rgba(0,0,0,A)', 0.18);                  // wall shadow on the floor
     // skirting board
-    fine(ctx, 0, FLOOR - 1 - HALF, W, 1 + HALF, floorLine); fine(ctx, 0, FLOOR - 1 - HALF, W, HALF, 'rgba(255,255,255,.25)');
+    fine(ctx, X0, FLOOR - 1 - HALF, VW, 1 + HALF, floorLine); fine(ctx, X0, FLOOR - 1 - HALF, VW, HALF, 'rgba(255,255,255,.25)');
   }
   function windowFrame(ctx, x, y, w, h, night, frame = '#8b5524') {
     rect(ctx, x, y, w, h, frame);
@@ -1198,9 +1203,9 @@ LU.Sprite = (function () {
     outdoor(ctx, t, e) {
       const n = e.night, sp = e.speed || 0;
       const sky = n ? ['#141a3d', '#1a2149', '#1f2756', '#262e63', '#2c3570', '#3a4486'] : ['#62b8ec', '#6ec0ef', '#7cc7f1', '#88cdf3', '#a5daf6', '#c4e8f8'];
-      sky.forEach((c, i) => rect(ctx, 0, i * 6, W, 6, c));
+      sky.forEach((c, i) => rect(ctx, X0, i * 6, VW, 6, c));
       if (n) {
-        for (let i = 0; i < 12; i++) fine(ctx, (i * 23) % 78 + 1, (i * 11) % 26 + 1, every(t + i * 400, 700) ? 1 : HALF, every(t + i * 400, 700) ? 1 : HALF, '#fff');
+        for (let i = 0; i < 14; i++) fine(ctx, (i * 23) % 94 + X0 + 1, (i * 11) % 26 + 1, every(t + i * 400, 700) ? 1 : HALF, every(t + i * 400, 700) ? 1 : HALF, '#fff');
         glow(ctx, 67, 8, 9, '255,249,196', 0.08);
         stamp(ctx, sprite('moon', MOON, { a: '#fff9c4', c: '_#fff9c4' }), 64, 5);
       } else {
@@ -1208,34 +1213,34 @@ LU.Sprite = (function () {
         stamp(ctx, sprite('sun', SUN, { a: '#ffd54f' }), 63, 4);
       }
       for (let i = 0; i < 3; i++) {                                           // clouds
-        const x = wrap(i * 31 - t * (0.002 + sp * 0.1), W + 20) - 14;
+        const x = wrap(i * 31 - t * (0.002 + sp * 0.1), VW + 20) - 14 + X0;
         stamp(ctx, sprite('cloud' + n, CLOUD, { a: n ? '#3e4a7a' : '#ffffff' }, { glint: false }), x, 4 + i * 5);
       }
-      for (let x = 0; x < W; x++) {                                           // hills (slow parallax)
+      for (let x = X0; x < X1; x++) {                                         // hills (slow parallax)
         const hx = x + t * sp * 0.2, hy = 30 + Math.round(Math.sin(hx / 9) * 3 + Math.sin(hx / 4.3));
         rect(ctx, x, hy, 1, 40 - hy, n ? '#26442e' : '#8bc581');
         fine(ctx, x, hy, 1, HALF, n ? '#335a3c' : '#a5d69b');
         if (Math.sin(hx / 9) > 0.6) fine(ctx, x, hy + 1.5, 1, 40 - hy, n ? '#22402a' : '#7eb874');
       }
-      rect(ctx, 0, 38, W, H - 38, n ? '#2e5a2a' : '#6abf4b');
-      fine(ctx, 0, 38, W, HALF, n ? '#3f7039' : '#86d466');
-      for (let i = 0; i < 4; i++) {                                           // trees (fast parallax)
-        const x = wrap(i * 24 - t * sp * 0.6, W + 24) - 12;
+      rect(ctx, X0, 38, VW, H - 38, n ? '#2e5a2a' : '#6abf4b');
+      fine(ctx, X0, 38, VW, HALF, n ? '#3f7039' : '#86d466');
+      for (let i = 0; i < 5; i++) {                                           // trees (fast parallax)
+        const x = wrap(i * 24 - t * sp * 0.6, VW + 24) - 12 + X0;
         stamp(ctx, sprite('tree' + n, TREE, n ? { a: '#1b5e20', b: '#236b29', w: '#4e342e' } : { a: '#388e3c', b: '#4caf50', w: '#6d4c41' }), x - 1, 18);
       }
-      for (let i = 0; i < 10; i++) {                                          // grass tufts
-        const x = wrap(i * 9 - t * sp * 0.9, W + 6) - 3;
+      for (let i = 0; i < 12; i++) {                                          // grass tufts
+        const x = wrap(i * 9 - t * sp * 0.9, VW + 6) - 3 + X0;
         fine(ctx, x, 40, HALF, 1, n ? '#3f7039' : '#4e9a35'); fine(ctx, x + 1, 39.5, HALF, 1.5, n ? '#3f7039' : '#4e9a35'); fine(ctx, x + 2, 40, HALF, 1, n ? '#3f7039' : '#4e9a35');
       }
-      rect(ctx, 0, 42, W, 7, n ? '#6d5a48' : '#d9b88a');                       // path
-      fine(ctx, 0, 42, W, HALF, n ? '#806a55' : '#e8cda2'); fine(ctx, 0, 48.5, W, HALF, n ? '#5a4a3a' : '#c4a06f');
-      for (let i = 0; i < 6; i++) {
-        const x = wrap(i * 15 - t * sp, W + 10) - 5;
+      rect(ctx, X0, 42, VW, 7, n ? '#6d5a48' : '#d9b88a');                     // path
+      fine(ctx, X0, 42, VW, HALF, n ? '#806a55' : '#e8cda2'); fine(ctx, X0, 48.5, VW, HALF, n ? '#5a4a3a' : '#c4a06f');
+      for (let i = 0; i < 7; i++) {
+        const x = wrap(i * 15 - t * sp, VW + 10) - 5 + X0;
         box(ctx, x, 44.5 + (i % 2), 3.5, 2, n ? '#5a4a3a' : '#bfa074', { outline: false });
       }
     },
     gym(ctx, t, e) {
-      bricks(ctx, 0, 0, W, FLOOR, '#6f7d87', '#56626b');
+      bricks(ctx, X0, 0, VW, FLOOR, '#6f7d87', '#56626b');
       fine(ctx, 21, 28.5, 38, HALF, 'rgba(0,0,0,.2)');
       box(ctx, 21.5, 3.5, 37, 25, '#90a4ae', { glint: true });                 // mirror
       fine(ctx, 23, 5, 34, 22, '#bcd3de'); fine(ctx, 23, 5, 34, 1, '#d6e6ee');
@@ -1244,10 +1249,10 @@ LU.Sprite = (function () {
       for (let y = 30; y < 45; y += 5) { fine(ctx, 3, y, 12, 1, '#263238'); dumbbell(ctx, 3, y - 2.5); dumbbell(ctx, 9, y - 2.5); }
       box(ctx, 63.5, 7.5, 13, 7, '#ffeb3b', { glint: true });                  // sign
       fine(ctx, 65.5, 9.5, 9, 1, '#3b2a1a'); fine(ctx, 66.5, 11.5, 7, 1, '#3b2a1a');
-      rect(ctx, 0, FLOOR, W, H - FLOOR, '#263238');                            // rubber floor tiles
-      for (let x = 0; x < W; x += 10) fine(ctx, x, FLOOR, HALF, H - FLOOR, '#1c262b');
-      for (let y = FLOOR + 4; y < H - 1; y += 4) fine(ctx, 0, y, W, HALF, '#1c262b');
-      fine(ctx, 0, FLOOR, W, 1, '#37474f'); fade(ctx, 0, FLOOR + 1, W, 3, 'rgba(0,0,0,A)', 0.2);
+      rect(ctx, X0, FLOOR, VW, H - FLOOR, '#263238');                          // rubber floor tiles
+      for (let x = from(0, 10); x < X1; x += 10) fine(ctx, x, FLOOR, HALF, H - FLOOR, '#1c262b');
+      for (let y = FLOOR + 4; y < H - 1; y += 4) fine(ctx, X0, y, VW, HALF, '#1c262b');
+      fine(ctx, X0, FLOOR, VW, 1, '#37474f'); fade(ctx, X0, FLOOR + 1, VW, 3, 'rgba(0,0,0,A)', 0.2);
     },
     zen(ctx, t, e) {
       room(ctx, e.night ? '#2d3b35' : '#e3eadb', e.night ? '#36463f' : '#cfd9c4', '#c8b48e', '#b09a72');
@@ -1266,11 +1271,11 @@ LU.Sprite = (function () {
       plant(ctx, 26, 34); plant(ctx, 50, 34);
     },
     musicroom(ctx, t, e) {
-      rect(ctx, 0, 0, W, H, e.night ? '#26163a' : '#3b2754');
-      for (let y = 2; y < 40; y += 6) for (let x = (y % 12 ? 2 : 5); x < W; x += 7) foam(ctx, x, y, e.night ? '#3e2858' : '#4a3266');
-      rect(ctx, 0, FLOOR, W, H - FLOOR, '#5d4037');                           // wood floor
-      for (let x = 3; x < W; x += 9) fine(ctx, x, FLOOR + 1, HALF, H - FLOOR, '#4e342e');
-      fine(ctx, 0, FLOOR, W, 1, '#795548'); fade(ctx, 0, FLOOR + 1, W, 3, 'rgba(0,0,0,A)', 0.2);
+      rect(ctx, X0, 0, VW, H, e.night ? '#26163a' : '#3b2754');
+      for (let y = 2; y < 40; y += 6) for (let x = from(y % 12 ? 2 : 5, 7); x < X1; x += 7) foam(ctx, x, y, e.night ? '#3e2858' : '#4a3266');
+      rect(ctx, X0, FLOOR, VW, H - FLOOR, '#5d4037');                         // wood floor
+      for (let x = from(3, 9); x < X1; x += 9) fine(ctx, x, FLOOR + 1, HALF, H - FLOOR, '#4e342e');
+      fine(ctx, X0, FLOOR, VW, 1, '#795548'); fade(ctx, X0, FLOOR + 1, VW, 3, 'rgba(0,0,0,A)', 0.2);
       const b = every(t, 250) ? '#ff4081' : '#40c4ff', rgb = every(t, 250) ? '255,64,129' : '64,196,255';
       glow(ctx, 11, 7, 10, rgb, 0.1);                                         // neon strip
       box(ctx, 3.5, 5.5, 15, 3, b); fine(ctx, 5, 6.75, 12, HALF, '#ffffff');
@@ -1282,12 +1287,12 @@ LU.Sprite = (function () {
       decor(ctx, 'radio', 64.5, 32); decor(ctx, 'records', 50, FLOOR + 0.5);
     },
     kitchen(ctx, t, e) {
-      rect(ctx, 0, 0, W, H, e.night ? '#3a4650' : '#f1f5f8');
-      for (let y = 18; y < DESK_TOP; y += 4) for (let x = 0; x < W; x += 4) rect(ctx, x + 3, y, 1, 4, e.night ? '#4a5864' : '#d3e0ea'), rect(ctx, x, y + 3, 4, 1, e.night ? '#4a5864' : '#d3e0ea');
-      rect(ctx, 0, 2, W, 14, '#8d6e63'); for (let x = 1; x < W; x += 16) { rect(ctx, x, 3, 15, 12, '#a1887f'); rect(ctx, x + 12, 8, 1, 3, '#5d4037'); }
+      rect(ctx, X0, 0, VW, H, e.night ? '#3a4650' : '#f1f5f8');
+      for (let y = 18; y < DESK_TOP; y += 4) for (let x = from(0, 4); x < X1; x += 4) rect(ctx, x + 3, y, 1, 4, e.night ? '#4a5864' : '#d3e0ea'), rect(ctx, x, y + 3, 4, 1, e.night ? '#4a5864' : '#d3e0ea');
+      rect(ctx, X0, 2, VW, 14, '#8d6e63'); for (let x = from(1, 16); x < X1; x += 16) { rect(ctx, x, 3, 15, 12, '#a1887f'); rect(ctx, x + 12, 8, 1, 3, '#5d4037'); }
       // cabinet doors: lit top edge, dark bottom, knob highlight
-      for (let x = 1; x < W; x += 16) { fine(ctx, x, 3, 15, HALF, '#bcaaa4'); fine(ctx, x, 14.5, 15, HALF, '#6d4c41'); fine(ctx, x + 12, 8, HALF, 1, '#8d6e63'); }
-      fine(ctx, 0, 16, W, 1, 'rgba(0,0,0,.18)');                                           // shadow under the cabinets
+      for (let x = from(1, 16); x < X1; x += 16) { fine(ctx, x, 3, 15, HALF, '#bcaaa4'); fine(ctx, x, 14.5, 15, HALF, '#6d4c41'); fine(ctx, x + 12, 8, HALF, 1, '#8d6e63'); }
+      fine(ctx, X0, 16, VW, 1, 'rgba(0,0,0,.18)');                                           // shadow under the cabinets
       windowFrame(ctx, 6, 19, 14, 12, e.night, '#78909c');
       // utensil rail with a ladle, spatula and whisk
       fine(ctx, 24, 18, 16, 1, '#90a4ae'); fine(ctx, 24, 18, 16, HALF, '#cfd8dc');
@@ -1305,13 +1310,13 @@ LU.Sprite = (function () {
         fine(ctx, x + HALF, 21.5, 2, HALF, 'rgba(255,255,255,.35)'); fine(ctx, x, 24.5, 6, HALF, 'rgba(0,0,0,.25)');
       }
       // floor: checker tiles in half pixels
-      rect(ctx, 0, FLOOR, W, H - FLOOR, '#90a4ae');
-      for (let y = FLOOR; y < H - 1; y += 2) for (let x = (y - FLOOR) % 4 ? 2 : 0; x < W; x += 4) fine(ctx, x, y, 2, Math.min(2, H - 1 - y), '#a7b6be');
-      fine(ctx, 0, FLOOR, W, HALF, 'rgba(0,0,0,.2)');
+      rect(ctx, X0, FLOOR, VW, H - FLOOR, '#90a4ae');
+      for (let y = FLOOR; y < H - 1; y += 2) for (let x = from((y - FLOOR) % 4 ? 2 : 0, 4); x < X1; x += 4) fine(ctx, x, y, 2, Math.min(2, H - 1 - y), '#a7b6be');
+      fine(ctx, X0, FLOOR, VW, HALF, 'rgba(0,0,0,.2)');
     },
     livingroom(ctx, t, e) {
       room(ctx, e.night ? '#3a2a3e' : '#f3e0e6', e.night ? '#4a364e' : '#e6c8d2', '#a1887f', '#8d6e63');
-      for (let x = 2; x < W; x += 6) fine(ctx, x, 0, 2, FLOOR - 16, e.night ? '#40304a' : '#efd3dc');
+      for (let x = from(2, 6); x < X1; x += 6) fine(ctx, x, 0, 2, FLOOR - 16, e.night ? '#40304a' : '#efd3dc');
       frame(ctx, 29.5, 3.5, 21, 15, '#5d4037', (x, y, w, h) => {              // painting: hills and a lake
         fine(ctx, x, y, w, h, '#ffe0b2'); fine(ctx, x, y + h - 5, w, 5, '#81c784'); fine(ctx, x, y + h - 5, w, HALF, '#a5d6a7');
         box(ctx, x + 11, y + 2, 5, 8, '#4fc3f7', { outline: false }); box(ctx, x + 3, y + 5, 6, 4, '#66bb6a', { outline: false });
@@ -1751,8 +1756,8 @@ LU.Sprite = (function () {
           p.y = FLOOR - p.r; p.py = p.y + vy * RAG.BOUNCE; p.px = p.x - vx * RAG.FRICTION; impact = Math.max(impact, Math.abs(vy));
         }
         // No ceiling: the top of the room is open (walls and floor stay solid).
-        if (p.x < p.r) { p.x = p.r; p.px = p.x + vx * RAG.BOUNCE; impact = Math.max(impact, Math.abs(vx)); }
-        if (p.x > W - p.r) { p.x = W - p.r; p.px = p.x + vx * RAG.BOUNCE; impact = Math.max(impact, Math.abs(vx)); }
+        if (p.x < X0 + p.r) { p.x = X0 + p.r; p.px = p.x + vx * RAG.BOUNCE; impact = Math.max(impact, Math.abs(vx)); }
+        if (p.x > X1 - p.r) { p.x = X1 - p.r; p.px = p.x + vx * RAG.BOUNCE; impact = Math.max(impact, Math.abs(vx)); }
       }
     }
     rag.dustCd = Math.max(0, (rag.dustCd || 0) - 1);
@@ -1807,7 +1812,7 @@ LU.Sprite = (function () {
     canvas.style.touchAction = 'none';
     const toLogical = e => {
       const r = canvas.getBoundingClientRect();
-      return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * (H + TOP + BOT) / r.height - TOP + Math.round(camY)];
+      return [(e.clientX - r.left) * VW / r.width - SIDE, (e.clientY - r.top) * (H + TOP + BOT) / r.height - TOP + Math.round(camY)];
     };
     let last = null;
     canvas.addEventListener('pointerdown', e => {
@@ -1871,12 +1876,12 @@ LU.Sprite = (function () {
   const SCENE_UP = {
     studio: [31, 1],
     gym(c) {
-      rect(c, 0, -TOP, W, TOP, '#5f6b73');
-      for (let y = -4; y >= -TOP - 4; y -= 4) for (let x = (y / 4) % 2 ? 0 : 5; x < W; x += 10) rect(c, x, y, 9, 3, '#68757e');
+      rect(c, X0, -TOP, VW, TOP, '#5f6b73');
+      for (let y = -4; y >= -TOP - 4; y -= 4) for (let x = from((y / 4) % 2 ? 0 : 5, 10); x < X1; x += 10) rect(c, x, y, 9, 3, '#68757e');
     },
     musicroom(c, night) {
-      rect(c, 0, -TOP, W, TOP, night ? '#26163a' : '#3b2754');
-      for (let y = -4; y >= -TOP - 6; y -= 6) for (let x = 2; x < W; x += 7) { rect(c, x, y, 5, 5, '#4a3266'); rect(c, x + 1, y + 1, 3, 3, '#563c75'); }
+      rect(c, X0, -TOP, VW, TOP, night ? '#26163a' : '#3b2754');
+      for (let y = -4; y >= -TOP - 6; y -= 6) for (let x = from(2, 7); x < X1; x += 7) { rect(c, x, y, 5, 5, '#4a3266'); rect(c, x + 1, y + 1, 3, 3, '#563c75'); }
     },
   };
   // The room is painted on its own canvas (rcvs) and then placed on the page canvas, so the
@@ -1889,20 +1894,20 @@ LU.Sprite = (function () {
   function fitHeight() {
     const cw = cvs.clientWidth, ch = cvs.clientHeight;
     const diaryH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--diary-h')) || 230;  // 230 = CSS fallback
-    const bot = cw && diaryH > DIARY_PEEK ? Math.round((diaryH - DIARY_PEEK) * W / cw) : 0;
-    const top = cw && ch ? Math.max(0, Math.round(W * ch / cw) - H - bot) : 0;
+    const bot = cw && diaryH > DIARY_PEEK ? Math.round((diaryH - DIARY_PEEK) * VW / cw) : 0;
+    const top = cw && ch ? Math.max(0, Math.round(VW * ch / cw) - H - bot) : 0;
     if (top === TOP && bot === BOT && rcvs) return;
     TOP = top; BOT = bot;
     cvs.height = (H + TOP + BOT) * SCALE;                    // resets the context state
     ctx.imageSmoothingEnabled = false;
     rcvs = rcvs || document.createElement('canvas');
-    rcvs.width = W * SCALE; rcvs.height = (H + TOP + BOT) * SCALE;
+    rcvs.width = VW * SCALE; rcvs.height = (H + TOP + BOT) * SCALE;
     rctx = rcvs.getContext('2d'); rctx.imageSmoothingEnabled = false;
   }
   // Continue the floor downward by stretching the room's last row.
   function extendDown() {
     if (!BOT) return;
-    const w = W * SCALE;
+    const w = VW * SCALE;
     rctx.save(); rctx.setTransform(1, 0, 0, 1, 0, 0);
     rctx.drawImage(rcvs, 0, (TOP + H - 1) * SCALE, w, SCALE, 0, (TOP + H) * SCALE, w, BOT * SCALE);
     rctx.restore();
@@ -1911,7 +1916,7 @@ LU.Sprite = (function () {
     if (!TOP) return;
     if (typeof SCENE_UP[scene] === 'function') { SCENE_UP[scene](rctx, night); return; }
     const [row, period] = SCENE_UP[scene] || [0, 1];
-    const src = (TOP + row) * SCALE, p = period * SCALE, w = W * SCALE;
+    const src = (TOP + row) * SCALE, p = period * SCALE, w = VW * SCALE;
     rctx.save(); rctx.setTransform(1, 0, 0, 1, 0, 0);
     for (let y = TOP * SCALE; y > 0; y -= p) { const d = Math.max(0, y - p), h = y - d; rctx.drawImage(rcvs, 0, src + p - h, w, h, 0, d, w, h); }
     rctx.restore();
@@ -2042,20 +2047,20 @@ LU.Sprite = (function () {
     // Where something at altitude A (metres) sits on screen, at depth p (1 = moves with the camera).
     const at = (A, p) => VH * 0.45 + (up - A * ppm - VH * 0.45) * p;
     const near = (y, m = 50) => y > -m && y < VH + m;
-    c.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    c.setTransform(SCALE, 0, 0, SCALE, (c.canvas.width / SCALE - W) / 2 * SCALE, 0);   // room x 0 is SIDE in on the page
     c.imageSmoothingEnabled = false;
     // 1. The air: one colour per logical row, from its own altitude.
     const NIGHT = [18, 24, 62];
     for (let y = 0; y < VH; y++) {
       const m = rowAlt(y), k = night ? 0.88 * (1 - smooth(320, 520, m)) : 0;
       const [r, g, b] = skyRGB(m).map((v, i) => Math.round(v + (NIGHT[i] - v) * k));
-      c.fillStyle = `rgb(${r},${g},${b})`; c.fillRect(0, y, W, 1);
+      c.fillStyle = `rgb(${r},${g},${b})`; c.fillRect(X0, y, VW, 1);
     }
     // 2. Stars come out as the air thins, three depths, and go out again at the edge of the void.
     const starA = m => (night ? Math.max(0.75, smooth(290, 450, m)) : smooth(290, 450, m)) * (1 - smooth(830, 900, m));
     [[46, 0.08, ['#ffffff', '#b3e5fc']], [32, 0.16, ['#ffffff', '#fff59d', '#ffcdd2']], [12, 0.3, ['#ffffff']]].forEach(([n, p, cols], L) => {
       for (let i = 0; i < n; i++) {
-        const s = i + L * 100, x = Math.floor(hash(s) * W), y = Math.floor(wrap(hash(s + 50) * VH * 3 + up * p, VH));
+        const s = i + L * 100, x = X0 + Math.floor(hash(s) * VW), y = Math.floor(wrap(hash(s + 50) * VH * 3 + up * p, VH));
         const a = starA(rowAlt(y)) * (0.45 + 0.55 * ease(t, 1300 + hash(s + 7) * 2600, hash(s + 9)));
         if (a < 0.04) continue;
         c.globalAlpha = a; rect(c, x, y, 1, 1, cols[i % cols.length]);
@@ -2070,7 +2075,7 @@ LU.Sprite = (function () {
       if (a > 0.01) {
         const gr = c.createRadialGradient(26, neb, 2, 26, neb, 46);
         gr.addColorStop(0, `rgba(149,94,190,${0.28 * a})`); gr.addColorStop(0.6, `rgba(70,60,150,${0.12 * a})`); gr.addColorStop(1, 'rgba(20,20,60,0)');
-        c.fillStyle = gr; c.fillRect(0, neb - 50, W, 100);
+        c.fillStyle = gr; c.fillRect(X0, neb - 50, VW, 100);
       }
     }
     // 3. Galaxies, slowly turning (~830 m, very far).
@@ -2102,7 +2107,7 @@ LU.Sprite = (function () {
     // 5. Meteor (~680 m): streaks across every few seconds, the rock tumbling at the head of its trail.
     const mY = at(680, 0.9);
     if (near(mY, 60)) {
-      const k = (t % 3400) / 3400, mx = W + 14 - k * (W + 50), my = mY - 22 + k * 40, rock = sprite('meteor', METEOR, { a: '#7a5a48', d: '#4e342e' });
+      const k = (t % 3400) / 3400, mx = X1 + 14 - k * (VW + 50), my = mY - 22 + k * 40, rock = sprite('meteor', METEOR, { a: '#7a5a48', d: '#4e342e' });
       for (let i = 1; i < 26; i++) {
         const f = i / 26; c.globalAlpha = (1 - f) * 0.95;
         rect(c, Math.round(mx + i * 1.2), Math.round(my - i * 0.9), i < 6 ? 2 : 1, i < 9 ? 2 : 1, f < 0.2 ? '#fffde7' : f < 0.45 ? '#ffd54f' : f < 0.7 ? '#ff9f43' : '#e5534b');
@@ -2119,7 +2124,7 @@ LU.Sprite = (function () {
     // 7. Rocket (~420 m): crosses the frame on a gentle climb, flame flickering, leaving puffs of smoke.
     const rY = at(420, 0.9);
     if (near(rY, 50)) {
-      const k = (t % 7000) / 7000, rx = -24 + k * (W + 48), ry = rY + 8 - k * 16 + Math.sin(t / 260) * 0.5;
+      const k = (t % 7000) / 7000, rx = X0 - 24 + k * (VW + 48), ry = rY + 8 - k * 16 + Math.sin(t / 260) * 0.5;
       for (let i = 1; i <= 6; i++) {                            // smoke left behind, fading and spreading
         const age = i / 6, sx = rx - 10 - i * 6, sy = ry + 1 + i * 2.6 + Math.sin(i * 1.7 + t / 500);
         c.globalAlpha = 0.5 * (1 - age); disc(c, Math.round(sx), Math.round(sy), 1 + Math.round(age * 2.5), '#cfd8dc');
@@ -2136,7 +2141,7 @@ LU.Sprite = (function () {
       const A = 40 + hash(i + 300) * 300 + (i % 3) * 8, p = [0.7, 0.85, 1, 1.15][i % 4], y = at(A, p);
       if (!near(y, 20)) continue;
       const w = Math.round(14 + hash(i + 400) * 22 * p), brk = smooth(230, 335, A);
-      const x = wrap(hash(i + 500) * W * 2 + t * (0.0025 + p * 0.002), W + w + 30) - w - 15;
+      const x = wrap(hash(i + 500) * VW * 2 + t * (0.0025 + p * 0.002), VW + w + 30) - w - 15 + X0;
       c.globalAlpha = (1 - smooth(300, 345, A)) * (0.55 + 0.45 * p) * smooth(25, 70, A) * (1 - brk * 0.35) * (night ? 0.3 : 1);
       if (c.globalAlpha > 0.03) puffCloud(c, x, Math.round(y), w, brk, i * 31);
     }
@@ -2144,7 +2149,7 @@ LU.Sprite = (function () {
     // 9. Birds near the ground, flapping (they sleep at night).
     for (let i = 0; i < (night ? 0 : 3); i++) {
       const y = at(30 + i * 18, 1); if (!near(y)) continue;
-      const x = wrap(t * 0.01 + i * 23, W + 20) - 10, f = every(t + i * 130, 200);
+      const x = wrap(t * 0.01 + i * 23, VW + 20) - 10 + X0, f = every(t + i * 130, 200);
       rect(c, x, y + f, 1, 1, '#37474f'); rect(c, x + 1, y + 1, 1, 1, '#37474f'); rect(c, x + 2, y + f, 1, 1, '#37474f');
     }
   }
@@ -2155,7 +2160,7 @@ LU.Sprite = (function () {
    * only appear when the band is tall enough for them. */
   // Where hanging things end: low enough to show below the floating header on a tall screen.
   const hang = () => Math.max(-TOP + 8, Math.round(-TOP * 0.45));
-  function ceiling(c, dark, trim) { rect(c, 0, -TOP, W, 2, dark); rect(c, 0, -TOP + 2, W, 1, trim); ceilCols = { dark, trim }; }
+  function ceiling(c, dark, trim) { rect(c, X0, -TOP, VW, 2, dark); rect(c, X0, -TOP + 2, VW, 1, trim); ceilCols = { dark, trim }; }
 
   /* ---------- Breaking the ceiling ----------
    * Thrown out through the top, Buddy smashes a hole in the ceiling. The hole, its cracks and
@@ -2271,10 +2276,10 @@ LU.Sprite = (function () {
   }
   function wallFrame(c, x, y, w, h, inner) { rect(c, x, y, w, h, '#8b5524'); rect(c, x + 1, y + 1, w - 2, h - 2, inner); }
   function stringLights(c, t, y, colors) {               // a sagging string of blinking bulbs
-    for (let x = 0; x < W; x++) {
-      const sag = Math.round(Math.sin((x % 40) / 40 * Math.PI) * 3);
+    for (let x = X0; x < X1; x++) {
+      const sag = Math.round(Math.sin(wrap(x, 40) / 40 * Math.PI) * 3);
       rect(c, x, y + sag, 1, 1, '#4e342e');
-      if (x % 6 === 3) rect(c, x, y + sag + 1, 1, 2, colors[(x / 6 + every(t, 600)) % colors.length | 0]);
+      if (wrap(x, 6) === 3) rect(c, x, y + sag + 1, 1, 2, colors[wrap(Math.floor(x / 6) + every(t, 600), colors.length)]);
     }
   }
 
@@ -2294,8 +2299,8 @@ LU.Sprite = (function () {
     },
     bedroom(c, t) {
       ceiling(c, '#211e40', '#36326a');
-      for (let i = 0; i < 14; i++) {                            // glow-in-the-dark star stickers
-        const x = (i * 29 + 7) % (W - 2), y = -3 - ((i * 17) % Math.max(1, TOP - 6));
+      for (let i = 0; i < 17; i++) {                            // glow-in-the-dark star stickers
+        const x = (i * 29 + 7) % (VW - 2) + X0, y = -3 - ((i * 17) % Math.max(1, TOP - 6));
         if (every(t + i * 400, 1300) === 0 || i % 3) rect(c, x, y, 1, 1, '#fff9c4');
         if (i % 4 === 0) { rect(c, x - 1, y, 3, 1, 'rgba(255,249,196,.5)'); rect(c, x, y - 1, 1, 3, 'rgba(255,249,196,.5)'); }
       }
@@ -2323,7 +2328,7 @@ LU.Sprite = (function () {
     studio(c, t, e) {
       const wall = e.night ? '#33304a' : '#fbf7f0';
       rect(c, 20, 0, 40, 4, wall);                              // the skylight moves up to the ceiling
-      rect(c, 0, -TOP, W, 3, '#8d6e63'); ceilCols = { dark: '#8d6e63', trim: '#6d4c41' };
+      rect(c, X0, -TOP, VW, 3, '#8d6e63'); ceilCols = { dark: '#8d6e63', trim: '#6d4c41' };
       rect(c, 20, -TOP, 40, 3, '#90caf9'); rect(c, 20, -TOP + 3, 40, 1, '#8d6e63');
       c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(22, -TOP + 4, 36, TOP + 4);
       if (TOP >= 12) stringLights(c, t, Math.max(-TOP + 7, hang() - 4), ['#ef5350', '#ffca28', '#42a5f5', '#66bb6a']);
@@ -2331,20 +2336,20 @@ LU.Sprite = (function () {
     },
     outdoor(c, t, e) {
       const deep = e.night ? ['#141a3d', '#10153a', '#0b0f2c'] : ['#6ec0ef', '#5ab4ea', '#49a6e3'];
-      for (let y = -1, i = 0; y >= -TOP; y--, i++) rect(c, 0, y, W, 1, deep[Math.min(2, Math.floor(i / 14))]);
+      for (let y = -1, i = 0; y >= -TOP; y--, i++) rect(c, X0, y, VW, 1, deep[Math.min(2, Math.floor(i / 14))]);
       if (e.night) {
-        for (let i = 0; i < 26; i++) {
-          const x = (i * 37 + 11) % W, y = -1 - ((i * 23) % Math.max(1, TOP));
+        for (let i = 0; i < 31; i++) {
+          const x = (i * 37 + 11) % VW + X0, y = -1 - ((i * 23) % Math.max(1, TOP));
           if (every(t + i * 333, 1100) === 0 || i % 4) rect(c, x, y, 1, 1, i % 5 ? '#fff' : '#fff59d');
         }
       } else {
         for (let i = 0; i < 3; i++) {                           // high clouds, slower than the low ones
-          const x = wrap(i * 29 - t * 0.0012, W + 24) - 12, y = -6 - i * 11;
+          const x = wrap(i * 29 - t * 0.0012, VW + 24) - 12 + X0, y = -6 - i * 11;
           if (y < -TOP + 2) continue;
           rect(c, x, y, 12, 2, '#ffffff'); rect(c, x + 3, y - 1, 6, 1, '#ffffff'); rect(c, x + 1, y + 2, 9, 1, '#e3f2fd');
         }
         for (let i = 0; i < 2; i++) {                           // birds
-          const x = wrap(t * 0.008 + i * 9, W + 20) - 10, y = -10 - i * 4 + Math.round(Math.sin(t / 400 + i));
+          const x = wrap(t * 0.008 + i * 9, VW + 20) - 10 + X0, y = -10 - i * 4 + Math.round(Math.sin(t / 400 + i));
           if (y < -TOP + 1) continue;
           const up = every(t + i * 150, 220);
           rect(c, x, y + up, 1, 1, '#37474f'); rect(c, x + 1, y + 1, 1, 1, '#37474f'); rect(c, x + 2, y + up, 1, 1, '#37474f');
@@ -2356,8 +2361,8 @@ LU.Sprite = (function () {
       for (const x of [16, 64]) { rect(c, x, -TOP + 3, 1, 3, '#263238'); rect(c, x - 3, -TOP + 6, 7, 2, '#cfd8dc'); c.fillStyle = 'rgba(255,255,255,.1)'; c.fillRect(x - 6, -TOP + 8, 13, 8); }
       if (TOP >= 14) {                                          // pennant flags
         const y = Math.max(-TOP + 10, hang() - 4), cols = ['#ef5350', '#ffca28', '#42a5f5', '#66bb6a'];
-        rect(c, 0, y, W, 1, '#263238');
-        for (let x = 2, i = 0; x < W - 4; x += 7, i++) for (let r = 0; r < 4; r++) rect(c, x + r, y + 1 + r, 5 - 2 * r > 0 ? 5 - 2 * r : 1, 1, cols[i % 4]);
+        rect(c, X0, y, VW, 1, '#263238');
+        for (let x = from(2, 7), i = 0; x < X1 - 4; x += 7, i++) for (let r = 0; r < 4; r++) rect(c, x + r, y + 1 + r, 5 - 2 * r > 0 ? 5 - 2 * r : 1, 1, cols[i % 4]);
       }
     },
     zen(c, t, e) {
@@ -2421,8 +2426,8 @@ LU.Sprite = (function () {
     else { x = STAND_X + 6; y = STAND_Y - 1; }
     const cw = cvs.clientWidth, ch = cvs.clientHeight, rows = H + TOP + BOT;
     if (!cw || !ch) return;
-    const k = Math.max(cw / W, ch / rows);                    // object-fit: cover, anchored at the bottom
-    const px = (cw - W * k) / 2 + x * k, py = ch - rows * k + (TOP + y - cam) * k;
+    const k = Math.max(cw / VW, ch / rows);                   // object-fit: cover, anchored at the bottom
+    const px = (cw - VW * k) / 2 + (x + SIDE) * k, py = ch - rows * k + (TOP + y - cam) * k;
     // Small bobs don't move the bubble; flying always does.
     if (!rag && headSent && Math.abs(py - headSent.y) < 8 && Math.abs(px - headSent.x) < 8) return;
     headSent = { x: Math.round(px), y: Math.round(py) };
@@ -2430,7 +2435,7 @@ LU.Sprite = (function () {
   }
 
   function init(canvas) {
-    canvas.width = W * SCALE; canvas.height = H * SCALE;
+    canvas.width = VW * SCALE; canvas.height = H * SCALE;
     cvs = canvas;
     ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
@@ -2449,22 +2454,22 @@ LU.Sprite = (function () {
       const hr = new Date().getHours(), night = hr < 6 || hr >= 20;
       fitHeight();
       // 1. The room, on its own canvas.
-      rctx.setTransform(SCALE, 0, 0, SCALE, 0, TOP * SCALE);   // logical pixels; the band above is y < 0
-      rctx.clearRect(0, -TOP, W, H + TOP + BOT);
+      rctx.setTransform(SCALE, 0, 0, SCALE, SIDE * SCALE, TOP * SCALE);   // logical pixels; the band above is y < 0
+      rctx.clearRect(X0, -TOP, VW, H + TOP + BOT);
       const env = { night, alert: s.alert, speed: rag ? 0 : anim.speed || 0 };
       SCENES[anim.scene](rctx, t, env);
       extendUp(anim.scene, night);
       extendDown();
       nowT = t; ceilCols = null; ceilScene = anim.scene;
       if (TOP && SCENE_DECO[anim.scene]) SCENE_DECO[anim.scene](rctx, t, env);
-      if (night && anim.scene !== 'bedroom') { rctx.fillStyle = 'rgba(20,10,50,.15)'; rctx.fillRect(0, -TOP, W, H + TOP + BOT); }
+      if (night && anim.scene !== 'bedroom') { rctx.fillStyle = 'rgba(20,10,50,.15)'; rctx.fillRect(X0, -TOP, VW, H + TOP + BOT); }
       carveCeiling(rctx, t);
       // Hand the floor's last row to the page, which continues it down behind the rest of Home.
       const fk = anim.scene + night;
       if (fk !== floorKey) {
         floorKey = fk;
-        const f = document.createElement('canvas'); f.width = W; f.height = 1;
-        f.getContext('2d').drawImage(rcvs, 0, (TOP + H + BOT - 1) * SCALE, W * SCALE, 1, 0, 0, W, 1);
+        const f = document.createElement('canvas'); f.width = VW; f.height = 1;
+        f.getContext('2d').drawImage(rcvs, 0, (TOP + H + BOT - 1) * SCALE, VW * SCALE, 1, 0, 0, VW, 1);
         emit('floor', f.toDataURL());
       }
       // 2. Physics, then the camera follows him up.
@@ -2479,11 +2484,11 @@ LU.Sprite = (function () {
       if (cam < 0 || holes.length) drawSky(ctx, t, night);          // the sky also shows through a broken ceiling
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(rcvs, sx * SCALE, (sy - cam) * SCALE);
-      ctx.setTransform(SCALE, 0, 0, SCALE, sx * SCALE, (TOP - cam + sy) * SCALE);
+      ctx.setTransform(SCALE, 0, 0, SCALE, (SIDE + sx) * SCALE, (TOP - cam + sy) * SCALE);
       if (rag) drawRagdoll(ctx, t); else drawAnim(name, ctx, t, face);
       if (show) {                                              // quick fade between animations
         const k = (t % turnMs) / turnMs, edge = Math.min(k, 1 - k) * turnMs;
-        if (edge < 180) { ctx.fillStyle = `rgba(251,241,223,${(1 - edge / 180).toFixed(2)})`; ctx.fillRect(0, -TOP + cam, W, H + TOP + BOT); }
+        if (edge < 180) { ctx.fillStyle = `rgba(251,241,223,${(1 - edge / 180).toFixed(2)})`; ctx.fillRect(X0, -TOP + cam, VW, H + TOP + BOT); }
       }
       drawParticles(ctx);
       trackHead(cam);
