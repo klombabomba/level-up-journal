@@ -30,6 +30,8 @@ LU.Sprite = (function () {
     d: '#e0e0e0', b: '#b0bec5', B: '#78909c', N: '#455a64',
     P: '#ff8a80', T: '#7fc8ff', G: '#90a4ae', g: '#cfd8dc',
     R: '#d84315', r: '#ff7043', D: '#4e2a12',
+    L: '#ffc47e',                                          // lit skin edge (top-left)
+    X: '#e53935', x: '#b71c1c', Y: '#ff8a80', Z: '#6b0f0f', // sleeve colours, set by setOutfit
   };
 
   const pad = rows => { const w = Math.max(...rows.map(r => r.length)); return rows.map(r => r.padEnd(w, '.')); };
@@ -117,7 +119,8 @@ LU.Sprite = (function () {
     }));
     // Shade: skin touching the outline on its right or bottom side.
     const o = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : out[y][x]);
-    out = out.map((r, y) => r.map((c, x) => (c === 'S' && (o(x + 1, y) === 'O' || o(x, y + 1) === 'O') ? 's' : c)));
+    // Light: skin touching the outline on its left or top side (light comes from the top-left).
+    out = out.map((r, y) => r.map((c, x) => (c !== 'S' ? c : o(x + 1, y) === 'O' || o(x, y + 1) === 'O' ? 's' : o(x - 1, y) === 'O' || o(x, y - 1) === 'O' ? 'L' : c)));
     return out.map(r => r.join(''));
   }
   const FINE = {};
@@ -131,6 +134,9 @@ LU.Sprite = (function () {
   FINE.head = FINE.head.map((r, y) => (y >= 10 && y < 10 + EAR.length ? EAR[y - 10] + r.slice(EAR[0].length) : r));
   // Fingers: little creases across the bottom of each hand.
   FINE.arm = FINE.arm.map((r, y) => (y === 12 || y === 13 ? r.slice(0, 3) + 's' + r.slice(4, 5) + 's' + r.slice(6) : r));
+
+  // Sleeved arms: the top n fine rows take the shirt's colours (PAL X/x/Y/Z), with a hem below.
+  for (const n of [6, 11]) FINE['arm' + n] = FINE.arm.map((r, y) => (y < n ? r.replace(/O/g, 'Z').replace(/L/g, 'Y').replace(/[SH]/g, 'X').replace(/[sh]/g, 'x') : y === n ? r.replace(/[SHLsh]/g, 'Z') : r));
 
   // 5x5 glyphs for the language-learning speech bubble.
   const GLYPHS = [
@@ -278,66 +284,300 @@ LU.Sprite = (function () {
     }
   }
 
+  /* ---------- Style kit ----------
+   * One look for every sprite (see docs/ART-STYLE.md):
+   *  - outlines are a dark, more saturated version of the colour they wrap, never black;
+   *  - every colour has a ramp: outline, shadow, base, light, glint. Shadows lean toward
+   *    blue-violet and lights toward warm yellow;
+   *  - light comes from the top-left: a lit edge along the top and left, shadow along the
+   *    bottom and right, and one near-white glint near the top-left of the main shape.
+   * Sprites are drawn as letter grids at the fine (half-pixel) resolution. Each letter maps
+   * to a base colour and sprite() shades it; '=#rrggbb' paints a colour flat. */
+  function hsl(c) {
+    const n = parseInt(c.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    let h = 0, s = 0;
+    if (d) {
+      s = d / (1 - Math.abs(2 * l - 1));
+      h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h = (h * 60 + 360) % 360;
+    }
+    return [h, s * 100, l * 100];
+  }
+  function toHex(h, s, l) {
+    s = Math.max(0, Math.min(100, s)) / 100; l = Math.max(0, Math.min(100, l)) / 100; h = ((h % 360) + 360) % 360;
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return '#' + [r, g, b].map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+  }
+  // Turn hue h toward hue t by at most k degrees.
+  const toward = (h, t, k) => { const d = ((t - h + 540) % 360) - 180; return h + Math.sign(d) * Math.min(Math.abs(d), k); };
+  const RAMPS = {};
+  function ramp(base) {
+    if (RAMPS[base]) return RAMPS[base];
+    const [h, s, l] = hsl(base), grey = s < 12;
+    const cool = grey ? 230 : toward(h, 250, 18), warm = grey ? 45 : toward(h, 55, 12);
+    return (RAMPS[base] = {
+      o: toHex(cool, grey ? 22 : s + 10, Math.max(8, l * 0.36)),
+      d: toHex(grey ? 230 : toward(h, 250, 9), grey ? s + 6 : s + 4, l > 30 ? l - 14 : l * 0.62),
+      b: base,
+      l: toHex(warm, grey ? s + 4 : s - 2, l + (100 - l) * 0.32),
+      g: toHex(warm, 70, 95),
+    });
+  }
+
+  // Shade a letter grid into a little canvas (cached). Fine pixels: 1 letter = half a pixel.
+  const SPRITES = {};
+  function sprite(key, grid, map, o = {}) {
+    if (SPRITES[key]) return SPRITES[key];
+    const h = grid.length, w = Math.max(...grid.map(r => r.length));
+    const at = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : grid[y][x] || '.');
+    const empty = k => k === '.' || k === ' ' || map[k] == null;
+    const flat = k => !empty(k) && '=^_!'.includes(map[k][0]);
+    // '=#hex' paints that colour; '^#hex', '_#hex' and '!#hex' paint the light, shadow or outline of its ramp.
+    const flatColour = v => (v[0] === '=' ? v.slice(1) : ramp(v.slice(1))[{ '^': 'l', _: 'd', '!': 'o' }[v[0]]]);
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const g = c.getContext('2d');
+    let glint = null, best = 1e9, count = 0;
+    for (let y = 0; y < h; y++) {
+      let x0 = w, x1 = -1;
+      for (let x = 0; x < w; x++) if (!empty(at(x, y))) { x0 = Math.min(x0, x); x1 = x; }
+      for (let x = x0; x <= x1; x++) {
+        const k = at(x, y);
+        if (empty(k)) continue;
+        if (flat(k)) { g.fillStyle = flatColour(map[k]); g.fillRect(x, y, 1, 1); continue; }
+        const r = ramp(map[k]);
+        const near = (dx, dy) => empty(at(x + dx, y + dy));
+        let col;
+        if (near(0, -1) || near(1, 0) || near(0, 1) || near(-1, 0)) col = r.o;
+        else if (o.soft) col = r.b;
+        else if (near(0, -2) || near(-2, 0)) col = r.l;
+        else if (near(0, 2) || near(2, 0)) col = r.d;
+        else if (at(x, y + 1) !== k && !flat(at(x, y + 1))) col = r.d;           // seam with the colour below
+        else if (x1 - x0 >= 9 && x > x1 - (x1 - x0) * 0.2) col = r.d;             // the far side turns away from the light
+        else col = r.b;
+        if (k === (o.glint || 'a') && col === r.l && !near(-1, -1)) {
+          count++;
+          if (x + y < best) { best = x + y; glint = [x, y, r.g]; }
+        }
+        g.fillStyle = col; g.fillRect(x, y, 1, 1);
+      }
+    }
+    if (glint && count > 3 && o.glint !== false) { g.fillStyle = glint[2]; g.fillRect(glint[0], glint[1], 1, 1); }
+    return (SPRITES[key] = c);
+  }
+  // Draw a sprite with its top-left at logical (x, y).
+  function stamp(ctx, c, x, y, flip = false) {
+    ctx.imageSmoothingEnabled = false;
+    if (!flip) return ctx.drawImage(c, snap(x), snap(y), c.width * HALF, c.height * HALF);
+    ctx.save(); ctx.translate(snap(x) + c.width * HALF, snap(y)); ctx.scale(-1, 1);
+    ctx.drawImage(c, 0, 0, c.width * HALF, c.height * HALF); ctx.restore();
+  }
+  // A shaded rounded box, for furniture: fill, outline, lit top-left edge, shaded bottom-right.
+  function box(ctx, x, y, w, h, base, o = {}) {
+    const r = ramp(base), q = HALF;
+    fine(ctx, x + q, y + q, w - 2 * q, h - 2 * q, r.b);
+    if (o.flat !== true) {
+      fine(ctx, x + q, y + h - 1, w - 2 * q, q, r.d); fine(ctx, x + w - 1, y + q, q, h - 2 * q, r.d);
+      fine(ctx, x + q, y + q, w - 2 * q, q, r.l); fine(ctx, x + q, y + q, q, h - 2 * q - q, r.l);
+    }
+    if (o.outline !== false) {
+      const ol = o.line || r.o;
+      fine(ctx, x + q, y, w - 2 * q, q, ol); fine(ctx, x + q, y + h - q, w - 2 * q, q, ol);
+      fine(ctx, x, y + q, q, h - 2 * q, ol); fine(ctx, x + w - q, y + q, q, h - 2 * q, ol);
+    }
+    if (o.glint) fine(ctx, x + 1, y + 1, q, q, r.g);
+  }
+
   /* ---------- Wardrobe: clothes and skin tones ----------
    * Each item draws itself in logical pixels relative to the head's top-left (hats, hair,
    * glasses) or the torso's top-left (shirts, shorts). Skin tones swap the skin colours.
    * The page picks what Buddy wears with setOutfit({ hat, glasses, shirt, pants, skin }). */
   const R = (c, x, y, w, h, col) => rect(c, x, y, w, h, col);
+  // Skin ramps: base, shadow, warm edge, highlight, plus the outline (O) and the lit edge (L).
   const SKINS = {
-    peach: { S: '#ffad60', s: '#c8843f', h: '#e0ac6a', H: '#ffe29e' },
-    light: { S: '#ffd2a8', s: '#d9a57a', h: '#eec09a', H: '#fff0dc' },
-    tan: { S: '#d98a4e', s: '#a8622f', h: '#c27a45', H: '#f2b47a' },
-    brown: { S: '#9c5a32', s: '#6e3a1e', h: '#86492a', H: '#c58258' },
-    mint: { S: '#8fdc9a', s: '#5aa86a', h: '#78c487', H: '#c8f5ce' },
+    peach: { S: '#ffad60', s: '#c8843f', h: '#e0ac6a', H: '#ffe29e', O: '#8b5524', L: '#ffc47e' },
+    light: { S: '#ffd2a8', s: '#d9a57a', h: '#eec09a', H: '#fff0dc', O: '#9a5e3a', L: '#ffe4c8' },
+    tan: { S: '#d98a4e', s: '#a8622f', h: '#c27a45', H: '#f2b47a', O: '#6e3a1c', L: '#eba468' },
+    brown: { S: '#9c5a32', s: '#6e3a1e', h: '#86492a', H: '#c58258', O: '#45200e', L: '#b27046' },
+    mint: { S: '#8fdc9a', s: '#5aa86a', h: '#78c487', H: '#c8f5ce', O: '#2f6b47', L: '#aeeab6' },
+    sky: { S: '#8fc4f5', s: '#5a8fd0', h: '#7aaee6', H: '#d4ebff', O: '#2b4a8a', L: '#b0d8fa' },
   };
   const BASE_SKIN = Object.assign({}, SKINS.peach);
-  // [id, slot, name, price, draw(ctx, x, y)] — price 0 = free from the start.
-  const ITEMS = [
-    // Hats and hair (on the head; y < 0 is above it)
-    ['cap', 'hat', 'Red cap', 0, (c, x, y) => { R(c, x + 4, y - 2, 10, 1, '#e53935'); R(c, x + 3, y - 1, 12, 2, '#e53935'); R(c, x + 5, y - 2, 3, 1, '#ff8a80'); R(c, x + 13, y + 1, 5, 1, '#b71c1c'); R(c, x + 8, y - 3, 2, 1, '#b71c1c'); }],
-    ['beanie', 'hat', 'Cozy beanie', 30, (c, x, y) => { R(c, x + 4, y - 3, 10, 1, '#3f6fd8'); R(c, x + 3, y - 2, 12, 2, '#3f6fd8'); for (let i = 4; i < 14; i += 2) R(c, x + i, y - 2, 1, 2, '#5a8cf0'); R(c, x + 2, y, 14, 2, '#2a4fa8'); R(c, x + 8, y - 5, 3, 2, '#ffffff'); }],
-    ['spiky', 'hat', 'Spiky hair', 40, (c, x, y) => { const k = '#f57c00', d = '#c25e00'; R(c, x + 3, y - 1, 12, 2, k); R(c, x + 4, y - 3, 2, 2, k); R(c, x + 7, y - 4, 2, 3, k); R(c, x + 10, y - 3, 2, 2, k); R(c, x + 13, y - 2, 2, 2, k); R(c, x + 2, y + 1, 3, 3, d); R(c, x + 5, y + 1, 9, 1, d); }],
-    ['curly', 'hat', 'Curly hair', 40, (c, x, y) => { const k = '#5d3a1a', l = '#7b4f2a'; R(c, x + 3, y - 2, 12, 3, k); for (let i = 3; i < 15; i += 3) R(c, x + i, y - 3, 2, 1, l); R(c, x + 2, y, 3, 4, k); R(c, x + 4, y - 2, 2, 1, l); R(c, x + 9, y - 1, 2, 1, l); }],
-    ['bandana', 'hat', 'Pirate bandana', 60, (c, x, y) => { const k = '#d32f2f'; R(c, x + 3, y - 1, 12, 3, k); R(c, x + 4, y - 2, 10, 1, k); for (const [a, b] of [[5, -1], [9, 0], [12, -1], [7, 1], [13, 1]]) R(c, x + a, y + b, 1, 1, '#ffffff'); R(c, x, y + 1, 3, 2, k); R(c, x - 1, y + 3, 2, 2, '#b71c1c'); }],
-    ['party', 'hat', 'Party hat', 50, (c, x, y) => { for (let i = 0; i < 5; i++) R(c, x + 4 + i, y - 1 - i, 10 - i * 2, 1, i % 2 ? '#ffca28' : '#ab47bc'); R(c, x + 8, y - 7, 2, 2, '#ffeb3b'); }],
-    ['tophat', 'hat', 'Top hat', 90, (c, x, y) => { R(c, x + 2, y - 1, 14, 1, '#212121'); R(c, x + 4, y - 8, 10, 7, '#212121'); R(c, x + 4, y - 3, 10, 1, '#e53935'); R(c, x + 5, y - 7, 1, 3, '#424242'); }],
-    ['crown', 'hat', 'Gold crown', 150, (c, x, y) => { const g = '#ffc107', d = '#c79100'; R(c, x + 4, y - 1, 10, 2, g); R(c, x + 4, y - 3, 2, 2, g); R(c, x + 8, y - 4, 2, 3, g); R(c, x + 12, y - 3, 2, 2, g); R(c, x + 4, y, 10, 1, d); R(c, x + 6, y - 1, 1, 1, '#e53935'); R(c, x + 9, y - 1, 1, 1, '#29b6f6'); R(c, x + 12, y - 1, 1, 1, '#66bb6a'); }],
-    ['phones', 'hat', 'Headphones', 70, (c, x, y) => { const k = '#37474f'; R(c, x + 4, y - 2, 10, 1, k); R(c, x + 3, y - 1, 1, 2, k); R(c, x + 14, y - 1, 1, 2, k); R(c, x - 1, y + 4, 4, 5, '#26c6da'); R(c, x - 1, y + 4, 1, 5, k); R(c, x + 15, y + 4, 2, 5, '#26c6da'); }],
-    // Glasses (eyes are at rows 4-6)
-    ['round', 'glasses', 'Round glasses', 0, (c, x, y) => { const k = '#3b2a1a'; R(c, x + 4, y + 3, 5, 1, k); R(c, x + 4, y + 7, 5, 1, k); R(c, x + 4, y + 4, 1, 3, k); R(c, x + 8, y + 4, 1, 3, k); R(c, x + 10, y + 3, 5, 1, k); R(c, x + 10, y + 7, 5, 1, k); R(c, x + 10, y + 4, 1, 3, k); R(c, x + 14, y + 4, 1, 3, k); R(c, x + 9, y + 4, 1, 1, k); R(c, x + 2, y + 4, 2, 1, k); }],
-    ['shades', 'glasses', 'Sunglasses', 40, (c, x, y) => { R(c, x + 4, y + 3, 5, 4, '#111111'); R(c, x + 10, y + 3, 5, 4, '#111111'); R(c, x + 9, y + 4, 1, 1, '#111111'); R(c, x + 2, y + 4, 2, 1, '#111111'); R(c, x + 5, y + 4, 1, 1, '#90a4ae'); R(c, x + 11, y + 4, 1, 1, '#90a4ae'); }],
-    ['hearts', 'glasses', 'Heart glasses', 60, (c, x, y) => { const p = '#ff4f9a'; for (const ox of [4, 10]) { R(c, x + ox, y + 3, 2, 1, p); R(c, x + ox + 3, y + 3, 2, 1, p); R(c, x + ox, y + 4, 5, 2, p); R(c, x + ox + 1, y + 6, 3, 1, p); R(c, x + ox + 2, y + 7, 1, 1, p); R(c, x + ox + 1, y + 4, 1, 1, '#ffc1dc'); } R(c, x + 9, y + 4, 1, 1, p); R(c, x + 2, y + 4, 2, 1, p); }],
-    ['stars', 'glasses', 'Star glasses', 80, (c, x, y) => { const g = '#ffd54f', d = '#f9a825'; for (const ox of [4, 10]) { R(c, x + ox + 2, y + 2, 1, 1, g); R(c, x + ox, y + 3, 5, 1, g); R(c, x + ox + 1, y + 4, 3, 2, g); R(c, x + ox, y + 6, 2, 1, d); R(c, x + ox + 3, y + 6, 2, 1, d); } R(c, x + 9, y + 4, 1, 1, d); R(c, x + 2, y + 4, 2, 1, d); }],
-    // Shirts (the chest is torso rows 0-4; columns 0 and 11 are the outline)
-    ['tee', 'shirt', 'Red tee', 0, (c, x, y) => shirt(c, x, y, '#e53935', '#b71c1c', () => R(c, x + 5, y + 2, 2, 1, '#ffffff'))],
-    ['stripes', 'shirt', 'Sailor stripes', 40, (c, x, y) => shirt(c, x, y, '#ffffff', '#cfd8dc', () => { R(c, x + 1, y + 1, 10, 1, '#1e4fa8'); R(c, x + 1, y + 3, 10, 1, '#1e4fa8'); })],
-    ['hoodie', 'shirt', 'Green hoodie', 60, (c, x, y) => shirt(c, x, y, '#43a047', '#2e7d32', () => { R(c, x + 3, y + 3, 6, 2, '#2e7d32'); R(c, x + 4, y, 1, 2, '#e0e0e0'); R(c, x + 7, y, 1, 2, '#e0e0e0'); })],
-    ['star', 'shirt', 'Star tee', 50, (c, x, y) => shirt(c, x, y, '#7e57c2', '#5e35b1', () => { R(c, x + 5, y + 1, 2, 3, '#ffd54f'); R(c, x + 4, y + 2, 4, 1, '#ffd54f'); })],
-    ['suit', 'shirt', 'Fancy suit', 120, (c, x, y) => shirt(c, x, y, '#263238', '#102027', () => { R(c, x + 4, y, 4, 3, '#ffffff'); R(c, x + 5, y + 1, 2, 3, '#e53935'); R(c, x + 3, y + 1, 1, 3, '#37474f'); R(c, x + 8, y + 1, 1, 3, '#37474f'); })],
-    // Shorts (replace the nappy: torso rows 5-7)
-    ['denim', 'pants', 'Denim shorts', 0, (c, x, y) => shorts(c, x, y, '#3f6fd8', '#2a4fa8')],
-    ['redshorts', 'pants', 'Red shorts', 30, (c, x, y) => shorts(c, x, y, '#e53935', '#b71c1c')],
-    ['plaid', 'pants', 'Plaid shorts', 50, (c, x, y) => { shorts(c, x, y, '#8d6e63', '#5d4037'); R(c, x + 3, y + 5, 1, 2, '#ffca28'); R(c, x + 8, y + 5, 1, 2, '#ffca28'); }],
-    ['blackpants', 'pants', 'Black shorts', 40, (c, x, y) => shorts(c, x, y, '#37474f', '#212121')],
-    // Skin tones
-    ['peach', 'skin', 'Peach', 0], ['light', 'skin', 'Light', 0], ['tan', 'skin', 'Tan', 0], ['brown', 'skin', 'Brown', 0], ['mint', 'skin', 'Mint', 80],
-  ].map(([id, slot, name, price, draw]) => ({ id, slot, name, price, draw }));
-  const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
-  function shirt(c, x, y, col, shade, extra) {
-    R(c, x + 1, y, 10, 5, col); R(c, x + 9, y, 2, 5, shade);            // body + shadow on the right
-    R(c, x + 4, y, 4, 1, PAL.S);                                          // neck opening
-    if (extra) extra();
+
+  /* Build a letter grid from simple shapes (all in fine pixels):
+   *   ['r', x, y, w, h, k]        rectangle            ['e', cx, cy, rx, ry, k]   filled ellipse
+   *   ['o', cx, cy, rx, ry, k, t] ring, t thick        ['t', cx, y0, y1, hw1, k, hw0] wedge: half-width
+   *                                                    hw0 at row y0 growing to hw1 at row y1
+   *   ['p', [[x, y], ...], k]     single pixels        ['g', rows, x, y]           rows pasted at x, y
+   *   ['b', y0, every, thick, k]  horizontal bands, only over filled cells
+   *   ['m', x, y, w, h, k, sx, sy] every sx-th column and sy-th row, only over filled cells
+   * A shape with k '.' cuts a hole. */
+  function shapes(w, h, list) {
+    const g = Array.from({ length: h }, () => Array(w).fill('.'));
+    const set = (x, y, k, onlyFilled) => {
+      x = Math.floor(x); y = Math.floor(y);
+      if (x < 0 || y < 0 || x >= w || y >= h || (onlyFilled && g[y][x] === '.')) return;
+      g[y][x] = k;
+    };
+    for (const [t, ...a] of list) {
+      if (t === 'r') { const [x, y, rw, rh, k] = a; for (let j = y; j < y + rh; j++) for (let i = x; i < x + rw; i++) set(i, j, k); }
+      else if (t === 'e' || t === 'o') {
+        const [cx, cy, rx, ry, k, th = 1] = a;
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+          const dx = i + 0.5 - cx, dy = j + 0.5 - cy;
+          if ((dx / rx) ** 2 + (dy / ry) ** 2 > 1) continue;
+          if (t === 'o' && rx > th && ry > th && (dx / (rx - th)) ** 2 + (dy / (ry - th)) ** 2 <= 1) continue;
+          set(i, j, k);
+        }
+      } else if (t === 't') {
+        const [cx, y0, y1, hw1, k, hw0 = 0] = a, n = Math.abs(y1 - y0) || 1;
+        for (let s = 0; s <= n; s++) {
+          const j = y0 + Math.sign(y1 - y0 || 1) * s, hw = hw0 + (hw1 - hw0) * (s / n);
+          for (let i = Math.ceil(cx - hw - 0.5); i < cx + hw - 0.5 + 1e-6; i++) set(i, j, k);
+        }
+      } else if (t === 'p') { const [pts, k] = a; for (const [x, y] of pts) set(x, y, k); }
+      else if (t === 'g') { const [rows, x0 = 0, y0 = 0] = a; rows.forEach((r, j) => [...r].forEach((k, i) => { if (k !== '.') set(x0 + i, y0 + j, k); })); }
+      else if (t === 'b') { const [y0, every, thick, k] = a; for (let j = 0; j < h; j++) if (j >= y0 && (j - y0) % every < thick) for (let i = 0; i < w; i++) set(i, j, k, true); }
+      else if (t === 'm') { const [x, y, mw, mh, k, sx = 1, sy = 1] = a; for (let j = y; j < y + mh; j += sy) for (let i = x; i < x + mw; i += sx) set(i, j, k, true); }
+    }
+    return g.map(r => r.join(''));
   }
-  function shorts(c, x, y, col, shade) { R(c, x + 1, y + 5, 10, 2, col); R(c, x + 2, y + 7, 8, 1, shade); R(c, x + 1, y + 5, 10, 1, shade); R(c, x + 5, y + 6, 1, 2, shade); }
+
+  /* ---------- Wardrobe ----------
+   * Each item is a shaded sprite placed relative to the head's top-left (hats, hair, glasses)
+   * or the torso's top-left (shirts, shorts); `at` is that offset in logical pixels.
+   * slot = where it is worn (one item per slot); cat = the inventory category it is shown in;
+   * top = how far a hat reaches above the head (for the speech bubble); sleeve = how many fine
+   * rows of the arm a shirt covers. Price 0 = free from the start. */
+  const HEART = ['.aaa...aaa.', 'aaaaa.aaaaa', 'aaaaaaaaaaa', 'aaaaaaaaaaa', '.aaaaaaaaa.', '..aaaaaaa..', '...aaaaa...', '....aaa....', '.....a.....'];
+  const STAR = ['.....a.....', '....aaa....', '....aaa....', 'aaaaaaaaaaa', '.aaaaaaaaa.', '..aaaaaaa..', '..aaaaaaa..', '.aaaa.aaaa.', '.aaa...aaa.', '.a.......a.'];
+  const SHIRT = [['r', 0, 0, 24, 11, 'a'], ['p', [[0, 0], [23, 0]], '.']];
+  const SHORTS = [['r', 0, 0, 24, 6, 'a'], ['r', 1, 6, 10, 3, 'a'], ['r', 13, 6, 10, 3, 'a'], ['r', 0, 0, 24, 2, 'b']];
+  const NECK = ['e', 12, -0.5, 4, 2.5, '.'];
+  const ITEMS = [
+    // ---- Hats (head offset; y < 0 is above the head) ----
+    { id: 'cap', slot: 'hat', cat: 'hats', name: 'Red cap', price: 0, at: [1, -3.5], top: 4, w: 38, h: 11,
+      map: { a: '#e53935', b: '#b71c1c', c: '#fff3e0' },
+      shapes: [['e', 16.5, 10.5, 15, 10.5, 'a'], ['e', 16.5, 0.8, 2.2, 1.2, 'b'], ['e', 10, 5.5, 2.5, 2.2, 'c'], ['r', 1, 9, 37, 2, 'b']] },
+    { id: 'beanie', slot: 'hat', cat: 'hats', name: 'Cozy beanie', price: 30, at: [1, -5], top: 5, w: 34, h: 14,
+      map: { a: '#3f6fd8', b: '#2f57b8', c: '=#5a8cf0', k: '_#3f6fd8', w: '#f4f1ea' },
+      shapes: [['e', 16, 14, 15.5, 11.5, 'a'], ['m', 6, 6, 22, 4, 'k', 4, 1], ['r', 0, 10, 33, 4, 'b'], ['m', 1, 11, 32, 2, 'c', 2, 1], ['e', 16, 2.5, 3.5, 2.6, 'w']] },
+    { id: 'bandana', slot: 'hat', cat: 'hats', name: 'Pirate bandana', price: 60, at: [-1.5, -2], top: 2, w: 40, h: 13,
+      map: { a: '#d32f2f', b: '#b02525', w: '=#ffffff' },
+      shapes: [['e', 21.5, 9, 15.5, 9, 'a'], ['r', 0, 8, 40, 5, '.'], ['m', 10, 2, 24, 6, 'w', 5, 3], ['e', 4.5, 7, 3, 2.5, 'b'],
+        ['g', ['bbb.bb', 'bb..bbb', 'bb...bb', 'b.....b'], 0, 8]] },
+    { id: 'party', slot: 'hat', cat: 'hats', name: 'Party hat', price: 50, at: [4, -8], top: 8, w: 18, h: 17,
+      map: { a: '#ab47bc', b: '#ffca28', w: '#fff176' },
+      shapes: [['t', 9, 3, 16, 8.5, 'a', 0.5], ['b', 5, 5, 2, 'b'], ['e', 9, 2, 2.6, 2.2, 'w']] },
+    { id: 'beret', slot: 'hat', cat: 'hats', name: 'Artist beret', price: 45, at: [2, -3], top: 3, w: 30, h: 10,
+      map: { a: '#c62828', b: '#8e1b1b' },
+      shapes: [['e', 14, 6, 14.5, 4.5, 'a'], ['r', 0, 9, 30, 1, '.'], ['r', 13, 0, 2, 2, 'b'], ['b', 7, 100, 2, 'b']] },
+    { id: 'tophat', slot: 'hat', cat: 'hats', name: 'Top hat', price: 90, at: [1, -7.5], top: 8, w: 30, h: 15,
+      map: { a: '#2b2b3a', b: '#e53935', c: '#2b2b3a' },
+      shapes: [['r', 5, 0, 19, 13, 'a'], ['p', [[5, 0], [23, 0]], '.'], ['r', 5, 9, 19, 3, 'b'], ['e', 14.5, 13.5, 15, 1.8, 'c']] },
+    { id: 'wizard', slot: 'hat', cat: 'hats', name: 'Wizard hat', price: 110, at: [1, -10], top: 10, w: 32, h: 22,
+      map: { a: '#3949ab', b: '#283593', c: '#ffca28', s: '=#fff59d' },
+      shapes: [['t', 15, 1, 19, 9, 'a', 0.5], ['g', ['aaa', '.aaa', '..aa'], 16, 0], ['e', 15.5, 19.5, 16, 2.5, 'b'], ['b', 15, 100, 2, 'c'],
+        ['p', [[13, 8], [12, 9], [13, 9], [14, 9], [13, 10], [18, 12], [17, 13], [18, 13], [19, 13], [18, 14], [15, 4]], 's']] },
+    { id: 'crown', slot: 'hat', cat: 'hats', name: 'Gold crown', price: 150, at: [3, -3.5], top: 4, w: 25, h: 10,
+      map: { a: '#ffc107', r: '#e53935', u: '#29b6f6', v: '#66bb6a' },
+      shapes: [['r', 1, 5, 23, 5, 'a'], ['t', 3, 1, 5, 2.5, 'a'], ['t', 12.5, 0, 5, 3, 'a'], ['t', 22, 1, 5, 2.5, 'a'],
+        ['e', 6, 7.5, 1.6, 1.5, 'r'], ['e', 12.5, 7.5, 1.9, 1.7, 'u'], ['e', 19, 7.5, 1.6, 1.5, 'v']] },
+    // ---- Hair ----
+    { id: 'spiky', slot: 'hat', cat: 'hair', name: 'Spiky hair', price: 40, at: [0.5, -3.5], top: 4, w: 34, h: 16,
+      map: { a: '#f57c00', h: '^#f57c00' },
+      shapes: [['e', 17, 11.5, 15.5, 7, 'a'], ['t', 7, 2, 8, 3, 'a'], ['t', 13, 0, 7, 3, 'a'], ['t', 19, 1, 7, 3, 'a'], ['t', 25, 2, 8, 3, 'a'], ['t', 30, 4, 9, 2.5, 'a'],
+        ['r', 9, 12, 25, 4, '.'], ['g', ['aa..aaa...aa...aaa..aa'], 10, 12], ['e', 4, 13, 4, 3.5, 'a'],
+        ['p', [[8, 6], [9, 7], [14, 4], [15, 5], [20, 5], [21, 6], [26, 7], [12, 9], [13, 9], [24, 9]], 'h']] },
+    { id: 'curly', slot: 'hat', cat: 'hair', name: 'Curly hair', price: 40, at: [0, -3.5], top: 4, w: 34, h: 17,
+      map: { a: '#5d3a1a', h: '^#5d3a1a', k: '_#5d3a1a' },
+      shapes: [['e', 17, 12, 16.5, 9, 'a'], ...[5, 10.5, 16, 21.5, 27].map(cx => ['e', cx, 3.6 + Math.abs(cx - 16) * 0.22, 3.8, 3.2, 'a']),
+        ['r', 9, 12, 25, 5, '.'], ...[12, 17, 22, 27].map(cx => ['e', cx, 12, 2.6, 2, 'a']), ['e', 4, 14, 4, 3, 'a'],
+        ['p', [[8, 4], [9, 4], [14, 2], [15, 2], [20, 3], [21, 3], [26, 5], [5, 9], [6, 9], [12, 8], [13, 8], [18, 7], [19, 7], [24, 9], [25, 9], [29, 9]], 'h'],
+        ['p', [[10, 5], [16, 3], [22, 4], [27, 6], [7, 10], [14, 9], [20, 8], [26, 10]], 'k']] },
+    { id: 'bob', slot: 'hat', cat: 'hair', name: 'Shiny bob', price: 40, at: [0, -3], top: 3, w: 34, h: 24,
+      map: { a: '#2a2338', h: '^#4a3d63' },
+      shapes: [['e', 17, 10.5, 16.5, 10.5, 'a'], ['r', 0, 10, 10, 11, 'a'], ['e', 5, 20.5, 5.5, 3, 'a'], ['r', 10, 10, 24, 14, '.'],
+        ['g', ['hhhhh', '.....hhhhhhhh', '.............hhhh'], 5, 3], ['p', [[3, 8], [3, 9], [2, 10], [2, 11]], 'h']] },
+    // ---- Face: glasses and headphones ----
+    { id: 'round', slot: 'glasses', cat: 'face', name: 'Round glasses', price: 0, at: [2, 2.5], w: 26, h: 11,
+      map: { g: '=rgba(200,235,255,.28)', f: '=#3b2a1a', w: '=rgba(255,255,255,.75)' },
+      shapes: [['e', 9, 5.5, 5, 5.5, 'g'], ['e', 20, 5.5, 4.5, 5.5, 'g'], ['o', 9, 5.5, 5, 5.5, 'f', 1.5], ['o', 20, 5.5, 4.5, 5.5, 'f', 1.5],
+        ['r', 0, 4, 5, 1, 'f'], ['p', [[6, 2], [7, 2], [6, 3], [17, 2], [18, 2]], 'w']] },
+    { id: 'shades', slot: 'glasses', cat: 'face', name: 'Sunglasses', price: 40, at: [2, 2.5], w: 27, h: 10,
+      map: { a: '#1a1a24', w: '=#7f8fb3' },
+      shapes: [['r', 3, 1, 12, 8, 'a'], ['r', 16, 1, 10, 8, 'a'], ['p', [[3, 8], [14, 8], [16, 8], [25, 8]], '.'], ['r', 14, 2, 3, 1, 'a'], ['r', 0, 2, 4, 2, 'a'],
+        ['p', [[6, 3], [7, 3], [6, 4], [19, 3], [20, 3]], 'w']] },
+    { id: 'hearts', slot: 'glasses', cat: 'face', name: 'Heart glasses', price: 60, at: [2, 2], w: 27, h: 10,
+      map: { a: '#ff4f9a' }, shapes: [['g', HEART, 3, 0], ['g', HEART, 15, 0], ['r', 13, 3, 3, 1, 'a'], ['r', 0, 3, 4, 1, 'a']] },
+    { id: 'stars', slot: 'glasses', cat: 'face', name: 'Star glasses', price: 80, at: [2, 2], w: 27, h: 10,
+      map: { a: '#ffd54f' }, shapes: [['g', STAR, 3, 0], ['g', STAR, 15, 0], ['r', 13, 4, 3, 1, 'a'], ['r', 0, 4, 4, 1, 'a']] },
+    { id: 'monocle', slot: 'glasses', cat: 'face', name: 'Monocle', price: 70, at: [2, 2.5], w: 27, h: 18,
+      map: { g: '=rgba(200,235,255,.3)', f: '#e0a800', c: '=#c79100', w: '=rgba(255,255,255,.8)' },
+      shapes: [['e', 20, 5.5, 5, 5.5, 'g'], ['o', 20, 5.5, 5, 5.5, 'f', 1.6], ['p', [[17, 2], [18, 2], [17, 3]], 'w'],
+        ['p', [[22, 11], [22, 12], [21, 13], [20, 14], [19, 15], [18, 16], [17, 17]], 'c']] },
+    { id: 'visor', slot: 'glasses', cat: 'face', name: 'Cyber visor', price: 90, at: [2, 2.5], w: 28, h: 10,
+      map: { f: '#37474f', g: '=rgba(0,229,255,.5)', b: '=rgba(255,255,255,.65)' },
+      shapes: [['r', 2, 1, 26, 8, 'f'], ['p', [[2, 1], [27, 1], [2, 8], [27, 8]], '.'], ['r', 4, 2.5, 22, 5, 'g'], ['r', 6, 4, 18, 1, 'b'], ['r', 0, 3, 3, 2, 'f']] },
+    { id: 'phones', slot: 'hat', cat: 'face', name: 'Headphones', price: 70, at: [-1.5, -2], top: 2, w: 40, h: 24,
+      map: { k: '#37474f', c: '#26c6da', d: '#00838f' },
+      shapes: [['o', 19.5, 13.5, 18, 13, 'k', 2.2], ['r', 8, 12, 24, 12, '.'], ['e', 4.5, 18, 4.5, 5.5, 'c'], ['e', 5.5, 18, 2.3, 3.5, 'd'], ['e', 37, 18, 2.6, 4.5, 'c']] },
+    // ---- Tops (torso offset) ----
+    { id: 'tee', slot: 'shirt', cat: 'tops', name: 'Red tee', price: 0, w: 24, h: 11, color: '#e53935', sleeve: 6,
+      map: { a: '#e53935', w: '#ffffff' }, shapes: [...SHIRT, NECK, ['e', 7.5, 5, 2.2, 2, 'w']] },
+    { id: 'stripes', slot: 'shirt', cat: 'tops', name: 'Sailor stripes', price: 40, w: 24, h: 11, color: '#f5f5f5', sleeve: 6,
+      map: { a: '#f5f5f5', n: '=#1e4fa8', c: '#1e4fa8' }, shapes: [...SHIRT, ['b', 4, 4, 2, 'n'], ['t', 12, 0, 4, 0, 'c', 7], NECK] },
+    { id: 'hoodie', slot: 'shirt', cat: 'tops', name: 'Green hoodie', price: 60, w: 24, h: 11, color: '#43a047', sleeve: 11,
+      map: { a: '#43a047', h: '#2e7d32', p: '#43a047', w: '=#eeeeee' },
+      shapes: [...SHIRT, ['e', 12, 0, 7, 3.5, 'h'], ['e', 12, -0.5, 4, 2.2, '.'], ['r', 6, 6, 12, 5, 'p'], ['r', 9, 3, 1, 4, 'w'], ['r', 14, 3, 1, 4, 'w']] },
+    { id: 'star', slot: 'shirt', cat: 'tops', name: 'Star tee', price: 50, w: 24, h: 11, color: '#7e57c2', sleeve: 6,
+      map: { a: '#7e57c2', s: '#ffd54f' }, shapes: [...SHIRT, NECK, ['g', STAR.map(r => r.replace(/a/g, 's')), 6, 1]] },
+    { id: 'sweater', slot: 'shirt', cat: 'tops', name: 'Cozy sweater', price: 55, w: 24, h: 11, color: '#efe3c8', sleeve: 11,
+      map: { a: '#efe3c8', r: '#c0504d', w: '=#efe3c8', k: '_#efe3c8' },
+      shapes: [...SHIRT, ['b', 4, 100, 3, 'r'], ['m', 0, 5, 24, 1, 'w', 2, 1], ['m', 1, 9, 22, 2, 'k', 2, 1], NECK] },
+    { id: 'hawaii', slot: 'shirt', cat: 'tops', name: 'Beach shirt', price: 65, w: 24, h: 11, color: '#26a69a', sleeve: 6,
+      map: { a: '#26a69a', f: '=#ffeb3b', q: '=#ff7043', u: '=#e0f2f1' },
+      shapes: [...SHIRT, ['t', 12, 0, 3, 0, '.', 3], ...[[5, 4], [17, 3], [10, 8], [20, 8]].map(([x, y]) => ['g', ['.q.', 'qfq', '.q.'], x - 1, y - 1]), ['m', 12, 4, 1, 7, 'u', 1, 3]] },
+    { id: 'jacket', slot: 'shirt', cat: 'tops', name: 'Leather jacket', price: 90, w: 24, h: 11, color: '#4e3a33', sleeve: 11,
+      map: { a: '#4e3a33', l: '#3b2b26', z: '=#cfd8dc', p: '_#4e3a33' },
+      shapes: [...SHIRT, ['t', 12, 0, 4, 0, 'l', 7], ['t', 12, 0, 3, 0, '.', 3.5], ['r', 12, 3, 1, 8, 'z'], ['r', 3, 7, 5, 1, 'p'], ['r', 16, 7, 5, 1, 'p']] },
+    { id: 'suit', slot: 'shirt', cat: 'tops', name: 'Fancy suit', price: 120, w: 24, h: 11, color: '#263238', sleeve: 11,
+      map: { a: '#263238', l: '#37474f', w: '#fafafa', r: '#e53935' },
+      shapes: [...SHIRT, ['t', 12, 0, 9, 0, 'l', 6.5], ['t', 12, 0, 8, 0, 'w', 5], ['r', 11, 1, 2, 7, 'r'], ['r', 10, 1, 4, 1, 'r'], NECK] },
+    // ---- Bottoms (torso offset: they replace the nappy, rows 5-8) ----
+    { id: 'denim', slot: 'pants', cat: 'bottoms', name: 'Denim shorts', price: 0, at: [0, 5], w: 24, h: 9,
+      map: { a: '#3f6fd8', b: '#2f57b8', l: '_#2f57b8', c: '#6a92ee' },
+      shapes: [...SHORTS, ['p', [[4, 0], [4, 1], [12, 0], [12, 1], [19, 0], [19, 1]], 'l'], ['r', 1, 7, 10, 2, 'c'], ['r', 13, 7, 10, 2, 'c']] },
+    { id: 'redshorts', slot: 'pants', cat: 'bottoms', name: 'Red shorts', price: 30, at: [0, 5], w: 24, h: 9,
+      map: { a: '#e53935', b: '#b71c1c', w: '=#ffffff' }, shapes: [...SHORTS, ['r', 1, 2, 1, 6, 'w'], ['r', 22, 2, 1, 6, 'w']] },
+    { id: 'plaid', slot: 'pants', cat: 'bottoms', name: 'Plaid shorts', price: 50, at: [0, 5], w: 24, h: 9,
+      map: { a: '#8d6e63', b: '#5d4037', y: '=#ffca28', z: '=#6d4c41' }, shapes: [...SHORTS, ['m', 4, 2, 18, 7, 'y', 6, 1], ['b', 4, 3, 1, 'z']] },
+    { id: 'blackpants', slot: 'pants', cat: 'bottoms', name: 'Black shorts', price: 40, at: [0, 5], w: 24, h: 9,
+      map: { a: '#37474f', b: '#263238', w: '=#eceff1' }, shapes: [...SHORTS, ['p', [[11, 2], [12, 2], [10, 3], [13, 3]], 'w']] },
+    { id: 'cargo', slot: 'pants', cat: 'bottoms', name: 'Cargo shorts', price: 45, at: [0, 5], w: 24, h: 9,
+      map: { a: '#b5a26b', b: '#8f7f4f', p: '#a08d58' }, shapes: [...SHORTS, ['r', 1, 3, 5, 4, 'p'], ['r', 18, 3, 5, 4, 'p']] },
+    { id: 'swim', slot: 'pants', cat: 'bottoms', name: 'Swim shorts', price: 35, at: [0, 5], w: 24, h: 9,
+      map: { a: '#00acc1', b: '#00838f', w: '=#e0f7fa' }, shapes: [...SHORTS, ['g', ['w...w...w...w...w...w...', '.w.w.w.w.w.w.w.w.w.w.w.w', '..w...w...w...w...w...w.'], 0, 3]] },
+    // ---- Skin tones ----
+    ...Object.keys(SKINS).map(id => ({ id, slot: 'skin', cat: 'skin', name: id[0].toUpperCase() + id.slice(1), price: { mint: 80, sky: 80 }[id] || 0 })),
+  ];
+  for (const it of ITEMS) if (it.shapes) {
+    const [dx, dy] = it.at || [0, 0];
+    it.draw = (c, x, y) => stamp(c, sprite('item:' + it.id, shapes(it.w, it.h, it.shapes), it.map), x + dx, y + dy);
+  }
+  const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 
   let outfit = {};
   function setOutfit(o) {
     outfit = Object.assign({}, o || {});
     Object.assign(PAL, SKINS[outfit.skin] || BASE_SKIN);
+    const s = worn('shirt');
+    if (s) { const r = ramp(s.color); Object.assign(PAL, { X: r.b, x: r.d, Y: r.l, Z: r.o }); }
   }
   const worn = slot => { const it = ITEM[outfit[slot]]; return it && it.slot === slot && it.draw ? it : null; };
-  // How far a worn hat reaches above the head (for the speech bubble).
-  const HAT_TOP = { cap: 3, beanie: 5, spiky: 4, curly: 3, bandana: 2, party: 8, tophat: 8, crown: 4, phones: 2 };
+  // The arm grid to draw: with a shirt on, the top of the arm is a sleeve.
+  const armPart = () => { const s = worn('shirt'); return s && s.sleeve ? 'arm' + s.sleeve : 'arm'; };
   function drawTorsoWear(ctx, tx, ty) { const p = worn('pants'), s = worn('shirt'); if (p) p.draw(ctx, tx, ty); if (s) s.draw(ctx, tx, ty); }
   function drawHeadWear(ctx, hx, hy, animHat) {
     const g = worn('glasses'); if (g) g.draw(ctx, hx, hy);
@@ -427,7 +667,7 @@ LU.Sprite = (function () {
     drawFace(layerFor(ctx, 'face'), hx, hy, face);
     drawHeadWear(layerFor(ctx, 'hat & glasses'), Math.round(hx), Math.round(hy), !!rig.hat);
     const info = { tx, ty, hx, hy };
-    const hatTop = rig.hat ? 8 : worn('hat') ? HAT_TOP[outfit.hat] || 3 : 1;
+    const hatTop = rig.hat ? 8 : worn('hat') ? worn('hat').top || 3 : 1;
     if (!headAt || hy < headAt.y) headAt = { x: hx, y: hy, over: hatTop };   // topmost head this frame
     if (rig.hat) rig.hat(layerFor(ctx, 'hat & glasses'), info);
     if (rig.mid) rig.mid(layerFor(ctx, 'held item'), info);   // props between body and arms (held objects)
@@ -435,9 +675,9 @@ LU.Sprite = (function () {
     const aL = rig.armL || {}, aR = rig.armR || {}, al = off('armL'), ar = off('armR');
     // Resting arms hang straight down flush against the torso: shoulders level with the top
     // of the body, sharing its outline, hands at the hips.
-    if (!(al.hide ?? aL.hide)) blit(layerFor(ctx, 'arm L'), 'arm', (aL.x != null ? aL.x : tx - 3 + (aL.dx || 0)) + X('armL'), (aL.y != null ? aL.y : ty + (aL.dy || 0)) + Y('armL'),
+    if (!(al.hide ?? aL.hide)) blit(layerFor(ctx, 'arm L'), armPart(), (aL.x != null ? aL.x : tx - 3 + (aL.dx || 0)) + X('armL'), (aL.y != null ? aL.y : ty + (aL.dy || 0)) + Y('armL'),
       { rot: al.rot ?? aL.rot, flip: al.flip ?? false });
-    if (!(ar.hide ?? aR.hide)) blit(layerFor(ctx, 'arm R'), 'arm', (aR.x != null ? aR.x : tx + 11 + (aR.dx || 0)) + X('armR'), (aR.y != null ? aR.y : ty + (aR.dy || 0)) + Y('armR'),
+    if (!(ar.hide ?? aR.hide)) blit(layerFor(ctx, 'arm R'), armPart(), (aR.x != null ? aR.x : tx + 11 + (aR.dx || 0)) + X('armR'), (aR.y != null ? aR.y : ty + (aR.dy || 0)) + Y('armR'),
       { rot: ar.rot ?? aR.rot, flip: ar.flip ?? true });
     return info;
   }
@@ -447,16 +687,19 @@ LU.Sprite = (function () {
   /* ---------- Shared furniture ---------- */
   // A desk whose top surface (y 38-41) is visible, so items on it sit in front of the arms.
   function desk(ctx, top = '#c97b4a', front = '#a0522d') {
-    rect(ctx, 12, DESK_TOP, 56, 4, top); rect(ctx, 12, DESK_TOP, 56, 1, '#e0a070');
-    rect(ctx, 12, DESK_TOP + 4, 56, 1, '#7a3e22');
-    rect(ctx, 14, DESK_TOP + 5, 52, FLOOR - DESK_TOP - 5, front);
-    rect(ctx, 20, DESK_TOP + 6, 12, 1, '#7a3e22'); rect(ctx, 48, DESK_TOP + 6, 12, 1, '#7a3e22');
+    box(ctx, 13.5, DESK_TOP + 3.5, 53, FLOOR - DESK_TOP - 3, front);                 // front panel
+    for (const x of [18, 46]) {                                                    // drawers with handles
+      box(ctx, x, DESK_TOP + 5, 16, 3, front);
+      fine(ctx, x + 6.5, DESK_TOP + 6, 3, 1, ramp(front).o); fine(ctx, x + 7, DESK_TOP + 6, 2, HALF, ramp(front).l);
+    }
+    box(ctx, 11.5, DESK_TOP, 57, 4.5, top, { glint: true });                        // top slab
+    fine(ctx, 13.5, DESK_TOP + 4.5, 53, HALF, 'rgba(0,0,0,.25)');                  // shadow under the top
   }
 
   // Seated at a desk. mode: 'type' (both hands typing) | 'write' (right hand moves along the desk).
   function seated(ctx, t, face, o = {}) {
     const oy = STAND_Y + 1, tx = STAND_X + 2, ty = oy + 14, top = DESK_TOP;
-    rect(ctx, tx - 1, ty - 2, 14, 10, '#6d4c41'); rect(ctx, tx, ty - 1, 12, 8, '#8d6e63'); // chair back
+    box(ctx, tx - 1.5, ty - 2.5, 15, 11, '#7a5245', { glint: true });                // chair back
     if (o.behind) o.behind(ctx, t);
     const nod = (t % 4200) < 350 ? 1 : 0;
     let armL, armR;
@@ -476,32 +719,49 @@ LU.Sprite = (function () {
 
   /* ---------- Desk props ---------- */
   function openBook(ctx, x, y, t, cover = '#c62828') {
-    rect(ctx, x - 1, y, 14, 3, cover);
-    rect(ctx, x, y, 6, 2, '#fffdf5'); rect(ctx, x + 6, y, 6, 2, '#f5f0e0');
-    rect(ctx, x + 6, y, 1, 3, '#8d6e63');
-    for (let i = 0; i < 2; i++) { rect(ctx, x + 1, y + i, 4, 1, i ? '#cfc6b0' : '#bdb39c'); rect(ctx, x + 8, y + i, 4, 1, i ? '#cfc6b0' : '#bdb39c'); }
+    box(ctx, x - 1.5, y - 0.5, 15, 4, cover);
+    fine(ctx, x, y, 6, 2.5, '#fffdf5'); fine(ctx, x + 6, y, 6, 2.5, '#f2ead6');
+    fine(ctx, x + 6, y, HALF, 3, '#8d6e63');
+    for (let i = 0; i < 2; i++) { fine(ctx, x + 1, y + 0.5 + i, 4, HALF, '#c9bea6'); fine(ctx, x + 7.5, y + 0.5 + i, 4, HALF, '#c9bea6'); }
     const p = (t % 3000) / 3000;                              // page turn
     if (p > 0.85) { const k = (p - 0.85) / 0.15; rect(ctx, x + 6 - Math.round(Math.sin(k * Math.PI) * 4), y - Math.round(Math.sin(k * Math.PI) * 3), 3, 2, '#ffffff'); }
   }
+  const LAMP = shapes(14, 26, [['t', 6.5, 0, 7, 7, 'a', 3], ['r', 5, 7, 3, 16, 'p'], ['e', 6.5, 24.5, 6.5, 2, 'p'], ['r', 4, 7, 5, 1, 'y']]);
   function lamp(ctx, x, on = true) {
-    rect(ctx, x, DESK_TOP - 1, 6, 1, '#37474f'); rect(ctx, x + 2, DESK_TOP - 9, 1, 8, '#37474f');
-    rect(ctx, x, DESK_TOP - 12, 6, 3, '#ffb300'); rect(ctx, x + 1, DESK_TOP - 13, 4, 1, '#ffb300');
     if (on) { ctx.fillStyle = 'rgba(255,236,150,.18)'; ctx.beginPath(); ctx.moveTo(x, DESK_TOP - 9); ctx.lineTo(x + 6, DESK_TOP - 9); ctx.lineTo(x + 12, DESK_TOP); ctx.lineTo(x - 6, DESK_TOP); ctx.fill(); }
+    stamp(ctx, sprite('lamp' + on, LAMP, { a: '#ffb300', p: '#455a64', y: on ? '=#fff59d' : '=#8d6e63' }), x - 0.5, DESK_TOP - 13);
   }
+  const MUG = shapes(13, 10, [['o', 9.5, 5, 3, 3, 'a', 1.2], ['r', 1, 1, 8, 9, 'a'], ['r', 2, 1, 6, 1, 'c'], ['e', 5, 5.5, 1.6, 1.4, 'h']]);
   function mug(ctx, x, t) {
-    rect(ctx, x, DESK_TOP - 3, 4, 4, '#ef5350'); rect(ctx, x + 4, DESK_TOP - 2, 1, 2, '#ef5350');
+    stamp(ctx, sprite('mug', MUG, { a: '#ef5350', c: '=#5d4037', h: '=#ffffff' }), x - 0.5, DESK_TOP - 4);
     const s = every(t, 300, 3);
     rect(ctx, x + 1 + (s % 2), DESK_TOP - 5 - s, 1, 1, 'rgba(255,255,255,.8)');
     rect(ctx, x + 2 - (s % 2), DESK_TOP - 7 - s, 1, 1, 'rgba(255,255,255,.6)');
   }
   function bookStack(ctx, x) {
-    ['#1e88e5', '#43a047', '#fb8c00', '#8e24aa'].forEach((c, i) => rect(ctx, x + (i % 2), DESK_TOP - 2 - i * 2, 8, 2, c));
+    ['#1e88e5', '#43a047', '#fb8c00', '#8e24aa'].forEach((c, i) => {
+      const bx = x + (i % 2), by = DESK_TOP - 2.5 - i * 2;
+      box(ctx, bx, by, 8.5, 2.5, c, { glint: i === 3 });
+      fine(ctx, bx + 7.5, by + HALF, HALF, 1.5, '#fff8e1');                       // page edges
+    });
   }
   function monitor(ctx, x, y, w, h) {
-    rect(ctx, x - 1, y - 1, w + 2, h + 2, '#263238');
-    rect(ctx, x + Math.floor(w / 2) - 1, y + h + 1, 2, DESK_TOP - (y + h + 1), '#37474f');
-    rect(ctx, x + Math.floor(w / 2) - 4, DESK_TOP - 1, 8, 1, '#37474f');
+    box(ctx, x + Math.floor(w / 2) - 1.5, y + h, 3, DESK_TOP - (y + h) + 0.5, '#455a64');
+    box(ctx, x + Math.floor(w / 2) - 4.5, DESK_TOP - 1.5, 9, 2, '#455a64');
+    box(ctx, x - 1.5, y - 1.5, w + 3, h + 3, '#2f3b46', { glint: true });
   }
+  // A generic lit screen (code lines), for previews.
+  function screen(ctx, x, y, w, h) {
+    fine(ctx, x, y, w, h, '#16243a');
+    [[1, 1, 7, '#7fc8ff'], [2, 3, 9, '#ffd54f'], [2, 5, 6, '#a5d6a7'], [1, 7, 10, '#7fc8ff']].forEach(([dx, dy, lw, c]) => fine(ctx, x + dx, y + dy, Math.min(lw, w - dx - 1), 1, c));
+    fine(ctx, x, y, w, HALF, 'rgba(255,255,255,.15)');
+  }
+  // Guitar body (9 x 7, neck to the right) and dumbbell (6 x 3, or 3 x 6 upright).
+  const GUITAR = shapes(22, 14, [['e', 6, 7, 6, 6.5, 'a'], ['e', 12, 7, 4.5, 5, 'a'], ['r', 15, 5.5, 7, 3, 'n'], ['e', 9.5, 7, 2, 2, 'h'], ['r', 4, 6, 1, 3, 'b']]);
+  const BELL = shapes(12, 6, [['r', 0, 0, 3, 6, 'w'], ['r', 9, 0, 3, 6, 'w'], ['r', 3, 2, 6, 2, 'g']]);
+  const BELL_UP = BELL[0].split('').map((_, x) => BELL.map(r => r[x]).join(''));
+  function guitar(ctx, x, y) { stamp(ctx, sprite('guitar', GUITAR, { a: '#e0662a', n: '#6d4128', h: '=#3b1d0e', b: '=#3b1d0e' }), x, y); }
+  function dumbbell(ctx, x, y, up) { stamp(ctx, sprite('bell' + !!up, up ? BELL_UP : BELL, { w: '#546e7a', g: '#b0bec5' }), x, y); }
   function cube(ctx, cx, cy, s, t, color) {
     const a = t / 900, b = 0.5 + Math.sin(t / 2000) * 0.3;
     const V = [];
@@ -514,7 +774,6 @@ LU.Sprite = (function () {
     for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++)
       if (V[i].reduce((n, v, k) => n + (v !== V[j][k] ? 1 : 0), 0) === 1) line(ctx, P[i][0], P[i][1], P[j][0], P[j][1], color);
   }
-
   /* ---------- Painting shown on the easel (revealed pixel by pixel) ---------- */
   const PAINT_W = 14, PAINT_H = 11;
   function paintColor(x, y) {
@@ -573,41 +832,236 @@ LU.Sprite = (function () {
     rect(ctx, x - 1, y + h, w + 2, 1, frame); fine(ctx, x - 1, y + h, w + 2, HALF, 'rgba(255,255,255,.3)');   // sill
     fine(ctx, x - 1, y + h + 1, w + 2, HALF, 'rgba(0,0,0,.15)');
   }
+  const PLANT = shapes(20, 24, [
+    ['e', 9.5, 8.5, 6.5, 5.5, 'a'], ['e', 4, 10, 4, 3, 'b'], ['e', 15.5, 10, 4, 3, 'b'], ['e', 6.5, 4, 3.5, 3.5, 'b'], ['e', 13, 4.5, 3.5, 3.5, 'a'], ['e', 9.5, 2, 2.5, 2, 'b'],
+    ['p', [[9, 5], [9, 6], [10, 7], [5, 9], [6, 10], [14, 9], [15, 10]], 'v'],
+    ['t', 9.5, 15, 23, 5, 'p', 6.5], ['r', 2, 12, 16, 3, 'r'],
+  ]);
   function plant(ctx, x, y) {
-    rect(ctx, x, y + 6, 6, 5, '#8d6e63'); rect(ctx, x - 1, y + 6, 8, 1, '#6d4c41');
-    fine(ctx, x + 1, y + 7, HALF, 3.5, 'rgba(255,255,255,.2)'); fine(ctx, x + 5, y + 7, 1, 4, 'rgba(0,0,0,.18)');
-    for (const [dx, dy] of [[2, 0], [0, 2], [4, 1], [1, 4], [3, 3], [5, 4], [-1, 5], [6, 2]]) {
-      rect(ctx, x + dx, y + dy, 2, 2, '#43a047');
-      fine(ctx, x + dx, y + dy, 1, HALF, '#66bb6a'); fine(ctx, x + dx + 1 + HALF, y + dy + 1, HALF, 1, '#2e7d32');
-    }
+    stamp(ctx, sprite('plant', PLANT, { a: '#43a047', b: '#5cb85c', v: '_#43a047', p: '#c1653c', r: '#d9774a' }, { glint: 'r' }), x - 1.5, y - 0.5);
   }
   function shelf(ctx, x, y, w) {
-    rect(ctx, x, y + 6, w, 1, '#6d4c41'); fine(ctx, x, y + 6, w, HALF, '#8d6e63');
     const cs = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00897b'];
     for (let i = 0, cx = x + 1; cx < x + w - 2; i++) {
-      const bw = 2 + (i % 2), by = y + (i % 3 === 0 ? 1 : 0), bh = 6 - (i % 3 === 0 ? 1 : 0);
-      rect(ctx, cx, by, bw, bh, cs[i % cs.length]);
-      fine(ctx, cx, by, HALF, bh, 'rgba(255,255,255,.25)'); fine(ctx, cx + bw - HALF, by, HALF, bh, 'rgba(0,0,0,.25)');
-      fine(ctx, cx, by + 1.5, bw, HALF, 'rgba(255,255,255,.45)'); fine(ctx, cx, by + bh - 1.5, bw, HALF, 'rgba(255,255,255,.3)');   // spine bands
+      const bw = 2 + (i % 2), by = y + (i % 3 === 0 ? 1 : 0), bh = 6 - (i % 3 === 0 ? 1 : 0), c = cs[i % cs.length];
+      box(ctx, cx, by, bw + HALF, bh, c, { flat: true });
+      fine(ctx, cx + HALF, by + HALF, HALF, bh - 1, ramp(c).l);                      // lit left edge
+      fine(ctx, cx + HALF, by + 1.5, bw - HALF, HALF, ramp(c).g); fine(ctx, cx + HALF, by + bh - 1.5, bw - HALF, HALF, ramp(c).d);   // spine bands
       cx += bw + (i % 4 === 3 ? 1 : 0);
     }
+    box(ctx, x, y + 5.5, w, 1.5, '#7a5236');                                         // plank
   }
   // Wooden chair, side view (back on the left). x, y = top-left of the backrest.
   function chair(ctx, x, y, wood = '#8d5a36', dark = '#6d4128') {
-    rect(ctx, x, y, 1.5, 14, dark); fine(ctx, x, y, HALF, 14, 'rgba(255,255,255,.2)');           // back post + back leg
-    for (const r of [1.5, 4]) { rect(ctx, x + 1.5, y + r, 1, 1.5, wood); }                      // backrest slats
-    rect(ctx, x, y + 7, 10, 1.5, wood); fine(ctx, x, y + 7, 10, HALF, '#b07a4e');               // seat
-    fine(ctx, x, y + 8.5, 10, HALF, 'rgba(0,0,0,.25)');
-    rect(ctx, x + 8.5, y + 8.5, 1.5, 5.5, dark); fine(ctx, x + 8.5, y + 8.5, HALF, 5.5, 'rgba(255,255,255,.15)');   // front leg
-    fine(ctx, x + 1.5, y + 11.5, 7, HALF, dark);                                                   // stretcher
-    fine(ctx, x - 1, y + 14, 12, HALF, 'rgba(0,0,0,.15)');                                         // shadow
+    box(ctx, x - HALF, y, 2, 14.5, dark);                                            // back post + back leg
+    for (const r of [1.5, 4]) box(ctx, x + 1, y + r, 2, 2, wood, { flat: true });    // backrest slats
+    box(ctx, x + 8, y + 8, 2, 6.5, dark);                                            // front leg
+    fine(ctx, x + 1.5, y + 11.5, 6.5, 1, ramp(dark).o);                             // stretcher
+    box(ctx, x - HALF, y + 6.5, 11, 2.5, wood, { glint: true });                     // seat
+    fine(ctx, x - 1, y + 14.5, 12, HALF, 'rgba(0,0,0,.15)');                         // shadow
   }
   // Round rug on the floor, centred at cx.
   function rug(ctx, cx, w, c1, c2) {
-    const y = FLOOR + 1;
+    const y = FLOOR + 1, o = ramp(c1).o;
+    fine(ctx, cx - w / 2 + 1, y - HALF, w - 2, 4.5, o); fine(ctx, cx - w / 2 - HALF, y, w + 1, 3.5, o);
     fine(ctx, cx - w / 2 + 1, y, w - 2, 3.5, c1); fine(ctx, cx - w / 2, y + HALF, w, 2.5, c1);
     fine(ctx, cx - w / 2 + 2, y + 1, w - 4, HALF, c2); fine(ctx, cx - w / 2 + 2, y + 2.5, w - 4, HALF, c2);
-    for (let i = cx - w / 2 + 1; i < cx + w / 2 - 1; i += 1) fine(ctx, i, y + 3.5, HALF, HALF, c2);   // fringe
+    fine(ctx, cx - w / 2 + 1, y, w - 2, HALF, ramp(c1).l);
+    for (let i = cx - w / 2 + 1; i < cx + w / 2 - 1; i += 1) fine(ctx, i, y + 4, HALF, HALF, c2);   // fringe
+  }
+  // Small table with two legs. x, y = top-left of the table top (12 wide, 10 tall).
+  function sideTable(ctx, x, y, wood = '#8d5a36', dark = '#6d4128') {
+    box(ctx, x + 1, y + 1, 2, 9.5, dark); box(ctx, x + 9, y + 1, 2, 9.5, dark);
+    fine(ctx, x + 2.5, y + 6, 7, 1, ramp(dark).o);
+    box(ctx, x, y, 12, 2, wood, { glint: true });
+    fine(ctx, x - 1, y + 10.5, 14, HALF, 'rgba(0,0,0,.15)');
+  }
+  // Round wall clock, 10 x 10, hands moving with t.
+  const CLOCK = shapes(20, 20, [['e', 10, 10, 10, 10, 'a'], ['e', 10, 10, 7.5, 7.5, 'f'], ['p', [[10, 3], [10, 16], [3, 10], [16, 10]], 'k']]);
+  function wallClock(ctx, x, y, t) {
+    stamp(ctx, sprite('clock', CLOCK, { a: '#e53935', f: '=#fffde7', k: '=#455a64' }), x, y);
+    const a = t / 6000;
+    line(ctx, x + 5, y + 5, x + 5 + Math.cos(a) * 2.5, y + 5 + Math.sin(a) * 2.5, '#263238');
+    line(ctx, x + 5, y + 5, x + 5, y + 2.5, '#263238');
+  }
+  // A framed poster, 12 x 14 (alert: red warning instead of the orange arrow).
+  function poster(ctx, x, y, alert) {
+    box(ctx, x, y, 12, 14, '#8b5524', { glint: true });
+    fine(ctx, x + 1, y + 1, 10, 12, alert ? '#ffcdd2' : '#fff3e0'); fine(ctx, x + 1, y + 1, 10, HALF, 'rgba(0,0,0,.15)');
+    const c = alert ? '#e53935' : '#ff9f43';
+    box(ctx, x + 3, y + 3.5, 2.5, 6.5, c, { outline: false }); box(ctx, x + 3, y + 7.5, 5, 2.5, c, { outline: false });
+  }
+  // Curtains hanging from a rod: one 3-wide curtain at each x in xs, with folds.
+  function curtains(ctx, xs, y, h, color) {
+    const r = ramp(color);
+    for (const cx of xs) {
+      fine(ctx, cx - HALF, y + 1, 4, h, r.o); fine(ctx, cx, y + 1, 3, h - HALF, color);
+      for (let k = 0; k < 3; k++) fine(ctx, cx + HALF + k, y + 1, HALF, h - HALF, k % 2 ? r.l : r.d);
+    }
+    fine(ctx, Math.min(...xs) - 1, y, Math.max(...xs) - Math.min(...xs) + 5, 1, '#6d4128'); fine(ctx, Math.min(...xs) - 1, y, Math.max(...xs) - Math.min(...xs) + 5, HALF, '#8d5a36');
+  }
+  // A wooden picture frame; paint(x, y, w, h) draws the picture inside it.
+  function frame(ctx, x, y, w, h, wood, paint) {
+    fine(ctx, x + HALF, y + h, w, HALF, 'rgba(0,0,0,.15)');
+    box(ctx, x, y, w, h, wood, { glint: true });
+    paint(x + 1, y + 1, w - 2, h - 2);
+    fine(ctx, x + 1, y + 1, w - 2, HALF, 'rgba(0,0,0,.18)');
+  }
+  // Soft light: three stepped discs, so the glow keeps a pixel-art banded look.
+  function glow(ctx, cx, cy, r, rgb, a = 0.1) {
+    ctx.fillStyle = `rgba(${rgb},${a})`;
+    for (let i = 3; i >= 1; i--) { ctx.beginPath(); ctx.arc(cx, cy, (r * i) / 3, 0, Math.PI * 2); ctx.fill(); }
+  }
+  // Brick wall: staggered 8 x 3 bricks, each with a lit top edge and a shaded bottom edge.
+  function bricks(ctx, x0, y0, w, h, base, mortar) {
+    const r = ramp(base);
+    fine(ctx, x0, y0, w, h, mortar);
+    for (let row = 0, y = y0; y < y0 + h; row++, y += 3) {
+      for (let x = x0 - (row % 2 ? 4 : 0); x < x0 + w; x += 8) {
+        const bx = Math.max(x0, x + HALF), bw = Math.min(x + 8, x0 + w) - bx, bh = Math.min(2.5, y0 + h - y - HALF);
+        if (bw <= 0 || bh <= 0) continue;
+        const tone = noise2(x * 3, y * 5) > 0.7 ? r.d : base;
+        fine(ctx, bx, y + HALF, bw, bh, tone); fine(ctx, bx, y + HALF, bw, HALF, r.l);
+        if (bh > 1) fine(ctx, bx, y + bh, bw, HALF, r.d);
+      }
+    }
+    speckle(ctx, x0, y0, w, h, 'rgba(0,0,0,.06)', 0.05, 4);
+  }
+  // Acoustic foam tile (5 x 5): lit top-left, shaded bottom-right, a raised centre.
+  function foam(ctx, x, y, base) {
+    const r = ramp(base);
+    fine(ctx, x, y, 5, 5, base);
+    fine(ctx, x, y, 5, HALF, r.l); fine(ctx, x, y, HALF, 5, r.l);
+    fine(ctx, x, y + 4.5, 5, HALF, r.o); fine(ctx, x + 4.5, y, HALF, 5, r.o);
+    fine(ctx, x + 1.5, y + 1.5, 2, 2, r.d); fine(ctx, x + 1.5, y + 1.5, 2, HALF, r.l);
+  }
+  const PENDANT = shapes(10, 7, [['t', 5, 0, 5, 5, 'a', 1.5], ['r', 3, 6, 4, 1, 'y']]);
+  const SUN = shapes(16, 16, [['e', 8, 8, 8, 8, 'a']]);
+  const MOON = shapes(12, 12, [['e', 6, 6, 6, 6, 'a'], ['e', 4, 4.5, 1.5, 1.5, 'c'], ['e', 8, 8, 1.2, 1.2, 'c']]);
+  const CLOUD = shapes(28, 10, [['e', 9, 6, 7, 4, 'a'], ['e', 16, 4.5, 7, 4.5, 'a'], ['e', 21, 6.5, 6, 3.5, 'a'], ['r', 3, 7, 22, 3, 'a']]);
+  const TREE = shapes(24, 44, [['r', 10, 22, 4, 22, 'w'], ['e', 12, 12, 11.5, 10.5, 'a'], ['e', 7, 15, 5.5, 5.5, 'b'], ['e', 15.5, 7.5, 5.5, 5.5, 'b'], ['e', 9, 6, 4, 4, 'a']]);
+  const SHADE = shapes(16, 12, [['t', 8, 0, 11, 8, 'a', 4], ['r', 6, 11, 4, 1, 'y']]);
+
+  /* ---------- Decor from SpriteCook ----------
+   * Nine room items generated with SpriteCook (art/spritecook/decor-sheet.png, asset id in
+   * spritecook-assets.json; its terms allow commercial use on every plan, no credit needed),
+   * then sliced, shrunk to game size and cut to 12 colours each. One letter = one fine pixel. */
+  const DECOR = {
+    cactus: { pal: {"a":"#8e4234","b":"#622c24","c":"#b15846","d":"#e17e56","e":"#365a3e","f":"#d06c47","g":"#2e291d","h":"#417146","i":"#50844a","j":"#230705","k":"#60944e","l":"#8d9051"},
+      rows: [".....abbb......","....acdccb.....","....ebfdcgg....","...ehhbceiej...","..eikikhkikhj..","..ekilkikiike..",".ekhkkkikkikhg.",".ekikkkikkhkhg.",".ehikkiikkhieg.",".eehikkikkhhej.",".beheiihihhhbj.","gfbeehhehehgbcj","gffcbbbbbbbcfcj","gcddddddddddfaj","jafffffffffffb.",".gacfffffffab..","..bcaaaaaaccg..","..jcffffffcaj..","..gcffffffcaj..","..jbffffffcbj..","...jbcfffabj...","....jjjjjj....."] },
+    globe: { pal: {"a":"#210503","b":"#1c3e5c","c":"#411b12","d":"#885238","e":"#0f162b","f":"#51a1b0","g":"#55916a","h":"#438577","i":"#306a72","j":"#67311c","k":"#61aec9","l":"#130100"},
+      rows: ["............aaa.....","......bbbbb.cdda....","....ebfgghibdcjdc...","...bbkkkkkkfielcdc..","..bgkfkkkkkkgbeljjl.",".bigkgkkkkkfgib.lda.","ebggggkkkkfgggieljja","biggfkkkkkghgghbecda","bghfkkkkkkfhffibeada","bfghfkkkkfggggiieada","bffgghkkkfggggiibada","bifggggfkkfggiibeada","bifhgggfkkkkiiie.jda",".biiiggkkkffiib.acjl",".eiiiihffffiiib.lda.","..eiiiiffifiib.ajcl.","...eeiifffibealdjl..","...cdaeeeeelajdjl...","...cjdjjjjjjdjll....","....alcjjjjcll......","......lacjcal.......","......aajdcaa.......","....acjjjdcjjcl.....","...laddjjjjjdda.....","....lcjdddddjca.....",".....allallall......"] },
+    cushion: { pal: {"a":"#240603","b":"#461d12","c":"#74371f","d":"#f6bd7f","e":"#fbe0b2","f":"#fce5ba","g":"#e0753a","h":"#f7a550","i":"#face95","j":"#ec9447","k":"#cf5632","l":"#faae59"},
+      rows: ["......aaaaaaa......","....abcdeffedca....","..bcghhhdffihhjkb..",".agdddhhhiihhhlljc.",".ceffffdjggjdefffla","bjefeddlgkkjlldific","bdedhhhhdiidhhhhlic","bllhhhjiffffdhhhjlc","bjggjhiffffffdjgggc",".ckkggiefffeidggkkb",".bkkkgldiiiidlkkkca","..bkkkjjjjjjjjkkca.","...abcgjjjjjjkca...","......acccccba....."] },
+    photo: { pal: {"a":"#230603","b":"#3d1811","c":"#7f4c2c","d":"#b16c3b","e":"#b18466","f":"#6f3b20","g":"#4f2c1d","h":"#a45e31","i":"#8e5839","j":"#e8e0d7","k":"#97c2dd","l":"#82aecd"},
+      rows: [".........aaaaaaa...","..baaaaabcccdedfa..",".bgcceeeeddddhcca..",".bfhddhihicdeecia..",".bfdceejjjjkkjihg..",".bfhhjkkllllljihb..",".gbchjlkjklllkihf..",".gbchjljjklllkjchb.",".bbcdejllllllkjcdg.","..bfdejlllllfclcdb.","..bfdiklcilcffjihg.",".bafdhjeffffffeihia",".bbghhjcffffffeeiia",".bbbihekffffffejcha","bbgbcdekffeejjjjfdb","bggbfdejjjjjeedicib","bfgafdieeiihhddddhb","baaafdhdddddhifbbaa","...gbchifgbaaaaaa..","....aaaaaaa........"] },
+    radio: { pal: {"a":"#31100e","b":"#290707","c":"#572d1a","d":"#9d3a34","e":"#905543","f":"#cc7967","g":"#c8564c","h":"#f6e2bb","i":"#eecda1","j":"#dbb58e","k":"#9d765b","l":"#cca37f"},
+      rows: ["......a............","......aaaa.........","..........aba......","..bbbbbbbbbaaaaab..",".cddddddddddddeedc.","bdfggggggggggggdgdb","aghhhhhhhhhhhhhhiga","afjkkkkkkkkkkkkklfa","afkcccccccdccccckfa","aflcccccccdccccclfa","afijjjjjjihhjlihhfa","afjljjjjjihkkeeihfa","aflkkkkkkjheiflkhfa","afjlllllljheiifkhfa","afiljjjjjihkkkeihfa","agijjjjjjihhlkihiga",".cdeeeeeeeeeedeedc.","..babbbbbbbbbbbab.."] },
+    fishbowl: { pal: {"a":"#163051","b":"#28536f","c":"#5494b4","d":"#72adcd","e":"#a9d8e8","f":"#65a7c7","g":"#7bceec","h":"#4d769f","i":"#4288cc","j":"#ab6946","k":"#4289ac","l":"#b3a087"},
+      rows: ["......abaaaaaaaa......","....aacdeeeeeedcaa....","...beedffffffffgeda...","...heccffffffffcfeb...","...bgedcbbbbbbcdefa...","..beeddgeeeeeedddeca..",".adedgggddddddgggdeha.",".bedgggggggggggggedea.","acdiidggggggggggdiigh.","bgigeiiiiiiiiiiiiiidga","bdidiiigfiijjhiiiiiida","bdiiiikiikjjjhhjhiiida","bdiiiihkijljjjjjhiiida","bdikcihkkjjjjjjjiiiffa","aciibhbkkhjjjjjjbhifba",".bdikhbhkihjjiibhbida.",".ackbbbbiiihbikhhkfba.","..bdllbllldhdllbhcfa..","...hdllllllllllllfb...","...abhdljjllljldha....",".....abhffffffhba.....",".......aaaaaaaa......."] },
+    records: { pal: {"a":"#100404","b":"#251417","c":"#3b1a1b","d":"#64373a","e":"#964345","f":"#ab6f45","g":"#e1924f","h":"#e06153","i":"#35282e","j":"#1c1b24","k":"#42665a","l":"#374042"},
+      rows: [".........aaaaa.......","...bbbacdefggfaaaa...","..cffffffeehhgijjjj..","..chhekljjjlggfkljja.","..cghildeeijdgffgljja","..bgfjjhhhdjjggegdija",".cfegijdhhdjihhedlkia","bggdheijjjllehhgjila.","bbfdgheijjlehhhhljaa.","bklcghhhhgggggffcjkka",".bkkdgggdcbbbccblkla.","aedlbjcefgfffdlklldda","adeedlkdgggflkkiddi..",".bcddekklfdlkliedba..","...bdddikkkkiddicb...","......ccdiidecc......","........caeda........","..........cb........."] },
+    teddy: { pal: {"a":"#210604","b":"#814225","c":"#8f4d2b","d":"#66301d","e":"#592617","f":"#37130c","g":"#72361e","h":"#c37946","i":"#954e29","j":"#97522c","k":"#b0693d","l":"#944d29"},
+      rows: ["....aaaa..aaa..aaaa..","...abbcdaeeeeffbccga.","...aghhgciiiicgdhhja.","...agkbciiiiiiijchba.","....afblliiiiiiibda..","....abclliiiiiiilfa..","....ajcgiiiibbiiiea..","....ajjdbiiljeiilea..","....abcdcbjkggiigea..","....aabkjejhklbbga...",".....afbhkhhjbgdfa...","....aaffgjjcdeeeea...","...afdddbeeedggllda..","..aecgdbkkjcccgilcda.",".aecbegkhhhhhjgdcljf.",".addedbhhhhhhkgfbiiba","afddfdchhhhhhbefeiiga","fkjlbdbjkhhkbdddebgda","fhhicceckhhbdijleeddf","fhhkicggclddchhkcaaa.","akhkggdegcggkhhhba...",".fkdddfaaaaekhhhda...","..aaaaa...aabkjba....","............faaa....."] },
+    lights: { pal: {"a":"#1c0201","b":"#1e0805","c":"#140201","d":"#280f0d","e":"#1a0201","f":"#b8875b","g":"#f4de83","h":"#efc16e","i":"#2f1917","j":"#905942","k":"#130000","l":"#fae98f"},
+      rows: ["ab...................c",".bd.................b.","..bb..............eed.","..ffceab......ccba.d..","..gh..d.aaaiaajff.ki..",".....fff..ff...lgjjdh.",".....fhf..lgl..jjihhh.","......f........ed..h..","..............eei.....","...........ka.jff.....",".........k.di..ff.....","b.....kkd..gg.........",".baceb.i...hg.........","..f...hgh.............",".gll...h..............","..g..................."] },
+  };
+  const decorSize = n => ({ w: DECOR[n].rows[0].length * HALF, h: DECOR[n].rows.length * HALF });
+  // Draw a decor item with its bottom-left corner at logical (x, bottom).
+  function decor(ctx, n, x, bottom) {
+    const it = DECOR[n], map = Object.fromEntries(Object.entries(it.pal).map(([k, c]) => [k, "=" + c]));
+    stamp(ctx, sprite("decor:" + n, it.rows, map), x, bottom - decorSize(n).h);
+  }
+
+  /* ---------- Inventory: categories, icons, props and room previews ----------
+   * Categories group things the way a player looks for them; they are separate from the
+   * slot an item is worn in (headphones sit in the hat slot but are filed under Face). */
+  const CATEGORIES = [
+    { id: 'hair', group: 'wear', name: 'Hair' },
+    { id: 'hats', group: 'wear', name: 'Hats' },
+    { id: 'face', group: 'wear', name: 'Face' },
+    { id: 'tops', group: 'wear', name: 'Tops' },
+    { id: 'bottoms', group: 'wear', name: 'Bottoms' },
+    { id: 'skin', group: 'wear', name: 'Skin' },
+    { id: 'rooms', group: 'room', name: 'Rooms' },
+    { id: 'furniture', group: 'room', name: 'Furniture' },
+    { id: 'decor', group: 'room', name: 'Decor' },
+    { id: 'gear', group: 'room', name: 'Gear' },
+  ];
+  // Room objects: [name, category, label, x0, y0, w, h, draw]. Drawn in scene coordinates,
+  // then cropped to the box (x0, y0, w, h).
+  const PROPS = [
+    ['desk', 'furniture', 'Desk', 10, 36, 60, 11, c => desk(c)],
+    ['chair', 'furniture', 'Wooden chair', 0, 0, 13, 16, c => chair(c, 1, 1)],
+    ['shelf', 'furniture', 'Book shelf', 0, 0, 20, 9, c => shelf(c, 1, 1, 18)],
+    ['sidetable', 'furniture', 'Side table', 0, 0, 14, 12, c => sideTable(c, 1, 1)],
+    ['rug', 'furniture', 'Round rug', 0, FLOOR - 1, 32, 7, c => rug(c, 16, 30, '#c0504d', '#e8a87c')],
+    ['plant', 'decor', 'House plant', 0, 0, 11, 13, c => plant(c, 2, 1)],
+    ['lamp', 'decor', 'Desk lamp', 0, DESK_TOP - 14, 10, 15, c => lamp(c, 2, false)],
+    ['window', 'decor', 'Window', 0, 0, 20, 18, c => windowFrame(c, 2, 2, 16, 14, false)],
+    ['clock', 'decor', 'Wall clock', 0, 0, 12, 12, c => wallClock(c, 1, 1, 0)],
+    ['poster', 'decor', 'Poster', 0, 0, 14, 16, c => poster(c, 1, 1, false)],
+    ['mug', 'gear', 'Mug', 0, DESK_TOP - 8, 8, 9, c => mug(c, 2, 0)],
+    ['books', 'gear', 'Book stack', 0, DESK_TOP - 10, 11, 11, c => bookStack(c, 1)],
+    ['monitor', 'gear', 'Monitor', 0, DESK_TOP - 15, 22, 16, c => { monitor(c, 2, DESK_TOP - 14, 18, 10); screen(c, 2, DESK_TOP - 14, 18, 10); }],
+    ['guitar', 'gear', 'Guitar', 0, 0, 11, 9, c => guitar(c, 0, 1)],
+    ['dumbbell', 'gear', 'Dumbbell', 0, 0, 8, 5, c => dumbbell(c, 1, 1)],
+    ['cactus', 'decor', 'Cactus', 0, 0, 9, 12, c => decor(c, 'cactus', 0.5, 11.5)],
+    ['globe', 'gear', 'Desk globe', 0, 0, 11, 14, c => decor(c, 'globe', 0.5, 13.5)],
+    ['cushion', 'furniture', 'Floor cushion', 0, 0, 11, 8, c => decor(c, 'cushion', 0.5, 7.5)],
+    ['photo', 'decor', 'Framed photo', 0, 0, 11, 11, c => decor(c, 'photo', 0.5, 10.5)],
+    ['radio', 'gear', 'Radio', 0, 0, 11, 10, c => decor(c, 'radio', 0.5, 9.5)],
+    ['fishbowl', 'decor', 'Fishbowl', 0, 0, 12, 12, c => decor(c, 'fishbowl', 0.5, 11.5)],
+    ['records', 'gear', 'Vinyl records', 0, 0, 12, 10, c => decor(c, 'records', 0.5, 9.5)],
+    ['teddy', 'decor', 'Teddy bear', 0, 0, 12, 13, c => decor(c, 'teddy', 0.5, 12.5)],
+    ['lights', 'decor', 'Fairy lights', 0, 0, 12, 9, c => decor(c, 'lights', 0.5, 8.5)],
+  ].map(([id, cat, name, x0, y0, w, h, draw]) => ({ id, cat, name, x0, y0, w, h, draw }));
+
+  // Clear a canvas and fit a logical w x h box into it at a whole-number scale (even, so half
+  // pixels stay sharp). Returns the 2D context, already transformed.
+  function fitCanvas(canvas, w, h, pad = 1) {
+    const c = canvas.getContext('2d');
+    c.imageSmoothingEnabled = false;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
+    let k = Math.floor(Math.min(canvas.width / (w + 2 * pad), canvas.height / (h + 2 * pad)));
+    // Below 2x (tiny thumbnails) use the exact fit; half pixels then blur a little, which is fine at that size.
+    k = k >= SCALE ? k - (k % SCALE) : Math.min(canvas.width / (w + 2 * pad), canvas.height / (h + 2 * pad));
+    c.setTransform(k, 0, 0, k, Math.round((canvas.width - w * k) / 2), Math.round((canvas.height - h * k) / 2));
+    return c;
+  }
+  // An inventory icon: the item on its own (skins show Buddy's head).
+  function renderItem(canvas, id) {
+    const it = ITEM[id];
+    if (!it) return;
+    if (it.slot === 'skin') {
+      const keep = outfit, c = fitCanvas(canvas, 17, 15);
+      setOutfit({ skin: id }); blit(c, 'head', 1, 1); drawFace(c, 1, 1, FACES.smile); setOutfit(keep);
+      return;
+    }
+    const spr = sprite('item:' + id, shapes(it.w, it.h, it.shapes), it.map);
+    const w = spr.width * HALF, h = spr.height * HALF, arms = it.slot === 'shirt' ? 3 : 0;
+    const c = fitCanvas(canvas, w + arms * 2, h);
+    if (arms) {
+      const sh = it.sleeve > 6 ? 5.5 : 3.5;
+      box(c, 0, 0.5, 3.5, sh, it.color); box(c, w + 2.5, 0.5, 3.5, sh, it.color);
+    }
+    stamp(c, spr, arms, 0);
+  }
+  function renderProp(canvas, id) {
+    const p = PROPS.find(q => q.id === id);
+    if (!p) return;
+    const c = fitCanvas(canvas, p.w, p.h);
+    c.save(); c.translate(-p.x0, -p.y0); p.draw(c); c.restore();
+  }
+  // A room as the game shows it, with Buddy standing in it (opts: night, t, outfit, buddy).
+  function renderScene(canvas, name, opts = {}) {
+    const c = fitCanvas(canvas, W, H, 0), keep = outfit;
+    SCENES[name](c, opts.t || 0, { night: !!opts.night });
+    if (opts.buddy !== false) {
+      setOutfit(opts.outfit || keep);
+      drawCharacter(c, STAND_X, STAND_Y, { face: 'smile' });
+      setOutfit(keep); headAt = null;
+    }
   }
 
   const SCENES = {
@@ -617,104 +1071,178 @@ LU.Sprite = (function () {
       // curtains on both sides of the window, with folds
       for (const cx of [3, 20]) { fine(ctx, cx, 6, 3, 17, '#e57373'); for (let k = 0; k < 3; k++) fine(ctx, cx + HALF + k, 6, HALF, 17, k % 2 ? '#ef9a9a' : '#c62828'); }
       fine(ctx, 2, 5, 22, 1, '#6d4128'); fine(ctx, 2, 5, 22, HALF, '#8d5a36');               // curtain rod
-      rect(ctx, 62, 8, 12, 14, '#8b5524'); rect(ctx, 63, 9, 10, 12, e.alert ? '#ffcdd2' : '#fff3e0');
-      fine(ctx, 62, 8, 12, HALF, '#a86b3e'); fine(ctx, 63, 9, 10, HALF, 'rgba(0,0,0,.15)');
-      rect(ctx, 65, 12, 2, 6, e.alert ? '#e53935' : '#ff9f43'); rect(ctx, 65, 16, 4, 2, e.alert ? '#e53935' : '#ff9f43');
+      poster(ctx, 62, 8, e.alert);
       fine(ctx, 68, 21.5, 1, HALF, 'rgba(0,0,0,.2)'); fine(ctx, 67.5, 6, 1, 2, '#5d4037');      // poster nail + string
       // little shelf with a clock and books above the side table
       fine(ctx, 40, 9, 14, 1, '#8d5a36'); fine(ctx, 40, 9, 14, HALF, '#b07a4e'); fine(ctx, 41, 10, 12, HALF, 'rgba(0,0,0,.15)');
       [['#5c6bc0', 3.5], ['#26a69a', 4], ['#ffb300', 3]].forEach(([c, h], i) => { fine(ctx, 41 + i * 1.5, 9 - h, 1.5, h, c); fine(ctx, 41 + i * 1.5, 9 - h, HALF, h, 'rgba(255,255,255,.25)'); });
-      fine(ctx, 47, 4.5, 4.5, 4.5, '#455a64'); fine(ctx, 47.5, 5, 3.5, 3.5, '#fffde7');
+      box(ctx, 46.5, 4, 5.5, 5.5, '#455a64'); fine(ctx, 47.5, 5, 3.5, 3.5, '#fffde7');
       const a = t / 6000; fine(ctx, 49, 6.5, HALF, HALF, '#263238');
       fine(ctx, 49 + Math.round(Math.cos(a) * 2.5) / 2, 6.5 + Math.round(Math.sin(a) * 2.5) / 2, HALF, HALF, '#e53935');
       // rug, chair under the window, side table with a plant on the right
       rug(ctx, 40, 30, e.night ? '#5c3a6e' : '#c0504d', e.night ? '#7d5a8e' : '#e8a87c');
       chair(ctx, 9, 32, e.night ? '#5d4a73' : '#8d5a36', e.night ? '#4a3b5c' : '#6d4128');
-      rect(ctx, 62, 36, 12, 1.5, '#8d5a36'); fine(ctx, 62, 36, 12, HALF, '#b07a4e'); fine(ctx, 62, 37.5, 12, HALF, 'rgba(0,0,0,.25)');
-      fine(ctx, 63, 37.5, 1.5, 8.5, '#6d4128'); fine(ctx, 71.5, 37.5, 1.5, 8.5, '#6d4128'); fine(ctx, 64.5, 42, 7, 1, '#6d4128');
-      fine(ctx, 61, 46, 14, HALF, 'rgba(0,0,0,.15)');
+      decor(ctx, 'teddy', 9.5, 39);                                            // teddy on the chair
+      sideTable(ctx, 62, 36, e.night ? '#5d4a73' : '#8d5a36', e.night ? '#4a3b5c' : '#6d4128');
       plant(ctx, 65, 25);
     },
     bedroom(ctx, t) {
       room(ctx, '#2b2850', '#36326a', '#3f3354', '#55466e');
       windowFrame(ctx, 58, 6, 16, 14, true);
+      curtains(ctx, [56, 73], 5, 17, '#5c6bc0');
       for (let i = 0; i < 6; i++) if (every(t + i * 700, 900) === 0) rect(ctx, 6 + i * 8, 4 + (i * 5) % 10, 1, 1, '#fffde7');
-      rect(ctx, 72, 26, 5, 20, '#5d4037'); rect(ctx, 73, 22, 3, 4, '#ffe082');           // night lamp
-      ctx.fillStyle = 'rgba(255,224,130,.12)'; ctx.fillRect(64, 14, 16, 32);
+      decor(ctx, 'lights', 25, 9);                                             // fairy lights
+      frame(ctx, 6, 8, 14, 11, '#6d4128', (x, y, w, h) => {                   // picture: moon over hills
+        fine(ctx, x, y, w, h, '#283593'); fine(ctx, x, y, w, 3, '#1a237e');
+        box(ctx, x + w - 5, y + 1, 3, 3, '#fff59d', { outline: false });
+        for (let i = 0; i < w * 2; i++) { const hh = 2.5 + Math.abs(Math.sin(i / 4)) * 2; fine(ctx, x + i * HALF, y + h - hh, HALF, hh, i % 9 < 5 ? '#3949ab' : '#303f9f'); }
+      });
+      glow(ctx, 70, 29, 14, '255,224,130', 0.08);
+      sideTable(ctx, 64, 36, '#5d4a73', '#4a3b5c');
+      stamp(ctx, sprite('lamp-n', LAMP, { a: '#ffcc80', p: '#5d4a73', y: '=#fff59d' }), 66.5, 23);
+      rug(ctx, 40, 28, '#3f4f8a', '#6a7bbf');
     },
     library(ctx, t, e) {
       room(ctx, e.night ? '#3e2c22' : '#e9d2b0', e.night ? '#4e3a2c' : '#d4b48a', '#8d5a36', '#6d4128');
-      rect(ctx, 2, 4, 20, 26, '#6d4128'); rect(ctx, 58, 4, 20, 26, '#6d4128');
-      for (const y of [5, 13, 21]) { shelf(ctx, 3, y, 18); shelf(ctx, 59, y, 18); }
-      rect(ctx, 30, 6, 20, 2, '#6d4128'); rect(ctx, 38, 8, 4, 3, '#ffb300');             // little pendant light
+      for (const x of [1.5, 57.5]) {                                          // two bookcases
+        fine(ctx, x - 1, 32, 23, HALF, 'rgba(0,0,0,.18)');
+        box(ctx, x, 3, 21, 29.5, '#6d4128', { glint: true });
+        fine(ctx, x + 1, 4, 19, 27, '#3e2415');
+        for (const y of [5, 13, 21]) shelf(ctx, x + 1.5, y, 18);
+      }
+      fine(ctx, 39.75, 0, HALF, 5, '#3e2723');                               // pendant lamp
+      glow(ctx, 40, 9, 12, '255,214,120', e.night ? 0.1 : 0.05);
+      stamp(ctx, sprite('pendant', PENDANT, { a: '#ffb300', y: '=#fff59d' }), 35, 4.5);
+      rug(ctx, 40, 32, '#7b3f61', '#c98aa8');
+      decor(ctx, 'globe', 21.5, FLOOR + 0.5);
     },
     office(ctx, t, e) {
       room(ctx, e.night ? '#263046' : '#dfe7ee', e.night ? '#2f3a55' : '#c7d3dd', '#78909c', '#607d8b');
-      rect(ctx, 3, 4, 26, 20, '#455a64'); rect(ctx, 4, 5, 24, 18, e.night ? '#0d1b3e' : '#b3e5fc');
-      [[5, 12, 5], [11, 8, 4], [16, 14, 5], [22, 10, 5]].forEach(([x, y, w]) => {
-        rect(ctx, x, y, w, 23 - y, e.night ? '#1c2a4a' : '#78909c');
-        for (let wy = y + 1; wy < 22; wy += 2) for (let wx = x + 1; wx < x + w - 1; wx += 2)
-          if ((wx * 7 + wy * 3) % 5 !== 0) rect(ctx, wx, wy, 1, 1, e.night ? '#ffe082' : '#cfd8dc');
+      box(ctx, 2.5, 3.5, 27, 21, '#546e7a', { glint: true });                 // big window with the city
+      const sky = e.night ? ['#0b1533', '#0d1b3e', '#13234d'] : ['#8fd0f7', '#a8dcf9', '#c3e8fb'];
+      sky.forEach((c, i) => fine(ctx, 3.5, 4.5 + i * 6.5, 25, 6.5, c));
+      [[5, 12, 5, '#78909c'], [11, 8, 4, '#90a4ae'], [16, 14, 5, '#78909c'], [22, 10, 5, '#8a9ba6']].forEach(([x, y, w, c]) => {
+        const col = e.night ? '#1c2a4a' : c;
+        box(ctx, x - HALF, y, w + 1, 24 - y, col, { outline: false });
+        for (let wy = y + 1.5; wy < 23; wy += 2) for (let wx = x + 0.5; wx < x + w - 0.5; wx += 1.5)
+          if ((Math.round(wx * 2) * 7 + Math.round(wy) * 3) % 5 !== 0) fine(ctx, wx, wy, 1, 1, e.night ? '#ffe082' : '#e3f2fd');
       });
-      rect(ctx, 64, 6, 10, 10, '#37474f'); rect(ctx, 65, 7, 8, 8, '#fff');                // wall clock
-      const a = t / 4000; line(ctx, 69, 11, 69 + Math.round(Math.cos(a) * 3), 11 + Math.round(Math.sin(a) * 3), '#e53935');
-      rect(ctx, 69, 8, 1, 3, '#263238');
+      fine(ctx, 15.75, 4.5, 1, 19, '#546e7a'); fine(ctx, 3.5, 13.5, 25, 1, '#546e7a');       // mullions
+      box(ctx, 1.5, 24, 29, 2, '#607d8b');                                     // sill
+      decor(ctx, 'cactus', 21, 24.5);                                          // cactus on the sill
+      box(ctx, 36, 5, 18, 12, '#b08968', { glint: true });                     // cork board with notes
+      [[38, 7, '#fff176'], [43, 6.5, '#f48fb1'], [48, 7.5, '#81d4fa'], [39.5, 11.5, '#a5d6a7'], [45, 11, '#fff176']].forEach(([x, y, c]) => {
+        fine(ctx, x + HALF, y + HALF, 4, 4, 'rgba(0,0,0,.2)'); fine(ctx, x, y, 4, 4, c); fine(ctx, x, y, 4, HALF, ramp(c).l);
+        fine(ctx, x + 0.5, y + 1.5, 3, HALF, ramp(c).o); fine(ctx, x + 1.5, y - HALF, 1, 1, '#e53935');
+      });
+      wallClock(ctx, 64, 5, t * 1.5);
       plant(ctx, 70, 35);
     },
     studio(ctx, t, e) {
       room(ctx, e.night ? '#33304a' : '#fbf7f0', e.night ? '#3e3a58' : '#ece4d6', '#d7ccc8', '#bcaaa4');
-      rect(ctx, 20, 0, 40, 3, '#90caf9'); rect(ctx, 20, 3, 40, 1, '#8d6e63');             // skylight
-      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(22, 4, 36, 26);
-      rect(ctx, 3, 8, 12, 10, '#5d4037'); rect(ctx, 4, 9, 10, 8, '#ffcc80'); rect(ctx, 6, 12, 4, 4, '#ef5350');
-      rect(ctx, 66, 6, 10, 13, '#5d4037'); rect(ctx, 67, 7, 8, 11, '#b2dfdb'); rect(ctx, 68, 13, 6, 4, '#26a69a');
-      for (const [x, y, c] of [[10, 50, '#ef5350'], [30, 52, '#42a5f5'], [60, 49, '#ffca28'], [70, 53, '#66bb6a']]) rect(ctx, x, y, 2, 1, c);
+      box(ctx, 19.5, -1, 41, 5, '#8d6e63');                                   // skylight
+      fine(ctx, 21, 0, 38, 2.5, e.night ? '#1a237e' : '#90caf9'); fine(ctx, 21, 0, 38, HALF, e.night ? '#283593' : '#bbdefb');
+      ctx.fillStyle = e.night ? 'rgba(160,170,255,.07)' : 'rgba(255,255,255,.2)';
+      ctx.beginPath(); ctx.moveTo(21, 4); ctx.lineTo(59, 4); ctx.lineTo(64, FLOOR); ctx.lineTo(16, FLOOR); ctx.fill();
+      frame(ctx, 2.5, 7.5, 13, 11, '#5d4037', (x, y, w, h) => {               // sunset painting
+        fine(ctx, x, y, w, h, '#ffcc80'); fine(ctx, x, y + h - 3, w, 3, '#ef6c00');
+        box(ctx, x + 3, y + 2, 4, 4, '#ef5350', { outline: false }); fine(ctx, x, y + h - 3, w, HALF, '#ffa726');
+      });
+      frame(ctx, 65.5, 5.5, 11, 14, '#5d4037', (x, y, w, h) => {              // sea painting
+        fine(ctx, x, y, w, h, '#b2dfdb'); fine(ctx, x, y + h - 5, w, 5, '#26a69a'); fine(ctx, x, y + h - 5, w, HALF, '#80cbc4');
+        box(ctx, x + 3, y + h - 7, 4, 3, '#fafafa', { outline: false });
+      });
+      box(ctx, 2.5, 30.5, 14, 1.5, '#8d6e63');                                // paint shelf with jars
+      [['#ef5350', 3.5], ['#42a5f5', 7.5], ['#ffca28', 11.5]].forEach(([c, x]) => { box(ctx, x, 27, 3, 3.5, '#eceff1'); fine(ctx, x + HALF, 27.5, 2, 1, c); });
+      for (const [x, y, c] of [[10, 50, '#ef5350'], [30, 52, '#42a5f5'], [60, 49, '#ffca28'], [70, 53, '#66bb6a']]) {
+        fine(ctx, x, y, 2.5, 1, c); fine(ctx, x + HALF, y - HALF, 1.5, HALF, c); fine(ctx, x + 3, y + HALF, HALF, HALF, c);
+      }
     },
     outdoor(ctx, t, e) {
-      const sky = e.night ? ['#141a3d', '#1f2756', '#2c3570', '#3a4486'] : ['#6ec0ef', '#88cdf3', '#a5daf6', '#c4e8f8'];
-      sky.forEach((c, i) => rect(ctx, 0, i * 9, W, 9, c));
-      if (e.night) { rect(ctx, 64, 5, 5, 5, '#fff9c4'); for (let i = 0; i < 9; i++) rect(ctx, (i * 23) % 78, (i * 11) % 26, 1, 1, '#fff'); }
-      else { rect(ctx, 63, 4, 7, 7, '#fff176'); rect(ctx, 64, 3, 5, 9, '#fff176'); }
-      const sp = e.speed || 0;
-      for (let i = 0; i < 3; i++) {                                        // clouds
-        const x = wrap(i * 31 - t * (0.002 + sp * 0.1), W + 20) - 12;
-        rect(ctx, x, 6 + i * 5, 10, 2, e.night ? '#3e4a7a' : '#ffffff'); rect(ctx, x + 2, 5 + i * 5, 5, 1, e.night ? '#3e4a7a' : '#ffffff');
+      const n = e.night, sp = e.speed || 0;
+      const sky = n ? ['#141a3d', '#1a2149', '#1f2756', '#262e63', '#2c3570', '#3a4486'] : ['#62b8ec', '#6ec0ef', '#7cc7f1', '#88cdf3', '#a5daf6', '#c4e8f8'];
+      sky.forEach((c, i) => rect(ctx, 0, i * 6, W, 6, c));
+      if (n) {
+        for (let i = 0; i < 12; i++) fine(ctx, (i * 23) % 78 + 1, (i * 11) % 26 + 1, every(t + i * 400, 700) ? 1 : HALF, every(t + i * 400, 700) ? 1 : HALF, '#fff');
+        glow(ctx, 67, 8, 9, '255,249,196', 0.08);
+        stamp(ctx, sprite('moon', MOON, { a: '#fff9c4', c: '_#fff9c4' }), 64, 5);
+      } else {
+        glow(ctx, 67, 8, 11, '255,241,118', 0.12);
+        stamp(ctx, sprite('sun', SUN, { a: '#ffd54f' }), 63, 4);
       }
-      for (let x = 0; x < W; x++) {                                        // hills (slow parallax)
-        const hx = x + t * sp * 0.2;
-        const hy = 30 + Math.round(Math.sin(hx / 9) * 3 + Math.sin(hx / 4.3));
-        rect(ctx, x, hy, 1, 40 - hy, e.night ? '#26442e' : '#8bc581');
+      for (let i = 0; i < 3; i++) {                                           // clouds
+        const x = wrap(i * 31 - t * (0.002 + sp * 0.1), W + 20) - 14;
+        stamp(ctx, sprite('cloud' + n, CLOUD, { a: n ? '#3e4a7a' : '#ffffff' }, { glint: false }), x, 4 + i * 5);
       }
-      rect(ctx, 0, 38, W, H - 38, e.night ? '#2e5a2a' : '#6abf4b');
-      for (let i = 0; i < 4; i++) {                                        // trees (fast parallax)
+      for (let x = 0; x < W; x++) {                                           // hills (slow parallax)
+        const hx = x + t * sp * 0.2, hy = 30 + Math.round(Math.sin(hx / 9) * 3 + Math.sin(hx / 4.3));
+        rect(ctx, x, hy, 1, 40 - hy, n ? '#26442e' : '#8bc581');
+        fine(ctx, x, hy, 1, HALF, n ? '#335a3c' : '#a5d69b');
+        if (Math.sin(hx / 9) > 0.6) fine(ctx, x, hy + 1.5, 1, 40 - hy, n ? '#22402a' : '#7eb874');
+      }
+      rect(ctx, 0, 38, W, H - 38, n ? '#2e5a2a' : '#6abf4b');
+      fine(ctx, 0, 38, W, HALF, n ? '#3f7039' : '#86d466');
+      for (let i = 0; i < 4; i++) {                                           // trees (fast parallax)
         const x = wrap(i * 24 - t * sp * 0.6, W + 24) - 12;
-        rect(ctx, x + 4, 30, 2, 10, '#6d4c41');
-        rect(ctx, x, 22, 10, 8, e.night ? '#1b5e20' : '#388e3c'); rect(ctx, x + 2, 19, 6, 3, e.night ? '#1b5e20' : '#43a047');
+        stamp(ctx, sprite('tree' + n, TREE, n ? { a: '#1b5e20', b: '#236b29', w: '#4e342e' } : { a: '#388e3c', b: '#4caf50', w: '#6d4c41' }), x - 1, 18);
       }
-      rect(ctx, 0, 42, W, 7, e.night ? '#6d5a48' : '#d9b88a');                // path
-      for (let i = 0; i < 6; i++) rect(ctx, wrap(i * 15 - t * sp, W + 10) - 5, 45, 4, 1, e.night ? '#5a4a3a' : '#c4a06f');
+      for (let i = 0; i < 10; i++) {                                          // grass tufts
+        const x = wrap(i * 9 - t * sp * 0.9, W + 6) - 3;
+        fine(ctx, x, 40, HALF, 1, n ? '#3f7039' : '#4e9a35'); fine(ctx, x + 1, 39.5, HALF, 1.5, n ? '#3f7039' : '#4e9a35'); fine(ctx, x + 2, 40, HALF, 1, n ? '#3f7039' : '#4e9a35');
+      }
+      rect(ctx, 0, 42, W, 7, n ? '#6d5a48' : '#d9b88a');                       // path
+      fine(ctx, 0, 42, W, HALF, n ? '#806a55' : '#e8cda2'); fine(ctx, 0, 48.5, W, HALF, n ? '#5a4a3a' : '#c4a06f');
+      for (let i = 0; i < 6; i++) {
+        const x = wrap(i * 15 - t * sp, W + 10) - 5;
+        box(ctx, x, 44.5 + (i % 2), 3.5, 2, n ? '#5a4a3a' : '#bfa074', { outline: false });
+      }
     },
     gym(ctx, t, e) {
-      rect(ctx, 0, 0, W, H, '#5f6b73');
-      for (let y = 0; y < FLOOR; y += 4) for (let x = (y / 4) % 2 ? 0 : 5; x < W; x += 10) rect(ctx, x, y, 9, 3, '#68757e');
-      rect(ctx, 22, 4, 36, 24, '#90a4ae'); rect(ctx, 23, 5, 34, 22, '#b0bec5');            // mirror
-      line(ctx, 26, 25, 34, 7, 'rgba(255,255,255,.5)');
-      rect(ctx, 3, 26, 12, 20, '#37474f'); for (let y = 29; y < 45; y += 5) { rect(ctx, 2, y, 14, 1, '#263238'); rect(ctx, 4, y - 2, 3, 3, '#212121'); rect(ctx, 10, y - 2, 3, 3, '#212121'); }
-      rect(ctx, 64, 8, 12, 6, '#ffeb3b'); rect(ctx, 66, 10, 8, 2, '#212121');            // sign
-      rect(ctx, 0, FLOOR, W, H - FLOOR, '#263238'); rect(ctx, 0, FLOOR, W, 1, '#37474f');
+      bricks(ctx, 0, 0, W, FLOOR, '#6f7d87', '#56626b');
+      fine(ctx, 21, 28.5, 38, HALF, 'rgba(0,0,0,.2)');
+      box(ctx, 21.5, 3.5, 37, 25, '#90a4ae', { glint: true });                 // mirror
+      fine(ctx, 23, 5, 34, 22, '#bcd3de'); fine(ctx, 23, 5, 34, 1, '#d6e6ee');
+      line(ctx, 26, 25, 34, 7, 'rgba(255,255,255,.55)'); line(ctx, 29, 25, 36, 9, 'rgba(255,255,255,.3)');
+      box(ctx, 2.5, 25.5, 13, 21, '#37474f', { glint: true });                 // dumbbell rack
+      for (let y = 30; y < 45; y += 5) { fine(ctx, 3, y, 12, 1, '#263238'); dumbbell(ctx, 3, y - 2.5); dumbbell(ctx, 9, y - 2.5); }
+      box(ctx, 63.5, 7.5, 13, 7, '#ffeb3b', { glint: true });                  // sign
+      fine(ctx, 65.5, 9.5, 9, 1, '#3b2a1a'); fine(ctx, 66.5, 11.5, 7, 1, '#3b2a1a');
+      rect(ctx, 0, FLOOR, W, H - FLOOR, '#263238');                            // rubber floor tiles
+      for (let x = 0; x < W; x += 10) fine(ctx, x, FLOOR, HALF, H - FLOOR, '#1c262b');
+      for (let y = FLOOR + 4; y < H - 1; y += 4) fine(ctx, 0, y, W, HALF, '#1c262b');
+      fine(ctx, 0, FLOOR, W, 1, '#37474f'); fade(ctx, 0, FLOOR + 1, W, 3, 'rgba(0,0,0,A)', 0.2);
     },
     zen(ctx, t, e) {
       room(ctx, e.night ? '#2d3b35' : '#e3eadb', e.night ? '#36463f' : '#cfd9c4', '#c8b48e', '#b09a72');
-      for (const x of [4, 62]) { rect(ctx, x, 6, 14, 22, '#8d6e63'); rect(ctx, x + 1, 7, 12, 20, e.night ? '#4a5a50' : '#fffde7');
-        rect(ctx, x + 7, 7, 1, 20, '#8d6e63'); for (let y = 12; y < 27; y += 5) rect(ctx, x + 1, y, 12, 1, '#a1887f'); }
+      for (const x of [4, 62]) {                                              // shoji screens
+        box(ctx, x - HALF, 5.5, 15, 23, '#8d6e63', { glint: true });
+        fine(ctx, x + 1, 7, 12, 20, e.night ? '#4a5a50' : '#fffde7');
+        fine(ctx, x + 6.75, 7, HALF, 20, '#a1887f');
+        for (let y = 11.75; y < 27; y += 5) fine(ctx, x + 1, y, 12, HALF, '#a1887f');
+        fine(ctx, x + 1, 7, 12, HALF, 'rgba(0,0,0,.12)');
+      }
+      fine(ctx, 35, 2.5, 10, 1, '#5d4037'); fine(ctx, 35, 2.5, 10, HALF, '#8d6e63');          // hanging scroll
+      fine(ctx, 36, 3.5, 8, 11, e.night ? '#cfd8c4' : '#fffde7'); fine(ctx, 43.5, 3.5, HALF, 11, 'rgba(0,0,0,.08)');
+      ring(ctx, 40, 8.5, 2.3, '#37474f');
+      fine(ctx, 35, 14.5, 10, 1, '#5d4037');
       ctx.fillStyle = 'rgba(255,255,230,.15)'; ctx.fillRect(18, 0, 44, 46);
       plant(ctx, 26, 34); plant(ctx, 50, 34);
     },
     musicroom(ctx, t, e) {
       rect(ctx, 0, 0, W, H, e.night ? '#26163a' : '#3b2754');
-      for (let y = 2; y < 40; y += 6) for (let x = (y % 12 ? 2 : 5); x < W; x += 7) { rect(ctx, x, y, 5, 5, '#4a3266'); rect(ctx, x + 1, y + 1, 3, 3, '#563c75'); }
-      rect(ctx, 0, FLOOR, W, H - FLOOR, '#5d4037'); rect(ctx, 0, FLOOR, W, 1, '#795548');
-      rect(ctx, 62, 32, 14, 14, '#212121'); rect(ctx, 63, 33, 12, 9, '#424242'); ring(ctx, 69, 37, 3, '#757575'); rect(ctx, 64, 43, 4, 1, '#ffb300');
-      const b = every(t, 250) ? '#ff4081' : '#40c4ff'; rect(ctx, 4, 6, 14, 2, b);         // neon strip
+      for (let y = 2; y < 40; y += 6) for (let x = (y % 12 ? 2 : 5); x < W; x += 7) foam(ctx, x, y, e.night ? '#3e2858' : '#4a3266');
+      rect(ctx, 0, FLOOR, W, H - FLOOR, '#5d4037');                           // wood floor
+      for (let x = 3; x < W; x += 9) fine(ctx, x, FLOOR + 1, HALF, H - FLOOR, '#4e342e');
+      fine(ctx, 0, FLOOR, W, 1, '#795548'); fade(ctx, 0, FLOOR + 1, W, 3, 'rgba(0,0,0,A)', 0.2);
+      const b = every(t, 250) ? '#ff4081' : '#40c4ff', rgb = every(t, 250) ? '255,64,129' : '64,196,255';
+      glow(ctx, 11, 7, 10, rgb, 0.1);                                         // neon strip
+      box(ctx, 3.5, 5.5, 15, 3, b); fine(ctx, 5, 6.75, 12, HALF, '#ffffff');
+      box(ctx, 61.5, 31.5, 15, 15, '#2b2b33', { glint: true });                // amp
+      fine(ctx, 63, 33, 12, 9, '#3d3d48');
+      for (let y = 33.5; y < 42; y += 1) fine(ctx, 63, y, 12, HALF, '#34343e');
+      ring(ctx, 69, 37.5, 3, '#9e9e9e'); ring(ctx, 69, 37.5, 1.5, '#616161');
+      [64.5, 67, 69.5].forEach(x => fine(ctx, x, 43.5, 1, 1, '#ffb300')); fine(ctx, 73, 43.5, 1.5, 1, '#e53935');
+      decor(ctx, 'radio', 64.5, 32); decor(ctx, 'records', 50, FLOOR + 0.5);
     },
     kitchen(ctx, t, e) {
       rect(ctx, 0, 0, W, H, e.night ? '#3a4650' : '#f1f5f8');
@@ -746,9 +1274,15 @@ LU.Sprite = (function () {
     },
     livingroom(ctx, t, e) {
       room(ctx, e.night ? '#3a2a3e' : '#f3e0e6', e.night ? '#4a364e' : '#e6c8d2', '#a1887f', '#8d6e63');
-      for (let x = 2; x < W; x += 6) rect(ctx, x, 0, 2, FLOOR - 16, e.night ? '#40304a' : '#efd3dc');
-      rect(ctx, 30, 4, 20, 14, '#5d4037'); rect(ctx, 31, 5, 18, 12, '#ffe0b2'); rect(ctx, 34, 10, 6, 6, '#81c784'); rect(ctx, 42, 8, 4, 8, '#4fc3f7');
-      rect(ctx, 4, 20, 2, 26, '#5d4037'); rect(ctx, 1, 14, 8, 6, '#ffcc80');
+      for (let x = 2; x < W; x += 6) fine(ctx, x, 0, 2, FLOOR - 16, e.night ? '#40304a' : '#efd3dc');
+      frame(ctx, 29.5, 3.5, 21, 15, '#5d4037', (x, y, w, h) => {              // painting: hills and a lake
+        fine(ctx, x, y, w, h, '#ffe0b2'); fine(ctx, x, y + h - 5, w, 5, '#81c784'); fine(ctx, x, y + h - 5, w, HALF, '#a5d6a7');
+        box(ctx, x + 11, y + 2, 5, 8, '#4fc3f7', { outline: false }); box(ctx, x + 3, y + 5, 6, 4, '#66bb6a', { outline: false });
+      });
+      glow(ctx, 5, 18, 10, '255,204,128', e.night ? 0.12 : 0.05);              // floor lamp
+      box(ctx, 4, 20, 2, 26, '#5d4037'); box(ctx, 2, 44.5, 6, 2, '#5d4037');
+      stamp(ctx, sprite('shade', SHADE, { a: '#ffcc80', y: '=#fff59d' }), 1, 14);
+      sideTable(ctx, 62, 36); decor(ctx, 'fishbowl', 62.5, 36.5); decor(ctx, 'cushion', 10, FLOOR + 1);
     },
   };
 
@@ -930,11 +1464,11 @@ LU.Sprite = (function () {
       rect(ctx, 18, FLOOR, 44, 1, '#4db6ac');
       if (up) {
         drawCharacter(ctx, STAND_X, oy, { face, armL: { x: tx - 8, y: ty + 1, rot: 90 }, armR: { x: tx + 12, y: ty + 1, rot: 270 } });
-        blit(ctx, 'dumbbell', tx - 10, ty, { rot: 90 }); blit(ctx, 'dumbbell', tx + 19, ty, { rot: 90 });
+        dumbbell(ctx, tx - 10, ty, true); dumbbell(ctx, tx + 19, ty, true);
         if (every(t, 250)) rect(ctx, STAND_X + 17, oy + 1, 1, 2, PAL.T);
       } else {
         drawCharacter(ctx, STAND_X, oy, { face, blink: blinkAt(t), legL: { grid: 'legSquat', dx: -1 }, legR: { grid: 'legSquat' } });
-        blit(ctx, 'dumbbell', tx - 4, ty + 8); blit(ctx, 'dumbbell', tx + 10, ty + 8);
+        dumbbell(ctx, tx - 4, ty + 8); dumbbell(ctx, tx + 10, ty + 8);
       }
     } },
 
@@ -971,7 +1505,7 @@ LU.Sprite = (function () {
         mid: (c, i) => {
           line(c, i.tx + 4, i.ty + 4, i.tx - 10, i.ty - 2, '#6d4c41'); line(c, i.tx + 4, i.ty + 5, i.tx - 10, i.ty - 1, '#8d6e63');
           rect(c, i.tx - 13, i.ty - 4, 4, 3, '#4e342e');
-          blit(c, 'guitar', i.tx + 3, i.ty + 2);
+          guitar(c, i.tx + 3, i.ty + 2);
         },
       });
       for (let i = 0; i < 3; i++) {
@@ -1790,7 +2324,9 @@ LU.Sprite = (function () {
       : Array.isArray(name) ? name.map(n => ANIMS[resolve(n)].label).join(' / ') : ANIMS[resolve(name)].label,
     showing: () => showing,
     // Wardrobe: the item list, what Buddy wears, and a picture of him in any outfit.
-    items: () => ITEMS.map(({ id, slot, name, price }) => ({ id, slot, name, price })),
+    items: () => ITEMS.map(({ id, slot, cat, name, price }) => ({ id, slot, cat, name, price })),
+    // Inventory previews (tools/asset-sheet.html): categories, room objects and icons.
+    CATEGORIES, props: () => PROPS.map(({ id, cat, name }) => ({ id, cat, name })), renderItem, renderProp, renderScene, ramp,
     setOutfit,
     renderOutfit,
     defaultFace: name => ANIMS[resolve(name)].face,
