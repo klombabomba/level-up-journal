@@ -240,11 +240,14 @@ http.createServer((req, res) => {
     const origin = req.headers.origin, app = APP_ORIGINS.has(origin);
     if (app) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
     if (req.method === 'OPTIONS') {
-      return send(res, 204, '', 'text/plain', app ? {
+      // No body and no Content-Type, and no-transform: otherwise the host's proxy
+      // compresses the empty reply and older Android WebViews fail to decode it.
+      res.writeHead(204, Object.assign({ 'Cache-Control': 'no-store, no-transform' }, app ? {
         'Access-Control-Allow-Methods': 'GET, POST',
         'Access-Control-Allow-Headers': 'Content-Type, X-Device-Id',
         'Access-Control-Max-Age': '86400',
-      } : {});
+      } : {}));
+      return res.end();
     }
   }
   if (pathname === '/api/health') return send(res, 200, { ai: !!KEY, model: PUBLIC ? undefined : MODEL, quota: quotaFor(req) });
