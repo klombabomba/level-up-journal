@@ -383,5 +383,270 @@
  "props-sports2": {
   "asset_id": "233e3464-f4af-4c34-9a66-98def30750ac",
   "label": "prop sheet: hoop, goal, vbnet, target, kayak"
+ },
+ "props-kitchen": {
+  "asset_id": "44cb34c5-1373-441b-b94e-665f50382a43",
+  "label": "prop sheet: counter, worktable, wheel, logseat, bag"
+ },
+ "prop-counter": {
+  "asset_id": "44cb34c5-1373-441b-b94e-665f50382a43",
+  "sha12": "c7c0559a04bb",
+  "label": "counter, cut from prop sheet kitchen"
+ },
+ "prop-worktable": {
+  "asset_id": "44cb34c5-1373-441b-b94e-665f50382a43",
+  "sha12": "24e7ab4ae7a2",
+  "label": "worktable, cut from prop sheet kitchen"
+ },
+ "prop-wheel": {
+  "asset_id": "44cb34c5-1373-441b-b94e-665f50382a43",
+  "sha12": "191f5d6675ca",
+  "label": "wheel, cut from prop sheet kitchen"
+ },
+ "prop-logseat": {
+  "asset_id": "44cb34c5-1373-441b-b94e-665f50382a43",
+  "sha12": "1154ab537d4c",
+  "label": "logseat, cut from prop sheet kitchen"
+ },
+ "prop-bag": {
+  "asset_id": "44cb34c5-1373-441b-b94e-665f50382a43",
+  "sha12": "d7adaa8f954c",
+  "label": "bag, cut from prop sheet kitchen"
+ },
+ "props-kitchen2": {
+  "asset_id": "9dcb9985-3213-4742-b406-ed9668235179",
+  "label": "prop sheet: stove, lowtable, lowwheel, lowlog"
+ },
+ "prop-stove": {
+  "asset_id": "9dcb9985-3213-4742-b406-ed9668235179",
+  "sha12": "951d380121d8",
+  "label": "stove, cut from prop sheet kitchen2"
+ },
+ "prop-lowtable": {
+  "asset_id": "9dcb9985-3213-4742-b406-ed9668235179",
+  "sha12": "55cbf8bd03e8",
+  "label": "lowtable, cut from prop sheet kitchen2"
+ },
+ "prop-lowwheel": {
+  "asset_id": "9dcb9985-3213-4742-b406-ed9668235179",
+  "sha12": "5b8c23e971ba",
+  "label": "lowwheel, cut from prop sheet kitchen2"
+ },
+ "prop-lowlog": {
+  "asset_id": "9dcb9985-3213-4742-b406-ed9668235179",
+  "sha12": "118d7cb3cd43",
+  "label": "lowlog, cut from prop sheet kitchen2"
+ },
+ "props-trendwear": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "label": "prop sheet: w-bucket, w-trucker, w-cowboy, w-catbeanie, w-catheadset, w-wolfcut, w-buns, w-shield, w-oval, w-balaclava"
+ },
+ "prop-w-bucket": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "sha12": "9ec0ca084999",
+  "label": "w-bucket, cut from prop sheet trendwear"
+ },
+ "prop-w-trucker": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "sha12": "19f3034fd3c9",
+  "label": "w-trucker, cut from prop sheet trendwear"
+ },
+ "prop-w-cowboy": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "sha12": "0ed036f22ea2",
+  "label": "w-cowboy, cut from prop sheet trendwear"
+ },
+ "prop-w-catbeanie": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "sha12": "ff60a06afb4f",
+  "label": "w-catbeanie, cut from prop sheet trendwear"
+ },
+ "prop-w-catheadset": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "sha12": "75d6dc237af7",
+  "label": "w-catheadset, cut from prop sheet trendwear"
+ },
+ "prop-w-wolfcut": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "sha12": "7dc6b00fe0a0",
+  "label": "w-wolfcut, cut from prop sheet trendwear"
+ },
+ "prop-w-buns": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "sha12": "4f3b88a5b258",
+  "label": "w-buns, cut from prop sheet trendwear"
+ },
+ "prop-w-shield": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "sha12": "64f076cfc303",
+  "label": "w-shield, cut from prop sheet trendwear"
+ },
+ "prop-w-oval": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "sha12": "ea2901d287d8",
+  "label": "w-oval, cut from prop sheet trendwear"
+ },
+ "prop-w-balaclava": {
+  "asset_id": "3d7dbe89-a614-498f-bccc-15c470d5ca08",
+  "sha12": "3ff0a03b2b2e",
+  "label": "w-balaclava, cut from prop sheet trendwear"
+ },
+ "props-trendwear2": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "label": "prop sheet: t-bucket, t-trucker, t-cowboy, t-catbeanie, t-catheadset, t-wolfcut, t-buns, t-shield, t-oval, t-balaclava"
+ },
+ "prop-t-bucket": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "sha12": "1d40920ce4d4",
+  "label": "t-bucket, cut from prop sheet trendwear2"
+ },
+ "prop-t-trucker": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "sha12": "9ac9e5cd9704",
+  "label": "t-trucker, cut from prop sheet trendwear2"
+ },
+ "prop-t-cowboy": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "sha12": "9670b196c550",
+  "label": "t-cowboy, cut from prop sheet trendwear2"
+ },
+ "prop-t-catbeanie": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "sha12": "2ca9c35e38b4",
+  "label": "t-catbeanie, cut from prop sheet trendwear2"
+ },
+ "prop-t-catheadset": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "sha12": "cdf1cf396a09",
+  "label": "t-catheadset, cut from prop sheet trendwear2"
+ },
+ "prop-t-wolfcut": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "sha12": "9ce3e864a7f9",
+  "label": "t-wolfcut, cut from prop sheet trendwear2"
+ },
+ "prop-t-buns": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "sha12": "73929f1f9b29",
+  "label": "t-buns, cut from prop sheet trendwear2"
+ },
+ "prop-t-shield": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "sha12": "c04f3ae88c38",
+  "label": "t-shield, cut from prop sheet trendwear2"
+ },
+ "prop-t-oval": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "sha12": "80b97210ea04",
+  "label": "t-oval, cut from prop sheet trendwear2"
+ },
+ "prop-t-balaclava": {
+  "asset_id": "aed0b9b8-2c20-4651-963c-d18e1fe9cd1e",
+  "sha12": "ff5dcfb95181",
+  "label": "t-balaclava, cut from prop sheet trendwear2"
+ },
+ "props-trend20": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "label": "prop sheet: x-bucket, x-trucker, x-cowboy, x-catbeanie, x-catheadset, x-wolfcut, x-buns, x-shield, x-oval, x-balaclava, x-bow, x-fisherman, x-frog, x-visor, x-halo, x-horns, x-mullet, x-buzz, x-afro, x-rect"
+ },
+ "prop-x-bucket": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "82e71b9c8fc7",
+  "label": "x-bucket, cut from prop sheet trend20"
+ },
+ "prop-x-trucker": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "860cdf6fbc34",
+  "label": "x-trucker, cut from prop sheet trend20"
+ },
+ "prop-x-cowboy": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "c0f456c5d8d9",
+  "label": "x-cowboy, cut from prop sheet trend20"
+ },
+ "prop-x-catbeanie": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "0bd7e1d9a493",
+  "label": "x-catbeanie, cut from prop sheet trend20"
+ },
+ "prop-x-catheadset": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "d1a020f3e375",
+  "label": "x-catheadset, cut from prop sheet trend20"
+ },
+ "prop-x-wolfcut": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "84fe29e68fe8",
+  "label": "x-wolfcut, cut from prop sheet trend20"
+ },
+ "prop-x-buns": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "2042f36e7787",
+  "label": "x-buns, cut from prop sheet trend20"
+ },
+ "prop-x-shield": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "7e88a21e5d66",
+  "label": "x-shield, cut from prop sheet trend20"
+ },
+ "prop-x-oval": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "85377667af5c",
+  "label": "x-oval, cut from prop sheet trend20"
+ },
+ "prop-x-balaclava": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "32d29eddf6ff",
+  "label": "x-balaclava, cut from prop sheet trend20"
+ },
+ "prop-x-bow": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "3bbb3698aa52",
+  "label": "x-bow, cut from prop sheet trend20"
+ },
+ "prop-x-fisherman": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "ad916b6a2a1b",
+  "label": "x-fisherman, cut from prop sheet trend20"
+ },
+ "prop-x-frog": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "2fdac5ac1d7f",
+  "label": "x-frog, cut from prop sheet trend20"
+ },
+ "prop-x-visor": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "3299b986bb5c",
+  "label": "x-visor, cut from prop sheet trend20"
+ },
+ "prop-x-halo": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "fd8177f10f74",
+  "label": "x-halo, cut from prop sheet trend20"
+ },
+ "prop-x-horns": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "8bd67acbcdd9",
+  "label": "x-horns, cut from prop sheet trend20"
+ },
+ "prop-x-mullet": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "704d092a6cc1",
+  "label": "x-mullet, cut from prop sheet trend20"
+ },
+ "prop-x-buzz": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "e2f117aaba38",
+  "label": "x-buzz, cut from prop sheet trend20"
+ },
+ "prop-x-afro": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "9e26c75acb2f",
+  "label": "x-afro, cut from prop sheet trend20"
+ },
+ "prop-x-rect": {
+  "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
+  "sha12": "60f3de9d37e0",
+  "label": "x-rect, cut from prop sheet trend20"
  }
 }

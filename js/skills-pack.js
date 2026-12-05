@@ -947,10 +947,14 @@ LU.Sprite.extend(K => {
       const oy = STAND_Y - bounce, ty2 = oy + 14;
       const hitAt = punch ? 0 : Math.min(k % 0.3, 0.3);
       const swing = Math.sin(t / 160) * Math.max(0, 1.5 - (k > 0.55 ? (k - 0.55) * 6 : k * 4)) * (k > 0.55 ? 1.5 : 1);
-      const bx = 60 + snap(swing);
-      line(c, 64, -4, bx + 4, 14, '#9e9e9e');
-      box(c, bx, 14, 9, 22, '#8e1b1b', { glint: true }); fine(c, bx + 1, 17, 7, 1, '#5d0f0f'); fine(c, bx + 1, 30, 7, 1, '#5d0f0f');
-      fine(c, bx + 2, 23, 5, 2, '#fdd835');
+      // The bag hangs right where the gloves land (they reach x 57), and only swings away from them.
+      const bx = 57 + snap(Math.abs(swing));
+      if (K.propReady('bag')) { line(c, 61.5, -4, bx + 6, 4, '#9e9e9e'); K.prop(c, 'bag', bx + 6, 40); }   // SpriteCook bag, 12 x 36.5
+      else {
+        line(c, 61.5, -4, bx + 4, 14, '#9e9e9e');
+        box(c, bx, 14, 9, 22, '#8e1b1b', { glint: true }); fine(c, bx + 1, 17, 7, 1, '#5d0f0f'); fine(c, bx + 1, 30, 7, 1, '#5d0f0f');
+        fine(c, bx + 2, 23, 5, 2, '#fdd835');
+      }
       const guardL = { x: tx - 3, y: ty2 - 5, rot: 180 }, guardR = { x: tx + 11, y: ty2 - 5, rot: 180 };
       drawCharacter(c, STAND_X, oy, { face, blink: blinkAt(t), legL: { dx: -1 }, legR: { dx: 1 },
         armL: punch === 'cross' ? { x: tx + 10, y: ty2 + 0.5, rot: 270 } : guardL, armR: punch === 'jab' ? outR(tx, ty2, -0.5) : guardR });
@@ -1136,7 +1140,14 @@ LU.Sprite.extend(K => {
       let bx, by, r;
       if (ballAt) [bx, by, r] = ballAt;
       else { const f = seg(k, 0.45, 0.82), y = lerp(FLOOR - 3, 22, f); bx = lerp(tx + 20, 59, f); by = y; r = lerp(3, 1, f); }
-      if (k < 0.85) { box(c, bx - r, by - r, r * 2, r * 2, '#4527a0'); fine(c, bx - r * 0.4, by - r * 0.5, HALF, HALF, 'rgba(255,255,255,.8)'); }
+      if (k < 0.85) {                                                   // a round ball (half-pixel rows), dark rim, finger holes, shine
+        for (let y = -r; y < r; y += HALF) {
+          const w = Math.sqrt(Math.max(0, r * r - (y + HALF / 2) ** 2)), x0 = snap(bx - w), x1 = snap(bx + w);
+          if (x1 > x0) { fine(c, x0, snap(by + y), x1 - x0, HALF, y > r * 0.3 ? '#311b92' : '#4527a0'); fine(c, x0, snap(by + y), HALF, HALF, '#1a0f4d'); fine(c, x1 - HALF, snap(by + y), HALF, HALF, '#1a0f4d'); }
+        }
+        if (r > 2) for (const [hx, hy] of [[-0.5, -1], [0.5, -1], [0, 0]]) fine(c, snap(bx + hx), snap(by + hy), HALF, HALF, '#120a33');
+        fine(c, snap(bx - r * 0.5), snap(by - r * 0.6), HALF, HALF, 'rgba(255,255,255,.85)');
+      }
     }),
 
     gardening: A('Gardening', 'garden', 'smile', (c, t, face) => {
@@ -1196,11 +1207,12 @@ LU.Sprite.extend(K => {
       drawCharacter(c, STAND_X, STAND_Y, { face, blink: blinkAt(t),
         armL: inL(tx, ty, l ? snap(s * 2) : 0), armR: inR(tx, ty, l ? 0 : snap(s * 2)),
         hat: (g, i) => { box(g, i.hx + 2, i.hy - 6, 12, 7, '#fafafa'); box(g, i.hx + 1, i.hy - 1, 14, 2.5, '#eeeeee'); } });
-      box(c, 10, 38, 60, 4, '#a1887f'); fine(c, 10, 42, 60, 4, '#6d4c41');     // table
-      speckle(c, 14, 38, 50, 1.5, 'rgba(255,255,255,.8)', 0.25, 5);
+      const tbl = K.prop(c, 'lowtable', 40, FLOOR), dy = tbl ? -1.5 : 0;     // SpriteCook table: top at 36.5
+      if (!tbl) { box(c, 10, 38, 60, 4, '#a1887f'); fine(c, 10, 42, 60, 4, '#6d4c41'); }     // table
+      speckle(c, 14, 38 + dy, 50, 1.5, 'rgba(255,255,255,.8)', 0.25, 5);
       const sq = snap(s * 1.5);
-      box(c, tx + 1 - sq, 36 + sq * 0.5, 12 + sq * 2, 3 - sq * 0.5, '#f3d9a4', { outline: false });
-      if (s > 0.8) for (let i = 0; i < 4; i++) fine(c, tx + 2 + i * 3, 35 - i % 2, 1, 1, 'rgba(255,255,255,.85)');
+      box(c, tx + 1 - sq, 36 + dy + sq * 0.5, 12 + sq * 2, 3 - sq * 0.5, '#f3d9a4', { outline: false });
+      if (s > 0.8) for (let i = 0; i < 4; i++) fine(c, tx + 2 + i * 3, 35 + dy - i % 2, 1, 1, 'rgba(255,255,255,.85)');
     }),
 
     gaming: A('Gaming', 'gameroom', 'focus', (c, t, face) => {
@@ -1221,6 +1233,7 @@ LU.Sprite.extend(K => {
     chess: A('Chess', 'chess', 'focus', (c, t, face) => {
       // Chin in hand, thinking; then a move, and a tap on the chess clock.
       const k = phase(t, 4000), tx = TX, ty = TY + 3, move = k > 0.6 && k < 0.8, tap = k >= 0.8 && k < 0.88;
+      K.prop(c, 'deskchair', TX + 5.5, TY + 3 + 18.5);                // he sits on a chair, not on air
       drawCharacter(c, STAND_X, STAND_Y + 3, { face: move ? 'smile' : face, blink: blinkAt(t), legL: { grid: 'legSquat', dx: -1 }, legR: { grid: 'legSquat' },
         armL: inL(tx, ty, -2), armR: move ? outR(tx, ty, 4) : tap ? outR(tx, ty, 2) : { x: tx + 8, y: ty - 5, rot: 180 } });
       box(c, 4, 38, 72, 3, '#6d4128'); fine(c, 4, 41, 72, 5, '#4e2e1a'); for (const x of [8, 70]) rect(c, x, 41, 2, 5, '#3e2410');   // table
@@ -1235,12 +1248,13 @@ LU.Sprite.extend(K => {
 
     camping: A('Camping', 'campsite', 'smile', (c, t, face) => {
       // Sitting on a log by the fire, toasting a marshmallow on a stick; sparks drift up.
-      const tx = TX - 6, ty = TY + 3, fx = 73;                         // fx: the fire pit in the campsite picture
-      box(c, STAND_X - 9, FLOOR - 4, 24, 4, '#6d4c41'); fine(c, STAND_X - 8, FLOOR - 3, 22, HALF, '#8d6e63');   // log
+      const log = K.prop(c, 'lowlog', STAND_X + 3, FLOOR), up = log ? 4 : 0;   // SpriteCook log, 8 tall: he sits 4 higher
+      const tx = TX - 6, ty = TY + 3 - up, fx = 73;                    // fx: the fire pit in the campsite picture
+      if (!log) { box(c, STAND_X - 9, FLOOR - 4, 24, 4, '#6d4c41'); fine(c, STAND_X - 8, FLOOR - 3, 22, HALF, '#8d6e63'); }   // log
       glow(c, fx, FLOOR - 6, 18, '255,152,0', 0.18);
-      drawCharacter(c, STAND_X - 6, STAND_Y + 3, { face, blink: blinkAt(t), legL: { grid: 'legSquat', dx: -1 }, legR: { grid: 'legSquat' },
+      drawCharacter(c, STAND_X - 6, STAND_Y + 3 - up, { face, blink: blinkAt(t), legL: { grid: 'legSquat', dx: -1 }, legR: { grid: 'legSquat' },
         armR: { x: tx + 12, y: ty + 2, rot: 270 } });
-      c.fillStyle = 'rgba(255,152,0,.12)'; c.fillRect(STAND_X + 4, STAND_Y + 3, 12, 24);
+      glow(c, STAND_X + 10, STAND_Y + 14, 9, '255,152,0', 0.05);      // firelight on his front (was a hard box)
       line(c, tx + 19, ty + 4, fx - 2, FLOOR - 12, '#8d6e63');
       const brown = phase(t, 9000);
       box(c, fx - 3, FLOOR - 14, 3, 3, `rgb(${255 - brown * 90},${245 - brown * 120},${230 - brown * 170})`, { outline: false });
@@ -1255,19 +1269,20 @@ LU.Sprite.extend(K => {
 
     pottery: A('Pottery', 'pottery', 'focus', (c, t, face) => {
       // At the wheel: the clay spins under his hands and slowly rises into a pot, then he starts again.
-      const k = phase(t, 6000), h = 3 + smooth(k / 0.85) * 7, tx = TX, ty = TY + 3, cx = tx + 7, top = 36 - h;
+      const wheel = K.propReady('lowwheel'), b = wheel ? 33 : 36;          // b: the wheel head, where the clay sits
+      const k = phase(t, 6000), h = 3 + smooth(k / 0.85) * 7, tx = TX, ty = TY + 3, cx = tx + 7, top = b - h;
       drawCharacter(c, STAND_X, STAND_Y + 3, { face, blink: blinkAt(t), legL: { grid: 'legSquat', dx: -1 }, legR: { grid: 'legSquat' },
         armL: { x: cx - 10, y: top + 1, rot: 90 }, armR: { x: cx + 5, y: top + 1, rot: 270 } });
-      box(c, cx - 11, 37, 22, 9, '#78909c'); fine(c, cx - 10, 38, 20, 1, '#90a4ae');       // wheel
-      fine(c, cx - 8, 36, 16, 1.5, '#b0bec5');
-      for (let i = 0; i < 3; i++) fine(c, cx - 7 + wrap(t / 40 + i * 5, 14), 36.5, 1, HALF, '#607d8b');
+      if (wheel) K.prop(c, 'lowwheel', cx, FLOOR);
+      else { box(c, cx - 11, 37, 22, 9, '#78909c'); fine(c, cx - 10, 38, 20, 1, '#90a4ae'); fine(c, cx - 8, 36, 16, 1.5, '#b0bec5'); }   // wheel
+      for (let i = 0; i < 3; i++) fine(c, cx - 7 + wrap(t / 40 + i * 5, 14), b + 0.5, 1, HALF, '#607d8b');   // spin marks
       for (let y = 0; y < h; y += HALF) {
         const w = 3 + Math.sin(y / h * Math.PI) * 2 + (y > h - 1.5 ? 0.5 : 0);
-        fine(c, cx - w, 36 - y - HALF, w * 2, HALF, '#b5683e');
-        fine(c, cx - w + wrap(t / 30 + y * 3, w * 2), 36 - y - HALF, HALF, HALF, '#8d4a28');
+        fine(c, cx - w, b - y - HALF, w * 2, HALF, '#b5683e');
+        fine(c, cx - w + wrap(t / 30 + y * 3, w * 2), b - y - HALF, HALF, HALF, '#8d4a28');
       }
       fine(c, cx - 2, top, 4, HALF, '#7a3e1f');
-      if (every(t, 400) === 0) fine(c, cx + 8 + phase(t, 400) * 6, 34, 1, 1, '#b5683e');
+      if (every(t, 400) === 0) fine(c, cx + 8 + phase(t, 400) * 6, b - 2, 1, 1, '#b5683e');
     }),
   });
   sceneFx('bowling', t => { const k = phase(t, 3200); return { pinsDown: k > 0.82 ? smooth(seg(k, 0.82, 0.9)) : 0 }; });

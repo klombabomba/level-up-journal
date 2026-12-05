@@ -566,6 +566,21 @@ LU.Sprite = (function () {
     { id: 'phones', slot: 'hat', cat: 'face', name: 'Headphones', price: 70, at: [-1.5, -2], top: 2, w: 40, h: 24,
       map: { k: '#37474f', c: '#26c6da', d: '#00838f' },
       shapes: [['o', 19.5, 13.5, 18, 13, 'k', 2.2], ['r', 8, 12, 24, 12, '.'], ['e', 4.5, 18, 4.5, 5.5, 'c'], ['e', 5.5, 18, 2.3, 3.5, 'd'], ['e', 37, 18, 2.6, 4.5, 'c']] },
+    // ---- Trend drop: SpriteCook pictures (art/spritecook/wear, rebuilt at head size by scripts/fit-wear.py) ----
+    // art = the picture's name in LU.PROP_ART; at = its head offset like the drawn items; top = reach above the head.
+    ...[
+      ['bucket', 'hat', 'hats', 'Corduroy bucket hat', 55, [-1, -9]], ['trucker', 'hat', 'hats', 'Backwards trucker', 50, [-0.5, -9]],
+      ['cowboy', 'hat', 'hats', 'Cowboy hat', 85, [-3, -10.5]], ['catbeanie', 'hat', 'hats', 'Cat-ear beanie', 65, [-0.5, -10]],
+      ['fisherman', 'hat', 'hats', 'Fisherman beanie', 45, [-0.5, -6.5]], ['frog', 'hat', 'hats', 'Frog bucket hat', 95, [-1, -8]],
+      ['visor', 'hat', 'hats', 'Tennis visor', 40, [-1, -4]], ['halo', 'hat', 'hats', 'Angel halo', 120, [0, -7.5]],
+      ['horns', 'hat', 'hats', 'Devil horns', 100, [0, -8]], ['bow', 'hat', 'hats', 'Coquette bow', 45, [8.5, -4]],
+      ['balaclava', 'hat', 'hats', 'Knit balaclava', 75, [-0.5, -3]], ['catheadset', 'hat', 'face', 'Cat-ear headset', 110, [-1.5, -6]],
+      ['wolfcut', 'hat', 'hair', 'Wolf cut', 60, [-1.5, -3.5]], ['buns', 'hat', 'hair', 'Space buns', 60, [-1.5, -6]],
+      ['mullet', 'hat', 'hair', 'Mullet', 55, [-1.5, -3.5]], ['buzz', 'hat', 'hair', 'Bleached buzz cut', 50, [-0.5, -2.5]],
+      ['afro', 'hat', 'hair', 'Afro puff', 70, [-3, -14]],
+      ['shield', 'glasses', 'face', 'Y2K shield shades', 85, [1, 3]], ['oval', 'glasses', 'face', 'Tiny oval shades', 60, [1.5, 4]],
+      ['rect', 'glasses', 'face', '90s slim shades', 65, [1, 4]],
+    ].map(([id, slot, cat, name, price, at]) => ({ id: 't-' + id, art: 'wear-' + id, slot, cat, name, price, at, ...(slot === 'hat' ? { top: Math.ceil(-at[1]) } : {}) })),
     // ---- Tops (torso offset) ----
     { id: 'tee', slot: 'shirt', cat: 'tops', name: 'Red tee', price: 0, w: 24, h: 10, color: '#e53935', sleeve: 6,
       map: { a: '#e53935', w: '#ffffff' }, shapes: [...SHIRT, NECK, ['e', 8, 4.5, 2.2, 2, 'w']] },
@@ -620,6 +635,9 @@ LU.Sprite = (function () {
   for (const it of ITEMS) if (it.shapes) {
     const [dx, dy] = it.at || [0, 0];
     it.draw = (c, x, y) => stamp(c, sprite('item:' + it.id, shapes(it.w, it.h, it.shapes), it.map), x + dx, y + dy);
+  } else if (it.art) {                                      // a picture item: nothing is drawn until it has loaded
+    const [dx, dy] = it.at || [0, 0];
+    it.draw = (c, x, y) => { const i = propReady(it.art); if (i) stamp(c, i, x + dx, y + dy); };
   }
   const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 
@@ -1129,7 +1147,8 @@ LU.Sprite = (function () {
       setOutfit({ skin: id }); blit(c, 'head', 1, 1); drawFace(c, 1, 1.5, FACES.smile); setOutfit(keep);
       return;
     }
-    const spr = sprite('item:' + id, shapes(it.w, it.h, it.shapes), it.map);
+    const spr = it.art ? propReady(it.art) : sprite('item:' + id, shapes(it.w, it.h, it.shapes), it.map);
+    if (!spr) return;
     const w = spr.width * HALF, h = spr.height * HALF, arms = it.slot === 'shirt' ? 3 : 0;
     const c = fitCanvas(canvas, w + arms * 2, h);
     if (arms) {
@@ -1414,12 +1433,12 @@ LU.Sprite = (function () {
       o.clearRect(0, 0, 20, 28);
       drawCharacter(o, 2, 0, { face: 'sleep', blink: false });
       const lc = layerFor(ctx, 'buddy (lying down)');
-      lc.save(); lc.translate(13, 39); lc.rotate(-Math.PI / 2); lc.drawImage(off, 0, 0, 20, 28); lc.restore();
+      lc.save(); lc.translate(13, 44); lc.rotate(-Math.PI / 2); lc.drawImage(off, 0, 0, 20, 28); lc.restore();
       const br = wave(t, 1800, 1);                                 // the blanket rises and falls
       if (bed) {                                                   // in the bed's own blue, over him up to the footboard
         const bl = '#4f80b2', d = ramp(bl).d;
-        box(ctx, 21, 28 + br, 27, 14 - br, bl);
-        for (let x = 26; x < 46; x += 6) fine(ctx, x, 31 + br, HALF, 9 - br, d);
+        box(ctx, 21, 31 + br, 27, 11 - br, bl);
+        for (let x = 26; x < 46; x += 6) fine(ctx, x, 34 + br, HALF, 7 - br, d);
       } else {
         rect(ctx, 27, 28 + br, 40, 14 - br, '#42a5f5'); rect(ctx, 27, 28 + br, 40, 2, '#90caf9');
         for (let x = 31; x < 67; x += 8) rect(ctx, x, 32 + br, 1, 9 - br, '#1e88e5');
@@ -1646,8 +1665,10 @@ LU.Sprite = (function () {
     cooking: { label: 'Cooking', scene: 'kitchen', face: 'smile', draw(ctx, t, face) {
       const tx = STAND_X + 2, ty = STAND_Y + 14, p = (t % 1500) / 1500;
       const flick = snap(arc((p - 0.5) / 0.2) * 1.5);                    // the arm flicks the pan up to flip
+      // SpriteCook stove: its right burner (top y 33.5) sits under the pan at x 59; pan and hand rise to match.
+      const stove = propReady('stove'), DT = stove ? 35.5 : DESK_TOP, lift = stove ? 2.5 : 0;
       drawCharacter(ctx, STAND_X, STAND_Y, {
-        face, blink: blinkAt(t), headDy: snap(arc((p - 0.6) / 0.35) * 0.5), armR: { x: tx + 12, y: ty + 2 - flick, rot: 270 },
+        face, blink: blinkAt(t), headDy: snap(arc((p - 0.6) / 0.35) * 0.5), armR: { x: tx + 12, y: ty + 2 - lift - flick, rot: 270 },
         hat: (c, i) => {
           rect(c, i.hx + 2, i.hy - 8, 12, 5, '#ffffff'); rect(c, i.hx + 4, i.hy - 9, 8, 1, '#ffffff');   // puff
           rect(c, i.hx + 4, i.hy - 3, 9, 4, '#ffffff'); rect(c, i.hx + 4, i.hy, 9, 1, '#cfd8dc');        // band
@@ -1655,17 +1676,20 @@ LU.Sprite = (function () {
         },
       });
       // counter + stove
-      rect(ctx, 0, DESK_TOP, W, 3, '#b0bec5'); rect(ctx, 0, DESK_TOP + 3, W, FLOOR - DESK_TOP - 3, '#eceff1');
-      for (let x = 2; x < W; x += 13) { rect(ctx, x, DESK_TOP + 4, 12, 7, '#ffffff'); rect(ctx, x + 5, DESK_TOP + 6, 2, 1, '#90a4ae'); }
-      rect(ctx, 52, DESK_TOP - 1, 14, 1, '#212121');
-      if (every(t, 150)) rect(ctx, 56, DESK_TOP - 2, 6, 1, '#ff7043'); else rect(ctx, 55, DESK_TOP - 2, 8, 1, '#ffab40');
+      if (stove) prop(ctx, 'stove', 51.5, FLOOR);
+      else {
+        rect(ctx, 0, DESK_TOP, W, 3, '#b0bec5'); rect(ctx, 0, DESK_TOP + 3, W, FLOOR - DT - 3, '#eceff1');
+        for (let x = 2; x < W; x += 13) { rect(ctx, x, DESK_TOP + 4, 12, 7, '#ffffff'); rect(ctx, x + 5, DESK_TOP + 6, 2, 1, '#90a4ae'); }
+        rect(ctx, 52, DT - 1, 14, 1, '#212121');
+      }
+      if (every(t, 150)) rect(ctx, 56, DT - 2, 6, 1, '#ff7043'); else rect(ctx, 55, DT - 2, 8, 1, '#ffab40');
       // pan + flipping pancake
-      rect(ctx, tx + 18, DESK_TOP - 4, 3, 1, '#37474f');
-      rect(ctx, 54, DESK_TOP - 5, 10, 2, '#263238'); rect(ctx, 53, DESK_TOP - 6, 1, 1, '#263238'); rect(ctx, 64, DESK_TOP - 6, 1, 1, '#263238');
-      if (p < 0.55) rect(ctx, 56, DESK_TOP - 6, 6, 1, '#ffcc80');
-      else { const k = (p - 0.55) / 0.45, y = DESK_TOP - 6 - Math.round(Math.sin(k * Math.PI) * 12), edge = k > 0.35 && k < 0.65;
+      rect(ctx, tx + 18, DT - 4, 3, 1, '#37474f');
+      rect(ctx, 54, DT - 5, 10, 2, '#263238'); rect(ctx, 53, DT - 6, 1, 1, '#263238'); rect(ctx, 64, DT - 6, 1, 1, '#263238');
+      if (p < 0.55) rect(ctx, 56, DT - 6, 6, 1, '#ffcc80');
+      else { const k = (p - 0.55) / 0.45, y = DT - 6 - Math.round(Math.sin(k * Math.PI) * 12), edge = k > 0.35 && k < 0.65;
         rect(ctx, edge ? 58 : 56, y, edge ? 2 : 6, edge ? 2 : 1, '#ffb74d'); }
-      for (let i = 0; i < 2; i++) { const q = ((t / 1100) + i / 2) % 1; rect(ctx, 57 + i * 3 + Math.round(Math.sin(q * 7)), DESK_TOP - 9 - q * 10, 1, 1, `rgba(255,255,255,${(0.8 * (1 - q)).toFixed(2)})`); }
+      for (let i = 0; i < 2; i++) { const q = ((t / 1100) + i / 2) % 1; rect(ctx, 57 + i * 3 + Math.round(Math.sin(q * 7)), DT - 9 - q * 10, 1, 1, `rgba(255,255,255,${(0.8 * (1 - q)).toFixed(2)})`); }
     } },
 
     leisure: { label: 'Chilling', scene: 'livingroom', face: 'lazy', draw(ctx, t, face) { couchScene(ctx, t, face, true); } },
@@ -1687,8 +1711,9 @@ LU.Sprite = (function () {
     rect(ctx, tx + 12, ty + 7, 3, 4, '#263238');
     rect(ctx, tx + 13, ty + 8, 1, 2, every(t, 400) ? '#80deea' : '#4dd0e1');
     if (tv) {
-      const tvc = ['rgba(100,181,246,.22)', 'rgba(239,83,80,.18)', 'rgba(255,241,118,.2)', 'rgba(129,199,132,.2)'][every(t, 700, 4)];
-      ctx.fillStyle = tvc; ctx.fillRect(14, 16, 52, 30);
+      // The TV's light flickers over him as a soft glow, not a hard-edged box.
+      const tvc = ['100,181,246', '239,83,80', '255,241,118', '129,199,132'][every(t, 700, 4)];
+      glow(ctx, STAND_X + 8, oy + 10, 22, tvc, 0.07);
       rect(ctx, 66, 36, 10, 6, '#ef5350'); rect(ctx, 67, 35, 8, 2, '#fff8e1');          // popcorn
       for (let i = 0; i < 4; i++) rect(ctx, 67 + i * 2, 34 - (i % 2), 1, 1, '#fffde7');
     } else {
