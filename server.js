@@ -76,12 +76,12 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 // Only these files/folders are ever served.
-const PUBLIC_FILES = /^(index\.html|manifest\.webmanifest|sw\.js|(css|js|icons)\/[\w.-]+)$/;
+const PUBLIC_FILES = /^(index\.html|privacy\.html|manifest\.webmanifest|sw\.js|(css|js|icons)\/[\w.-]+)$/;
 
 // The offline app cache (sw.js) gets the list of app files plus a hash of their
 // contents, so every change to the app ships as a new, complete offline copy.
 function appFiles() {
-  const list = ['index.html', 'manifest.webmanifest'];
+  const list = ['index.html', 'privacy.html', 'manifest.webmanifest'];
   for (const dir of ['css', 'js', 'icons']) {
     for (const f of fs.readdirSync(path.join(ROOT, dir)).sort()) if (PUBLIC_FILES.test(dir + '/' + f)) list.push(dir + '/' + f);
   }
@@ -187,13 +187,17 @@ function countUse(req) {
 }
 
 /* ---------- Build the prompt from the user's skills (sanitised) ---------- */
+const MAX_KEYWORDS = 12;    // and with KEYWORDS_SENT in js/qwen.js
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').slice(0, n).trim();
 function buildMessages(body) {
   const text = clean(body.text, 2000);
   const name = clean(body.name, 24) || 'Buddy';
-  const topics = (Array.isArray(body.topics) ? body.topics : []).slice(0, 40)
+  // Every skill goes to the AI (there is no skill limit), so none is left out of the count.
+  // Each keeps up to MAX_KEYWORDS keywords.
+  const list = Array.isArray(body.topics) ? body.topics : [];
+  const topics = list
     .filter(t => t && /^[a-z0-9-]{1,40}$/.test(t.id))
-    .map(t => `- ${t.id}: ${clean(t.name, 40)}${t.negative === true ? ' [bad habit]' : ''} (keywords: ${(Array.isArray(t.keywords) ? t.keywords : []).slice(0, 6).map(k => clean(k, 30)).join(', ')})`);
+    .map(t => `- ${t.id}: ${clean(t.name, 40)}${t.negative === true ? ' [bad habit]' : ''} (keywords: ${(Array.isArray(t.keywords) ? t.keywords : []).slice(0, MAX_KEYWORDS).map(k => clean(k, 30)).join(', ')})`);
   if (!text || !topics.length) return null;
   // A few short lines the page builds from the journal (streak, skill levels, recent entries).
   const memory = (Array.isArray(body.memory) ? body.memory : []).slice(0, 14).map(l => '- ' + clean(l, 220)).filter(l => l.length > 2);
@@ -227,7 +231,7 @@ async function entryRoute(req, res) {
   const blocked = owner ? null : checkLimits(req);
   if (blocked) return send(res, 429, { error: blocked, quota: quota() });
   let body;
-  try { body = JSON.parse(await readBody(req)); } catch (e) { return send(res, 400, { error: 'Bad request' }); }
+  try { body = JSON.parse(await readBody(req, 256 * 1024)); } catch (e) { return send(res, 400, { error: 'Bad request' }); }
   const messages = buildMessages(body);
   if (!messages) return send(res, 400, { error: 'text and topics required' });
   if (!owner) countUse(req);                     // count before calling, so parallel spam can't slip through

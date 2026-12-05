@@ -17,6 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" crossorigin>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/safety.css">
 </head>
 <body>
   <!-- Pixel icons, drawn on a 16x16 grid so they stay crisp at any size -->
@@ -51,7 +52,7 @@
       </div>
       <div class="hud-icons">
         <button class="icon-btn" id="openSettings" aria-haspopup="dialog" aria-label="Settings" title="Settings"><svg><use href="#i-gear"/></svg></button>
-        <button class="icon-btn" id="openWardrobe" aria-haspopup="dialog" aria-label="Wardrobe" title="Wardrobe"><svg><use href="#i-folder"/></svg></button>
+        <button class="icon-btn" id="openWardrobe" aria-haspopup="dialog" aria-label="Wardrobe" title="Wardrobe"><img class="inv-icon" src="icons/inventory.png" width="48" height="48" alt=""></button>
       </div>
     </header>
 
@@ -160,13 +161,14 @@
             get a rarity bonus automatically. Edit anything.</p>
           <div class="table-wrap">
             <table class="xp-table">
-              <thead><tr><th>Skill / basis</th><th>Keywords <span class="muted">(word* = prefix)</span></th><th>Difficulty</th><th>Hard for me</th><th>Pose</th><th>Show</th><th>Bad habit <span class="muted">(−XP)</span></th><th></th></tr></thead>
+              <thead><tr><th>Skill / basis</th><th>Keywords <span class="muted">(word* = prefix)</span></th><th>Difficulty</th><th>Hard for me</th><th>Pose</th><th>Bad habit <span class="muted">(−XP)</span></th><th></th></tr></thead>
               <tbody id="topicRows"></tbody>
             </table>
           </div>
           <div class="actions">
             <button class="btn" id="addTopic">+ Add skill</button>
             <button class="btn ghost" id="resetTopics">Reset table</button>
+            <span class="muted skill-limit" id="skillLimit" aria-live="polite"></span>
           </div>
           <h3 class="section-title">Tuning</h3>
           <div class="grid-form" id="tuning"></div>
@@ -175,6 +177,17 @@
 
       <!-- ============ Settings ============ -->
     </main>
+  </div>
+
+  <!-- ============ Animation gallery: write just "skills" in the journal to open it ============ -->
+  <div class="gallery" id="gallery" role="dialog" aria-modal="true" aria-labelledby="galleryTitle" hidden>
+    <div class="gallery-top">
+      <h2 id="galleryTitle">All animations <span class="muted" id="galleryCount"></span></h2>
+      <button class="ward-close gallery-close" id="closeGallery" aria-label="Close animations">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v1h1v1h1v1h2V4h1V3h1V2h3v3h-1v1h-1v1h-1v2h1v1h1v1h1v3h-3v-1h-1v-1h-1v-1H7v1H6v1H5v1H2v-3h1v-1h1V9h1V7H4V6H3V5H2z"/></svg>
+      </button>
+    </div>
+    <ul class="gallery-grid" id="galleryGrid"></ul>
   </div>
 
   <!-- ============ Wardrobe: dress Buddy up with clothes bought with coins ============ -->
@@ -194,6 +207,7 @@
       <div class="ward-tabs ward-tabs-r" role="tablist" aria-label="Outfits">
         <button class="ward-tab" role="tab" data-slot="shirt" aria-label="Shirts"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2h2v1h2V2h2l4 3-2 3-1-1v7H4V7L3 8 1 5z"/></svg></button>
         <button class="ward-tab" role="tab" data-slot="pants" aria-label="Shorts"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v2l1 7h-5L8 8l-1 4H2l1-7z"/></svg></button>
+        <button class="ward-tab" role="tab" data-slot="shoes" aria-label="Shoes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h4v1h2v1h2v1h3v1h2v3H1V6h1z"/></svg></button>
       </div>
       <button class="ward-action" id="wardAction" hidden></button>
     </div>
@@ -238,6 +252,7 @@
               <p>Your journal is saved on this device. If you sign in, it is also synced to your account so you can use it on other devices.</p>
               <p>When AI replies are on, each entry is sent to the AI to write a reply. It is not stored on the server.</p>
               <p>Your username is your character's name and can't be changed.</p>
+              <p><a id="privacyLink" href="https://level-up-journal.onrender.com/privacy.html" target="_blank" rel="noopener">Full privacy policy</a></p>
             </div>
             <button class="link set-terms" data-set-back>‹ back</button>
           </div>
@@ -257,9 +272,13 @@
   <script src="js/game.js"></script>
   <script src="js/sfx.js"></script>
   <script src="js/sprite.js"></script>
+  <script src="js/skills-pack.js"></script>
+  <script src="js/hd-art.js"></script>
+  <script src="js/hd-scenes.js"></script>
   <script src="js/net.js"></script>
   <script src="js/qwen.js"></script>
   <script src="js/native.js"></script>
+  <script src="js/safety.js"></script>
   <script src="js/cloud.js"></script>
   <script src="js/app.js"></script>
 </body>

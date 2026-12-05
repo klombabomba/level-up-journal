@@ -1,30 +1,151 @@
 {
-  "assets": [
-    {
-      "asset_id": "8519f172-43a0-4c43-a7d8-bb231fb8310f",
-      "sha12": "80d068afb3dd",
-      "label": "Room decor 3x3 sheet (test)"
-    },
-    {
-      "asset_id": "63d5bbe8-79be-4830-a6bf-8eaadc4c6cd0",
-      "label": "Buddy idle source (exported from js/sprite.js)"
-    },
-    {
-      "asset_id": "b1f0742d-423a-4a08-8893-2924738d9809",
-      "sha12": "ee316bdea3fe",
-      "label": "Buddy idle animation, 8 frames 236x236, 8 fps",
-      "files": [
-        "art/spritecook/buddy-idle/buddy-idle-sheet.png",
-        "art/spritecook/buddy-idle/buddy-idle.webp"
-      ]
-    },
-    {
-      "asset_id": "08428534-c36d-47af-b712-fa46853b1327",
-      "sha12": "d54626e9ed44",
-      "label": "Drifting dead astronaut, 48x48 (embedded in js/sprite.js as ASTRONAUT)",
-      "files": [
-        "art/spritecook/sky/astronaut.png"
-      ]
-    }
-  ]
+  "pottery-day": {
+    "asset_id": "7a74fcf9-4bfc-41e7-ad47-5df44906f9d7",
+    "label": "pottery studio background"
+  },
+  "home-day": {
+    "asset_id": "4b2d819b-d0d7-472b-87e4-823dd02f914b",
+    "sha12": "37edfb4a5263",
+    "label": "home background"
+  },
+  "bedroom-day": {
+    "asset_id": "f477da89-dadd-4f20-addc-bca0594a0b7a",
+    "sha12": "a1f91d094010",
+    "label": "bedroom background"
+  },
+  "livingroom-day": {
+    "asset_id": "478616b4-b9d8-4c05-afc8-87d0b5223a93",
+    "sha12": "50d60a0aabdd",
+    "label": "livingroom background"
+  },
+  "kitchen-day": {
+    "asset_id": "34066761-c0f7-4ed2-9fbe-2fae488c6f66",
+    "sha12": "4876d9240240",
+    "label": "kitchen background"
+  },
+  "library-day": {
+    "asset_id": "7c43ebfc-e51e-4975-8e04-ae4865033c64",
+    "sha12": "0117362d748a",
+    "label": "library background"
+  },
+  "office-day": {
+    "asset_id": "b9945d80-95d1-4a56-9bd6-92464f2afebd",
+    "sha12": "a517e5ebee18",
+    "label": "office background (from raw, 8px grid)"
+  },
+  "studio-day": {
+    "asset_id": "ba7817bb-0b91-4932-b5b3-2e0873ee6720",
+    "sha12": "06fb03121c79",
+    "label": "studio background"
+  },
+  "gym-day": {
+    "asset_id": "fe9d0a9d-5187-42bc-a7f1-52325ce7729a",
+    "sha12": "cdc4426c4909",
+    "label": "gym background"
+  },
+  "zen-day": {
+    "asset_id": "ddf44d1c-c4b3-4b1e-bc02-fb127aeea95f",
+    "sha12": "fe3a75837cfb",
+    "label": "zen background (rebuilt from raw, 10.00px grid)"
+  },
+  "musicroom-day": {
+    "asset_id": "7fa868bf-1201-4820-9bdb-b5ff0248655e",
+    "sha12": "680bb01daef0",
+    "label": "musicroom background"
+  },
+  "bakery-day": {
+    "asset_id": "89d692f2-a69f-4993-9564-7bfb6fe278e7",
+    "sha12": "73829601434a",
+    "label": "bakery background"
+  },
+  "golf-day": {
+    "asset_id": "f1e8a78e-4b47-41b9-a921-98ebdcc7818d",
+    "sha12": "b4e8b526a18d",
+    "label": "golf background"
+  },
+  "ring-day": {
+    "asset_id": "d5a5804e-248d-489e-b473-7a72f2ba5be1",
+    "sha12": "bb8245f49866",
+    "label": "ring background"
+  },
+  "gameroom-day": {
+    "asset_id": "1c530769-cdb6-4831-9266-c69453f11717",
+    "sha12": "fde44269b746",
+    "label": "gameroom background (rebuilt from raw, 9.95px grid)"
+  },
+  "stage-day": {
+    "asset_id": "42765f4e-18e0-4b60-a1f6-c755d9c2c043",
+    "sha12": "8673dbe49c05",
+    "label": "stage background"
+  },
+  "dance-day": {
+    "asset_id": "e3d3cc20-738d-4cc0-8198-fa6199eb2720",
+    "sha12": "08f231d662a1",
+    "label": "dance background"
+  },
+  "garden-day": {
+    "asset_id": "548a9128-cd7f-49bd-bea3-feba69216d5c",
+    "sha12": "05f08fc5bcf5",
+    "label": "garden background"
+  },
+  "campsite-day": {
+    "asset_id": "21840ad6-7836-4be5-b7dd-9321b2c1a226",
+    "sha12": "bda50a3f25ed",
+    "label": "campsite background"
+  },
+  "diamond-day": {
+    "asset_id": "605eca1c-e195-48b9-b623-df32b14fa35c",
+    "sha12": "54e75ce1ebc8",
+    "label": "diamond background"
+  },
+  "rink-day": {
+    "asset_id": "ea16f691-4535-429b-af7f-0d6494c818f5",
+    "sha12": "e4c1f62ec212",
+    "label": "rink background"
+  },
+  "lake-day": {
+    "asset_id": "a92baed0-ad53-4605-83ae-2f82fa092046",
+    "sha12": "4d63e7327855",
+    "label": "lake background"
+  },
+  "beach-day": {
+    "asset_id": "36915cd6-fce1-49c1-8daa-b1b3c2ac4be5",
+    "sha12": "526c6922b353",
+    "label": "beach background"
+  },
+  "city-day": {
+    "asset_id": "5e2aa078-2d34-48d7-9d7d-daaa8847715b",
+    "sha12": "c78f9da145bf",
+    "label": "city background"
+  },
+  "chess-day": {
+    "asset_id": "333b6d7c-ba0e-4f75-836a-88ed16b83dd2",
+    "sha12": "788ee4c269d2",
+    "label": "chess background"
+  },
+  "dojo-day": {
+    "asset_id": "5e0f025e-fcb5-4cf2-b7bb-a78f6b8e985a",
+    "sha12": "eee11c2503ea",
+    "label": "dojo background (rebuilt from raw, 7.97px grid)"
+  },
+  "pitch-day": {
+    "asset_id": "b06a079f-41e4-408a-a8a1-db85a247872a",
+    "sha12": "3eb1aa4d923f",
+    "label": "pitch background"
+  },
+  "court-day": {
+    "asset_id": "d8142f96-ed15-4cc9-a235-5708cd339f8b",
+    "sha12": "e0ac5f8858f8",
+    "label": "court background"
+  },
+  "tennis-day": {
+    "asset_id": "4f1e7b08-631c-4070-9f47-f65bce467a44",
+    "sha12": "ee2f6990c812",
+    "label": "tennis background"
+  },
+  "skatepark-day": {
+    "asset_id": "8b42081b-fa8b-4c66-b804-125eb5c50cbe",
+    "sha12": "684e40165c88",
+    "label": "skatepark background"
+  }
 }

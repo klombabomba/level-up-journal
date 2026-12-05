@@ -68,6 +68,8 @@ code { font-family: var(--body); background: #f3e3c6; padding: 0 4px; }
   background: none; border: 3px solid transparent; color: var(--ink);
 }
 .icon-btn svg { width: 30px; height: 30px; shape-rendering: crispEdges; }
+/* The inventory icon: the owner's own picture (icons/inventory.png, 48x48), shown square as drawn. */
+.icon-btn .inv-icon { width: 36px; height: 36px; aspect-ratio: 1; object-fit: contain; }
 .icon-btn[aria-pressed="true"] { background: #f3e3c6; border-color: var(--brown); }
 .icon-btn:active { transform: translate(1px, 1px); }
 .ic-out { fill: var(--brown); }
@@ -213,9 +215,18 @@ body.home .skills .section-title { background: var(--paper); border: 3px solid v
   background: var(--paper); border: 4px solid var(--brown); box-shadow: var(--shadow);
 }
 .skill-scroller li {
-  height: var(--row); scroll-snap-align: start; padding: 6px 12px;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name lv' 'bar bar' 'xp xp';
-  column-gap: 8px; align-content: center;
+  height: var(--row); scroll-snap-align: start; padding: 6px 12px 6px 6px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'pic name lv' 'pic bar bar' 'pic xp xp';
+  column-gap: 10px; align-content: center;
+  /* Each skill's own card: its colour fades into the paper (--skill is set per row). */
+  --skill: var(--brown);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--skill) 26%, var(--paper)) 0, var(--paper) 70%);
+}
+/* The skill's picture: Buddy doing that skill in its own room (drawn by app.js). */
+.t-pic {
+  grid-area: pic; width: 80px; height: 56px; align-self: center; image-rendering: pixelated;
+  border: 2px solid var(--skill); box-shadow: 2px 2px 0 color-mix(in srgb, var(--skill) 55%, #000);
+  background: color-mix(in srgb, var(--skill) 20%, var(--paper));
 }
 .skill-scroller li + li { border-top: 2px dashed var(--line); }
 .skill-scroller li.muted { display: flex; align-items: center; }
@@ -272,6 +283,26 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   max-width: var(--app-w); margin: 0 auto; background: #f3e6f6; animation: set-fade .15s ease-out;
 }
 .ward[hidden] { display: none; }
+
+/* Animation gallery (journal keyword "skills"): every animation in its own room. */
+.gallery {
+  position: fixed; inset: 0; z-index: 46; display: flex; flex-direction: column;
+  max-width: var(--app-w); margin: 0 auto; background: var(--bg); animation: set-fade .15s ease-out;
+}
+.gallery[hidden] { display: none; }
+.gallery-top {
+  position: relative; flex: none; display: flex; align-items: center; min-height: 72px; padding: 10px 74px 10px 14px;
+  background: #7a4a2e; border-bottom: 4px solid var(--brown); color: #fff;
+}
+.gallery-top h2 { margin: 0; font-family: var(--pixel); font-size: 14px; line-height: 1.5; }
+.gallery-top .muted { color: #f3dcc0; font-size: 11px; }
+.gallery-grid {
+  flex: 1; overflow-y: auto; margin: 0; padding: 10px; list-style: none;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-content: start;
+}
+.gallery-grid li { background: var(--paper); border: 3px solid var(--brown); box-shadow: 3px 3px 0 var(--brown); }
+.gallery-grid canvas { display: block; width: 100%; aspect-ratio: 80 / 56; image-rendering: pixelated; image-rendering: crisp-edges; }
+.gallery-grid span { display: block; padding: 6px 8px; font-family: var(--pixel); font-size: 10px; line-height: 1.4; color: var(--ink); }
 .ward-top { position: relative; flex: none; background: #7a4a2e; border-bottom: 4px solid var(--brown); }
 #wardStage {
   display: block; width: 100%; height: min(54svh, 480px); object-fit: contain;
@@ -507,6 +538,7 @@ body.gate { padding-bottom: env(safe-area-inset-bottom); }
 .signup .auth-form { margin-top: 6px; }
 .acct-msg { min-height: 1.25em; margin: 8px 0 0; }
 .acct-msg.bad { color: var(--red); }
+.skill-limit.bad { color: var(--red); }
 .auth-skip { text-align: center; margin: 18px 0 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .auth-skip .link { min-height: 44px; padding: 0 8px; font-size: 20px; }
 @media (prefers-reduced-motion: reduce) {

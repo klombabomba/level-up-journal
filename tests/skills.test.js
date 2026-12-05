@@ -83,3 +83,65 @@ test('rebuildTotals keeps XP at zero or above with bad habits', () => {
   Game.rebuildTotals(state);
   assert.equal(state.xp, 0);
 });
+
+// Every skill written in an entry counts, even two in one clause.
+const KW = [
+  { id: 'guitar', name: 'Guitar', difficulty: 3, feel: 3, keywords: ['guitar'] },
+  { id: 'piano', name: 'Piano', difficulty: 3, feel: 3, keywords: ['piano'] },
+  { id: 'rock-climbing', name: 'Rock climbing', difficulty: 4, feel: 3, keywords: ['rock climbing'] },
+  { id: 'rock', name: 'Rock music', difficulty: 2, feel: 3, keywords: ['rock'] },
+];
+test('count: two skills in one clause both count', () => {
+  assert.deepEqual(Parser.parse('practiced guitar with piano for 1 hour', KW).activities.map(a => a.topicId), ['guitar', 'piano']);
+});
+test('count: overlapping keywords give the longer skill only', () => {
+  assert.deepEqual(Parser.parse('went rock climbing for 2 hours', KW).activities.map(a => a.topicId), ['rock-climbing']);
+});
+
+test('no limit: new skills can still be added past 50', () => {
+  const s = Store.fresh();
+  while (s.topics.length < 60) s.topics.push({ id: 'x' + s.topics.length, name: 'X', keywords: [] });
+  assert.ok(Game.makeSkill(s, { name: 'knitting', pose: 'idle' }));
+  assert.equal(s.topics.length, 61);
+});
+
+// Skill pack: 50 default skills, each with its own animation in js/skills-pack.js or js/sprite.js.
+test('defaults: 50 skills, unique ids, every pose has an animation', () => {
+  const T = LU.DEFAULT_TOPICS;
+  assert.equal(T.length, 50);
+  assert.equal(new Set(T.map(t => t.id)).size, 50);
+  const art = fs.readFileSync(path.join(__dirname, '..', 'js', 'sprite.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'js', 'skills-pack.js'), 'utf8');
+  for (const t of T) assert.match(art, new RegExp('\\b' + t.pose + ': (\\{ label|A\\()'), t.pose);
+});
+
+test('defaults: new keywords find the right skill', () => {
+  const p = text => Parser.parse(text, LU.DEFAULT_TOPICS).activities.map(a => a.topicId);
+  assert.deepEqual(p('went rock climbing for 2 hours'), ['rockclimbing']);
+  assert.deepEqual(p('swam 30 minutes'), ['swimming']);
+  assert.deepEqual(p('played basketball for an hour'), ['basketball']);
+  assert.deepEqual(p('played football for 90 minutes'), ['football']);
+  assert.deepEqual(p('went hiking for 3 hours'), ['hiking']);
+  assert.deepEqual(p('baked bread for 1 hour'), ['baking']);
+  assert.deepEqual(p('practiced piano for 40 minutes'), ['piano']);
+  assert.deepEqual(p('went ice skating for 1 hour'), ['iceskating']);
+  assert.deepEqual(p('walked 20 minutes'), ['walking']);
+});
+
+test('upgrade: an old journal gets the new skills once', () => {
+  const old = plain(Store.fresh());
+  old.topics = old.topics.slice(0, 18);
+  old.topics.push({ id: 'my-swim', name: 'Swimming', difficulty: 4, feel: 3, keywords: [] });
+  delete old.skillPack;
+  const up = plain(Store.upgrade(old));
+  assert.equal(up.skillPack, 1);
+  assert.equal(up.topics.length, 50);
+  assert.equal(up.topics.filter(t => t.name === 'Swimming').length, 1);          // theirs kept, no duplicate
+  assert.ok(!up.topics.find(t => t.id === 'walking').keywords.includes('hiking')); // moved to Hiking
+  const again = plain(Store.upgrade(up));
+  assert.deepEqual(again.topics, up.topics);
+
+  const full = plain(Store.fresh());
+  full.topics = Array.from({ length: 49 }, (_, i) => ({ id: 'x' + i, name: 'X' + i, keywords: [] }));
+  delete full.skillPack;
+  assert.equal(Store.upgrade(full).topics.length, 49 + 50);   // its own 49 + all 50 defaults
+});

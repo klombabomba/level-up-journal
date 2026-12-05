@@ -38,9 +38,44 @@ LU.Store = (function () {
   function load() {
     try {
       const raw = localStorage.getItem(C.STORAGE_KEY);
-      if (raw) return Object.assign(fresh(), JSON.parse(raw));
+      if (raw) return upgrade(Object.assign(fresh(), JSON.parse(raw)));
     } catch (e) { /* storage blocked or corrupt: start fresh */ }
     return fresh();
+  }
+
+  // Skill pack 1 (sports & hobbies): journals made before it get the new default skills once.
+  // A skill is skipped when one with the same id or name is already there. Keywords that moved to a new skill (e.g. "hiking" from Walking
+  // to Hiking) are taken off the old default skill, but only if that skill still has them.
+  // Safe to run again: it does nothing once state.skillPack is set.
+  const SKILL_PACK = 1;
+  const MOVED = {
+    walking: ['hike', 'hiked', 'hiking'],
+    music: ['piano', 'sing', 'sang', 'singing'],
+    cooking: ['bake', 'baked', 'baking'],
+    leisure: ['gaming', 'video games', 'played games'],
+  };
+  function upgrade(state) {
+    if (!state || (state.skillPack || 0) >= SKILL_PACK || !Array.isArray(state.topics)) return state;
+    const ids = new Set(state.topics.map(t => t.id));
+    const names = new Set(state.topics.map(t => String(t.name || '').trim().toLowerCase()));
+    const added = [];
+    for (const d of LU.DEFAULT_TOPICS) {
+      if (ids.has(d.id) || names.has(d.name.toLowerCase())) continue;
+      added.push(clone(d));
+    }
+    // Only strip a moved keyword when the skill that now owns it is in the list.
+    const owner = { walking: 'hiking', music: ['piano', 'singing'], cooking: 'baking', leisure: 'gaming' };
+    const have = new Set([...ids, ...added.map(t => t.id)]);
+    for (const t of state.topics) {
+      const moved = MOVED[t.id];
+      if (!moved || !Array.isArray(t.keywords)) continue;
+      const to = [].concat(owner[t.id]);
+      if (!to.every(id => have.has(id))) continue;
+      t.keywords = t.keywords.filter(k => !moved.includes(k));
+    }
+    state.topics.push(...added);
+    state.skillPack = SKILL_PACK;
+    return state;
   }
 
   // Returns false when the browser refused to write (storage full or blocked),
@@ -57,7 +92,7 @@ LU.Store = (function () {
     Object.assign(C.PENALTY, clone(DEFAULTS.PENALTY), (state.tuning && state.tuning.PENALTY) || {});
   }
 
-  return { fresh, load, save, applyTuning, clone, DEFAULTS };
+  return { fresh, load, save, upgrade, applyTuning, clone, DEFAULTS };
 })();
 
 /* ---------- Core rules ---------- */
@@ -300,7 +335,7 @@ LU.Game = (function () {
       const caption = !top ? `Journaled today · mood ${mood}`
         : topics.length > 1 ? `Today: ${topics.map(tp => tp.name).join(' + ')} · mood ${mood}`
         : `Today: ${top.name} · ${fmtMinutes(agg[top.id].minutes)} · mood ${mood}`;
-      return { pose, face, caption, say: todays[todays.length - 1].reply, alert: false };
+      return { pose, face, caption, say: todays[todays.length - 1].reply, reply: true, alert: false };
     }
     const missed = missedStreak(state);
     const CH = C.CHARACTER;
@@ -412,7 +447,7 @@ LU.Game = (function () {
     const pose = Object.entries(best.poses).sort((a, b) => b[1] - a[1])[0];
     return { name: best.name, days: best.days.size, pose: pose ? pose[0] : 'idle' };
   }
-  // Turn an idea into a skill. Returns the new topic.
+  // Turn an idea into a skill and return it (there is no limit on how many skills there are).
   function makeSkill(state, idea) {
     const name = idea.name.replace(/\b\w/g, ch => ch.toUpperCase());
     let id = idea.name.replace(/ /g, '-').slice(0, 30) || 'skill';

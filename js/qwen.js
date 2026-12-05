@@ -24,6 +24,9 @@ LU.Qwen = (function () {
     return 'server';
   }
 
+  // Keywords sent per skill (server.js MAX_KEYWORDS reads the same number of them).
+  const KEYWORDS_SENT = 12;
+
   // Hard cap so a dead connection never leaves a request hanging forever.
   const MAX_WAIT_MS = 75000;
 
@@ -35,7 +38,7 @@ LU.Qwen = (function () {
       r = await LU.Net.timedFetch(LU.API_BASE + '/api/entry', {
         method: 'POST',
         headers: Object.assign({ 'Content-Type': 'application/json', 'X-Device-Id': LU.Net.deviceId() }, await LU.Net.authHeaders()),
-        body: JSON.stringify({ text, name, memory: memory || [], topics: topics.map(t => Object.assign({ id: t.id, name: t.name, keywords: t.keywords.slice(0, 6) }, t.negative ? { negative: true } : {})) }),
+        body: JSON.stringify({ text, name, memory: memory || [], topics: topics.map(t => Object.assign({ id: t.id, name: t.name, keywords: (t.keywords || []).slice(0, KEYWORDS_SENT) }, t.negative ? { negative: true } : {})) }),
       }, MAX_WAIT_MS);
     } catch (e) {
       LU.Net.unreachable();
@@ -76,7 +79,8 @@ LU.Qwen = (function () {
         pose: u && LU.Sprite.has(u.pose) ? u.pose : 'idle',
       }))
       .filter(u => u.name && u.name.split(' ').length <= 3);
-    return { activities, mood, reply, untracked, source: 'qwen', quota: j.quota || null };
+    const crisis = data.crisis === true;   // the AI read suicide/self-harm in the entry (js/safety.js shows help)
+    return { activities, mood, reply, untracked, crisis, source: 'qwen', quota: j.quota || null };
   }
 
   return { parse };

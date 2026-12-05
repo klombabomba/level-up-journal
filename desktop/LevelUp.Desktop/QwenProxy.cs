@@ -31,6 +31,9 @@ public sealed partial class QwenProxy(Settings settings, string promptPath)
         return (s.Length > max ? s[..max] : s).Trim();
     }
 
+    // Same limit as server.js: keywords sent per skill (there is no skill limit).
+    const int MaxKeywords = 12;
+
     public async Task<(int Status, string Body)> EntryAsync(string requestBody)
     {
         if (!Enabled)
@@ -44,12 +47,13 @@ public sealed partial class QwenProxy(Settings settings, string promptPath)
         var name = Clean(input?["name"], 24);
         if (name.Length == 0) name = "Buddy";
         var skills = new List<string>();
-        if (input?["topics"] is JsonArray topics)
-            foreach (var t in topics.Take(40))
+        // Every skill goes to the AI (there is no skill limit), so none is left out of the count.
+        if (input?["topics"] is JsonArray list)
+            foreach (var t in list)
             {
                 var id = t?["id"]?.ToString() ?? "";
                 if (!TopicId().IsMatch(id)) continue;
-                var kws = (t?["keywords"] as JsonArray)?.Take(6).Select(k => Clean(k, 30)) ?? [];
+                var kws = (t?["keywords"] as JsonArray)?.Take(MaxKeywords).Select(k => Clean(k, 30)) ?? [];
                 var bad = t?["negative"]?.GetValueKind() == System.Text.Json.JsonValueKind.True ? " [bad habit]" : "";
                 skills.Add($"- {id}: {Clean(t?["name"], 40)}{bad} (keywords: {string.Join(", ", kws)})");
             }

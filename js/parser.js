@@ -90,10 +90,13 @@ LU.Parser = (function () {
     return null;
   }
 
-  // Find the best (longest) skill keyword in a clause.
-  function findTopic(clause, topics, skipped) {
-    let best = null;
+  // Find every skill named in a clause, in the order they appear ("guitar with piano" = both).
+  // Each skill keeps its longest keyword hit; where two skills' hits overlap ("rock climbing"
+  // vs "rock") the longer one wins, so one word never counts for two skills.
+  function findTopics(clause, topics, skipped) {
+    const hits = [];
     for (const t of topics) {
+      let best = null;
       for (const kw of t.keywords || []) {
         const re = keywordRe(kw);
         if (!re) continue;
@@ -103,10 +106,14 @@ LU.Parser = (function () {
         const before = clause.slice(Math.max(0, start - 30), start);
         if (NEGATION_RE.test(before)) { if (skipped) skipped.add(t.id); continue; } // "didn't study"
         const len = m[2].length;
-        if (!best || len > best.len) best = { topic: t, len };
+        if (!best || len > best.len) best = { topic: t, start, len };
       }
+      if (best) hits.push(best);
     }
-    return best && best.topic;
+    hits.sort((a, b) => b.len - a.len);
+    const kept = [];
+    for (const h of hits) if (!kept.some(k => h.start < k.start + k.len && k.start < h.start + h.len)) kept.push(h);
+    return kept.sort((a, b) => a.start - b.start).map(h => h.topic);
   }
 
   /* ---------- Trigger phrases: "I did <skill>" ----------
@@ -183,16 +190,17 @@ LU.Parser = (function () {
     let last = null;
 
     for (const clause of clauses) {
-      let topic = findTopic(clause, topics, skipped), via = '';
-      if (!topic) {
+      const found = findTopics(clause, topics, skipped);
+      let via = '';
+      if (!found.length) {
         const tr = triggerMatch(clause, topics);
-        if (tr.topic) { topic = tr.topic; via = 'trigger'; }
+        if (tr.topic) { found.push(tr.topic); via = 'trigger'; }
         else if (tr.candidate) untracked.add(tr.candidate);
       }
       const minutes = durationMinutes(clause);
       const feeling = feelingOf(clause);
 
-      if (topic) {
+      for (const topic of found) {
         const existing = list.find(a => a.topicId === topic.id);
         if (existing) {
           if (minutes != null) { existing.minutes = (existing.assumed ? 0 : existing.minutes) + minutes; existing.assumed = false; }
@@ -208,7 +216,8 @@ LU.Parser = (function () {
           if (via) last.via = via;          // found by "I did <skill>": the AI path trusts these too
           list.push(last);
         }
-      } else if (last) {
+      }
+      if (!found.length && last) {
         // clause without a skill: enrich the previous one
         if (minutes != null && last.assumed) { last.minutes = minutes; last.assumed = false; }
         if (feeling) last.feeling = feeling;

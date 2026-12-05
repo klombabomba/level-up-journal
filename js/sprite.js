@@ -590,6 +590,18 @@ LU.Sprite = (function () {
       map: { a: '#b5a26b', b: '#8f7f4f', p: '#a08d58' }, shapes: [...SHORTS, ['r', 2, 3, 4, 4, 'p'], ['r', 18, 3, 4, 4, 'p']] },
     { id: 'swim', slot: 'pants', cat: 'bottoms', name: 'Swim shorts', price: 35, at: [0, 4.5], w: 24, h: 9,
       map: { a: '#00acc1', b: '#00838f', w: '=#e0f7fa' }, shapes: [...SHORTS, ['g', ['...w...w...w...w...w..', 'w.w.w.w.w.w.w.w.w.w.w.', '.w...w...w...w...w...w'], 1, 3]] },
+    // ---- Shoes (worn on the feet: they recolour the foot of every leg pose, see shod()) ----
+    // shoe = colours of the worn pair: 1 upper, 2 its shade, 3 sole, 4 collar/laces.
+    // The shapes are only the inventory picture (a shoe seen from the side).
+    ...[
+      ['sneakers', 'Canvas sneakers', 0, { 1: '#f5f5f5', 2: '#cfd8dc', 3: '#e53935', 4: '#e53935' }, { o: '=#5d4037', a: '=#f5f5f5', b: '=#cfd8dc', c: '=#e53935', s: '=#e53935' }],
+      ['runners', 'Running shoes', 40, { 1: '#42a5f5', 2: '#1e88e5', 3: '#fafafa', 4: '#ffca28' }, { o: '=#0d47a1', a: '=#42a5f5', b: '=#1e88e5', c: '=#ffca28', s: '=#fafafa' }],
+      ['hightops', 'Black high-tops', 45, { 1: '#37474f', 2: '#263238', 3: '#eceff1', 4: '#eceff1' }, { o: '=#1c262b', a: '=#37474f', b: '=#263238', c: '=#eceff1', s: '=#eceff1' }],
+      ['slippers', 'Fluffy slippers', 30, { 1: '#f8bbd0', 2: '#f48fb1', 3: '#ec407a', 4: '#fce4ec' }, { o: '=#ad1457', a: '=#f8bbd0', b: '=#f48fb1', c: '=#fce4ec', s: '=#ec407a' }],
+      ['boots', 'Hiking boots', 60, { 1: '#8d6e63', 2: '#6d4c41', 3: '#3e2723', 4: '#ffb300' }, { o: '=#3e2723', a: '=#8d6e63', b: '=#6d4c41', c: '=#ffb300', s: '=#3e2723' }],
+      ['goldkicks', 'Gold kicks', 120, { 1: '#ffca28', 2: '#ffa000', 3: '#fafafa', 4: '#fff8e1' }, { o: '=#8d5a00', a: '=#ffca28', b: '=#ffa000', c: '=#fff8e1', s: '=#fafafa' }],
+    ].map(([id, name, price, shoe, map]) => ({ id, slot: 'shoes', cat: 'shoes', name, price, shoe, w: 14, h: 7, map,
+      shapes: [['g', ['..oooo........', '.oaccaoo......', '.oaacaabboo...', 'oaaaaaaaaaaoo.', 'oaaaaaaaaaaaao', 'osssssssssssso', '.oooooooooooo.']]] })),
     // ---- Skin tones ----
     ...Object.keys(SKINS).map(id => ({ id, slot: 'skin', cat: 'skin', name: id[0].toUpperCase() + id.slice(1), price: { mint: 80, sky: 80 }[id] || 0 })),
   ];
@@ -605,8 +617,32 @@ LU.Sprite = (function () {
     Object.assign(PAL, SKINS[outfit.skin] || BASE_SKIN);
     const s = worn('shirt');
     if (s) { const r = ramp(s.color); Object.assign(PAL, { X: r.b, x: r.d, Y: r.l, Z: r.o }); }
+    const f = worn('shoes');
+    if (f) Object.assign(PAL, f.shoe);
   }
   const worn = slot => { const it = ITEM[outfit[slot]]; return it && it.slot === slot && it.draw ? it : null; };
+  /* Shoes: a worn pair recolours the feet of every leg grid (standing, bent, crossed legs and
+   * the thrown ragdoll), so they follow every pose. FOOT says which fine pixels are the foot.
+   * In the foot, skin becomes '1' (upper) or '2' (its shade), the top row '4' (collar) and the
+   * lowest painted pixel of each column '3' (sole); setOutfit puts the pair's colours in PAL. */
+  const FOOT = { leg: (x, y) => y >= 4, legSquat: (x, y) => y >= 2, legsCross: (x, y, w) => y >= 2 && (x < 6 || x >= w - 6) };
+  function shod(name) {
+    if (!worn('shoes') || !FOOT[name]) return name;
+    const key = name + ':shoe';
+    if (!FINE[key]) {
+      const g = FINE[name], w = g[0].length;
+      const rows = g.map((r, y) => [...r].map((c, x) => (!FOOT[name](x, y, w) || c === '.' || c === 'O' ? c : c === 's' ? '2' : '1')));
+      const top = rows.findIndex(r => r.some(c => c === '1' || c === '2'));
+      for (let x = 0; x < w; x++) {
+        let low = -1;
+        for (let y = 0; y < rows.length; y++) if (rows[y][x] === '1' || rows[y][x] === '2') low = y;
+        if (low > top) rows[low][x] = '3';
+        if (top >= 0 && (rows[top][x] === '1' || rows[top][x] === '2')) rows[top][x] = '4';
+      }
+      FINE[key] = rows.map(r => r.join(''));
+    }
+    return key;
+  }
   // The arm grid to draw: with a shirt on, the top of the arm is a sleeve.
   const armPart = () => { const s = worn('shirt'); return s && s.sleeve ? 'arm' + s.sleeve : 'arm'; };
   function drawTorsoWear(ctx, tx, ty) { const p = worn('pants'), s = worn('shirt'); if (p) p.draw(ctx, tx, ty); if (s) s.draw(ctx, tx, ty); }
@@ -690,13 +726,13 @@ LU.Sprite = (function () {
     const L = rig.legL || {}, R = rig.legR || {}, lp = off('legL'), rp = off('legR');
     if (!rig.legsGrid) {
       const gl = lp.grid || L.grid || 'leg', gr = rp.grid || R.grid || 'leg';
-      if (!lp.hide) blit(layerFor(ctx, 'leg L'), gl, tx + 2.5 + (L.dx || 0) + X('legL'), ty + 7.5 + (L.dy || 0) + Y('legL'));
-      if (!rp.hide) blit(layerFor(ctx, 'leg R'), gr, tx + 7.5 + (R.dx || 0) - (gr === 'legSquat' ? 1 : 0) + X('legR'), ty + 7.5 + (R.dy || 0) + Y('legR')); // both feet point the way he faces
+      if (!lp.hide) blit(layerFor(ctx, 'leg L'), shod(gl), tx + 2.5 + (L.dx || 0) + X('legL'), ty + 7.5 + (L.dy || 0) + Y('legL'));
+      if (!rp.hide) blit(layerFor(ctx, 'leg R'), shod(gr), tx + 7.5 + (R.dx || 0) - (gr === 'legSquat' ? 1 : 0) + X('legR'), ty + 7.5 + (R.dy || 0) + Y('legR')); // both feet point the way he faces
     }
     const bx = tx + 1 + X('torso'), by = ty + Y('torso');
     blit(layerFor(ctx, 'torso'), 'torso', bx, by);
     drawTorsoWear(layerFor(ctx, 'clothes'), snap(bx), snap(by));
-    if (rig.legsGrid) blit(layerFor(ctx, 'legs'), rig.legsGrid, tx - 1 + X('legs'), ty + 7 + Y('legs'));
+    if (rig.legsGrid) blit(layerFor(ctx, 'legs'), shod(rig.legsGrid), tx - 1 + X('legs'), ty + 7 + Y('legs'));
 
     const hx = ox + (rig.headDx || 0) + X('head'), hy = oy + (rig.headDy || 0) + Y('head');
     blit(layerFor(ctx, 'head'), 'head', hx, hy);
@@ -1024,6 +1060,7 @@ LU.Sprite = (function () {
     { id: 'face', group: 'wear', name: 'Face' },
     { id: 'tops', group: 'wear', name: 'Tops' },
     { id: 'bottoms', group: 'wear', name: 'Bottoms' },
+    { id: 'shoes', group: 'wear', name: 'Shoes' },
     { id: 'skin', group: 'wear', name: 'Skin' },
     { id: 'rooms', group: 'room', name: 'Rooms' },
     { id: 'furniture', group: 'room', name: 'Furniture' },
@@ -1104,6 +1141,15 @@ LU.Sprite = (function () {
       drawCharacter(c, STAND_X, STAND_Y, { face: 'smile' });
       setOutfit(keep); headAt = null;
     }
+  }
+  /* A skill's card picture: Buddy doing that skill's animation (edits included) in the
+   * animation's own room, at time t. An unknown pose falls back to the idle animation. */
+  function renderPose(canvas, name, opts = {}) {
+    const anim = ANIMS[resolve(name)], keepCeil = ceilCols, t = opts.t || 0;
+    const c = fitCanvas(canvas, W, H, 0);
+    SCENES[anim.scene](c, t, { night: !!opts.night, alert: false, speed: anim.speed || 0 });
+    try { drawAnim(resolve(name), c, t, anim.face); }
+    finally { headAt = null; ceilCols = keepCeil; }
   }
 
   const SCENES = {
@@ -1687,7 +1733,7 @@ LU.Sprite = (function () {
   function partImage(name, flip, face) {
     const key = name + flip + (face || '');
     let c = partCanvas[key];
-    const g = transformed(name, 0, flip);
+    const g = transformed(name.split(':')[0], 0, flip);   // size of the plain part ('leg:shoe' only exists as a fine grid)
     // The head gets room around it for hats and headphones; padX/padY say where the head starts.
     const px = face ? 3 : 0, py = face ? 9 : 0, w = g[0].length + 2 * px, h = g.length + py;
     if (!c) { c = partCanvas[key] = Object.assign(document.createElement('canvas'), { width: w * SCALE, height: h * SCALE, padX: px, padY: py }); }
@@ -1791,8 +1837,8 @@ LU.Sprite = (function () {
     const limb = (from, to, img, w) => drawPart(c, img, from[0], from[1], Math.atan2(to.y - from[1], to.x - from[0]) - Math.PI / 2, -Math.floor(w / 2), 0);
 
     const face = rag.grabbed || rag.speed > 1.5 ? 'shock' : rag.landed && !rag.getup ? 'dizzy' : rag.getup ? 'smile' : 'shock';
-    limb([P.pelvis.x + px * 3, P.pelvis.y + py * 3], P.footL, partImage('leg', false), 4);
-    limb([P.pelvis.x - px * 3, P.pelvis.y - py * 3], P.footR, partImage('leg', false), 4);
+    limb([P.pelvis.x + px * 3, P.pelvis.y + py * 3], P.footL, partImage(shod('leg'), false), 4);
+    limb([P.pelvis.x - px * 3, P.pelvis.y - py * 3], P.footR, partImage(shod('leg'), false), 4);
     drawPart(c, partImage('torso', false), P.neck.x, P.neck.y, torsoA, -6, 0);
     limb([P.neck.x + px * 5 + ux, P.neck.y + py * 5 + uy], P.handL, partImage('arm', false), 4);
     limb([P.neck.x - px * 5 + ux, P.neck.y - py * 5 + uy], P.handR, partImage('arm', true), 4);
@@ -1871,6 +1917,12 @@ LU.Sprite = (function () {
    * taller than that (phone layout), TOP extra rows are added above and the
    * wall is continued upward, so the room fills the screen. */
   let TOP = 0, cvs = null;
+  /* Full-size scene pictures. The room and Buddy are drawn at 192 px wide (cvs, off screen);
+   * the page canvas (view) is D times that, close to the screen's real pixels, so a scene
+   * picture from js/hd-scenes.js is drawn at its own resolution between the sky and the room,
+   * not shrunk to the room's grid. backdrop(c, img) is how a scene hands its picture over. */
+  let view = null, vctx = null, D = 1, skyC = null, sctx = null, hdPic = null;
+  const backdrop = (c, img) => { if (c !== rctx) return false; hdPic = img; return true; };
   // How to continue each scene upward: [source row, pattern height]. Default: stretch row 0.
   // A function draws the extra rows itself (patterned walls with objects near the top).
   const SCENE_UP = {
@@ -1892,14 +1944,20 @@ LU.Sprite = (function () {
   const DIARY_PEEK = 36;
   let BOT = 0, floorKey = '';
   function fitHeight() {
-    const cw = cvs.clientWidth, ch = cvs.clientHeight;
+    const cw = view.clientWidth, ch = view.clientHeight;
     const diaryH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--diary-h')) || 230;  // 230 = CSS fallback
     const bot = cw && diaryH > DIARY_PEEK ? Math.round((diaryH - DIARY_PEEK) * VW / cw) : 0;
     const top = cw && ch ? Math.max(0, Math.round(VW * ch / cw) - H - bot) : 0;
-    if (top === TOP && bot === BOT && rcvs) return;
-    TOP = top; BOT = bot;
+    const d = Math.max(1, Math.min(8, Math.ceil(cw * (window.devicePixelRatio || 1) / (VW * SCALE))));
+    if (top === TOP && bot === BOT && d === D && rcvs) return;
+    TOP = top; BOT = bot; D = d;
     cvs.height = (H + TOP + BOT) * SCALE;                    // resets the context state
     ctx.imageSmoothingEnabled = false;
+    view.width = cvs.width * D; view.height = cvs.height * D;
+    vctx.imageSmoothingEnabled = false;
+    skyC = skyC || document.createElement('canvas');
+    skyC.width = cvs.width; skyC.height = cvs.height;
+    sctx = skyC.getContext('2d');
     rcvs = rcvs || document.createElement('canvas');
     rcvs.width = VW * SCALE; rcvs.height = (H + TOP + BOT) * SCALE;
     rctx = rcvs.getContext('2d'); rctx.imageSmoothingEnabled = false;
@@ -1912,8 +1970,27 @@ LU.Sprite = (function () {
     rctx.drawImage(rcvs, 0, (TOP + H - 1) * SCALE, w, SCALE, 0, (TOP + H) * SCALE, w, BOT * SCALE);
     rctx.restore();
   }
+  // The most common colour of a picture's top row: its sky.
+  const skies = new WeakMap();
+  function skyOf(p) {
+    if (skies.has(p)) return skies.get(p);
+    const g = Object.assign(document.createElement('canvas'), { width: p.width, height: 1 }).getContext('2d');
+    g.drawImage(p, 0, 0, p.width, 1, 0, 0, p.width, 1);
+    const d = g.getImageData(0, 0, p.width, 1).data, n = {};
+    let best = 'rgb(0,0,0)', most = 0;
+    for (let i = 0; i < d.length; i += 4) { const k = `rgb(${d[i]},${d[i + 1]},${d[i + 2]})`; if ((n[k] = (n[k] || 0) + 1) > most) { most = n[k]; best = k; } }
+    skies.set(p, best);
+    return best;
+  }
   function extendUp(scene, night) {
     if (!TOP) return;
+    if (hdPic) {                                   // a scene picture: continue it upward on the room canvas,
+      rctx.save(); rctx.setTransform(1, 0, 0, 1, 0, 0);   // so a broken ceiling still shows the sky
+      if (CEIL_MAT[scene]) rctx.drawImage(hdPic, 0, 0, hdPic.width, 1, 0, 0, VW * SCALE, TOP * SCALE);   // walls: its top row
+      else { rctx.fillStyle = skyOf(hdPic); rctx.fillRect(0, 0, VW * SCALE, TOP * SCALE); }   // outside: plain sky (a stretched
+      rctx.restore();                                                                    // row turns each cloud pixel into a line)
+      return;
+    }
     if (typeof SCENE_UP[scene] === 'function') { SCENE_UP[scene](rctx, night); return; }
     const [row, period] = SCENE_UP[scene] || [0, 1];
     const src = (TOP + row) * SCALE, p = period * SCALE, w = VW * SCALE;
@@ -2327,7 +2404,7 @@ LU.Sprite = (function () {
     },
     studio(c, t, e) {
       const wall = e.night ? '#33304a' : '#fbf7f0';
-      rect(c, 20, 0, 40, 4, wall);                              // the skylight moves up to the ceiling
+      if (!hdPic) rect(c, 20, 0, 40, 4, wall);                  // the skylight moves up to the ceiling
       rect(c, X0, -TOP, VW, 3, '#8d6e63'); ceilCols = { dark: '#8d6e63', trim: '#6d4c41' };
       rect(c, 20, -TOP, 40, 3, '#90caf9'); rect(c, 20, -TOP + 3, 40, 1, '#8d6e63');
       c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(22, -TOP + 4, 36, TOP + 4);
@@ -2414,7 +2491,24 @@ LU.Sprite = (function () {
   let ctx, current = { pose: 'idle', face: 'neutral', alert: false }, preview = null, showing = 'idle';
   const SHOWCASE_MS = 3500;
   const CYCLE_MS = 5000;                     // each activity's turn when an entry has several
-  const SHOWCASE = Object.keys(ANIMS).filter(k => !['idle', 'lazy'].includes(k));
+  const SHOWCASE = [];
+  const showcaseList = () => Object.keys(ANIMS).filter(k => !['idle', 'lazy'].includes(k));
+  SHOWCASE.push(...showcaseList());
+
+  /* ---------- Add-on animations ----------
+   * More skills live in their own file (js/skills-pack.js). It calls LU.Sprite.extend(fn) once,
+   * right after this file loads; fn gets the drawing helpers and adds its scenes (SCENES, plus
+   * SCENE_UP / SCENE_DECO for the band above the room and CEIL_MAT for the ceiling's material)
+   * and animations (ANIMS). The pose and scene lists below are read live, so they include them. */
+  function extend(fn) {
+    fn({
+      ANIMS, SCENES, SCENE_UP, SCENE_DECO, CEIL_MAT, PAL, W, H, FLOOR, HALF, SCALE, X0, X1, VW, STAND_X, STAND_Y,
+      rect, fine, box, line, ring, glow, fade, speckle, bricks, room, plant, shelf, stamp, sprite, shapes, ramp, blit, drawCharacter, layerFor,
+      wrap, every, ease, wave, arc, snap, blinkAt, from, guitar, dumbbell, wallFrame, ceiling, hang, top: () => TOP, backdrop,
+      TREE, CLOUD, SUN, MOON,
+    });
+    SHOWCASE.length = 0; SHOWCASE.push(...showcaseList());
+  }
 
   // Where Buddy's head is on the page, so the speech bubble can sit above it.
   // drawCharacter records the head (logical pixels, room coordinates) each frame.
@@ -2424,7 +2518,7 @@ LU.Sprite = (function () {
     if (rag) { x = rag.pts.head.x; y = rag.pts.head.y - 9; }
     else if (headAt) { x = headAt.x + 5; y = headAt.y - headAt.over; }
     else { x = STAND_X + 6; y = STAND_Y - 1; }
-    const cw = cvs.clientWidth, ch = cvs.clientHeight, rows = H + TOP + BOT;
+    const cw = view.clientWidth, ch = view.clientHeight, rows = H + TOP + BOT;
     if (!cw || !ch) return;
     const k = Math.max(cw / VW, ch / rows);                   // object-fit: cover, anchored at the bottom
     const px = (cw - VW * k) / 2 + (x + SIDE) * k, py = ch - rows * k + (TOP + y - cam) * k;
@@ -2435,9 +2529,10 @@ LU.Sprite = (function () {
   }
 
   function init(canvas) {
-    canvas.width = VW * SCALE; canvas.height = H * SCALE;
-    cvs = canvas;
-    ctx = canvas.getContext('2d');
+    view = canvas; vctx = canvas.getContext('2d');
+    cvs = document.createElement('canvas');
+    cvs.width = VW * SCALE; cvs.height = H * SCALE;
+    ctx = cvs.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     attachPointer(canvas);
     const frame = t => {
@@ -2457,6 +2552,7 @@ LU.Sprite = (function () {
       rctx.setTransform(SCALE, 0, 0, SCALE, SIDE * SCALE, TOP * SCALE);   // logical pixels; the band above is y < 0
       rctx.clearRect(X0, -TOP, VW, H + TOP + BOT);
       const env = { night, alert: s.alert, speed: rag ? 0 : anim.speed || 0 };
+      hdPic = null;
       SCENES[anim.scene](rctx, t, env);
       extendUp(anim.scene, night);
       extendDown();
@@ -2469,7 +2565,8 @@ LU.Sprite = (function () {
       if (fk !== floorKey) {
         floorKey = fk;
         const f = document.createElement('canvas'); f.width = VW; f.height = 1;
-        f.getContext('2d').drawImage(rcvs, 0, (TOP + H + BOT - 1) * SCALE, VW * SCALE, 1, 0, 0, VW, 1);
+        if (hdPic) f.getContext('2d').drawImage(hdPic, 0, hdPic.height - 1, hdPic.width, 1, 0, 0, VW, 1);
+        else f.getContext('2d').drawImage(rcvs, 0, (TOP + H + BOT - 1) * SCALE, VW * SCALE, 1, 0, 0, VW, 1);
         emit('floor', f.toDataURL());
       }
       // 2. Physics, then the camera follows him up.
@@ -2481,7 +2578,8 @@ LU.Sprite = (function () {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, cvs.width, cvs.height);
       const cam = Math.round(camY);
-      if (cam < 0 || holes.length) drawSky(ctx, t, night);          // the sky also shows through a broken ceiling
+      const sky = cam < 0 || holes.length;                            // the sky also shows through a broken ceiling
+      if (sky) { sctx.setTransform(1, 0, 0, 1, 0, 0); sctx.clearRect(0, 0, skyC.width, skyC.height); drawSky(sctx, t, night); }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(rcvs, sx * SCALE, (sy - cam) * SCALE);
       ctx.setTransform(SCALE, 0, 0, SCALE, (SIDE + sx) * SCALE, (TOP - cam + sy) * SCALE);
@@ -2491,6 +2589,18 @@ LU.Sprite = (function () {
         if (edge < 180) { ctx.fillStyle = `rgba(251,241,223,${(1 - edge / 180).toFixed(2)})`; ctx.fillRect(X0, -TOP + cam, VW, H + TOP + BOT); }
       }
       drawParticles(ctx);
+      // 4. Onto the page: sky, the scene picture at full size (with the bands above and below
+      // the room continuing its top and bottom rows), then the room and Buddy.
+      vctx.setTransform(1, 0, 0, 1, 0, 0);
+      vctx.clearRect(0, 0, view.width, view.height);
+      if (sky) vctx.drawImage(skyC, 0, 0, view.width, view.height);
+      if (hdPic) {
+        const p = hdPic, pw = p.width, ph = p.height, k = SCALE * D;
+        const x = sx * k, y = (sy - cam + TOP) * k, w = VW * k, h = H * k;   // the room's place on the page
+        if (BOT) vctx.drawImage(p, 0, ph - 1, pw, 1, x, y + h, w, BOT * k);
+        vctx.drawImage(p, x, y, w, h);
+      }
+      vctx.drawImage(cvs, 0, 0, view.width, view.height);
       trackHead(cam);
       // The altitude counter (shown by the page) changes once per whole meter.
       const m = rag && rag.pts.pelvis.y < -TOP ? Math.floor(altitude()) : null;
@@ -2562,7 +2672,7 @@ LU.Sprite = (function () {
 
   return {
     artFrame, artParts, setOverride, overrides: () => JSON.parse(JSON.stringify(OVERRIDES)), localOverrides: () => { try { return JSON.parse(localStorage.getItem(OVERRIDE_KEY) || '{}'); } catch (e) { return {}; } },
-    SCENES: Object.keys(SCENES), SIZE: { w: W * SCALE, h: H * SCALE, scale: SCALE }, ARM_ROTS: [0, 90, 180, 270], LEG_GRIDS: ['leg', 'legSquat'],
+    get SCENES() { return Object.keys(SCENES); }, extend, SIZE: { w: W * SCALE, h: H * SCALE, scale: SCALE }, ARM_ROTS: [0, 90, 180, 270], LEG_GRIDS: ['leg', 'legSquat'],
     init,
     set(pose, face, alert) { current = { pose, face, alert: !!alert }; },
     preview(pose, face) { preview = pose ? { pose, face, alert: false } : null; },
@@ -2577,11 +2687,11 @@ LU.Sprite = (function () {
     // Wardrobe: the item list, what Buddy wears, and a picture of him in any outfit.
     items: () => ITEMS.map(({ id, slot, cat, name, price }) => ({ id, slot, cat, name, price })),
     // Inventory previews (tools/asset-sheet.html): categories, room objects and icons.
-    CATEGORIES, props: () => PROPS.map(({ id, cat, name }) => ({ id, cat, name })), renderItem, renderProp, renderScene, renderSky, zoneAt, smashCeiling: breakCeiling, ramp,
+    CATEGORIES, props: () => PROPS.map(({ id, cat, name }) => ({ id, cat, name })), renderItem, renderProp, renderScene, renderPose, renderSky, zoneAt, smashCeiling: breakCeiling, ramp,
     setOutfit,
     renderOutfit,
     defaultFace: name => ANIMS[resolve(name)].face,
-    POSES: Object.keys(ANIMS),
+    get POSES() { return Object.keys(ANIMS); },
     FACES: Object.keys(FACES),
   };
 })();

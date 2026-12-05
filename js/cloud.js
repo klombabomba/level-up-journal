@@ -227,6 +227,8 @@ LU.Cloud = (function () {
 
     const settings = (remote.settingsUpdatedAt || 0) > (local.settingsUpdatedAt || 0) ? remote : local;
     for (const k of ['name', 'topics', 'tuning', 'useQwen', 'autoSkills']) if (settings[k] !== undefined) out[k] = LU.Store.clone(settings[k]);
+    // Which skill packs the topics already went through travels with the topics (see Store.upgrade).
+    if (settings.topics !== undefined) out.skillPack = settings.skillPack || 0;
     out.settingsUpdatedAt = Math.max(local.settingsUpdatedAt || 0, remote.settingsUpdatedAt || 0);
 
     // Wardrobe: clothes bought on any device stay bought (union), so a device that

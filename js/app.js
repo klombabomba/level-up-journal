@@ -7,6 +7,8 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const FACE_NAMES = { neutral: 'Neutral', smile: 'Smiling', sad: 'Sad', lazy: 'Lazy', sleep: 'Asleep', effort: 'Effort', focus: 'Focused', calm: 'Calm', talk: 'Talking', shock: 'Shocked', dizzy: 'Dizzy' };
   const SKILL_COLORS = ['#ff9f43', '#4fc3f7', '#ab47bc', '#66bb6a', '#ef5350', '#ffca28', '#26a69a', '#8d6e63'];
+  // Each skill's own colour: the first eight from the list, then evenly spread hues (up to 50 skills).
+  const skillColor = i => i < SKILL_COLORS.length ? SKILL_COLORS[i] : `hsl(${Math.round((i * 137.5) % 360)} 55% 52%)`;
 
   let state = LU.Store.load();
   LU.Store.applyTuning(state);
@@ -50,6 +52,8 @@
 
   /* ---------------- Rendering ---------------- */
   let tumble = null;                     // Buddy thrown around: see say() under Ragdoll reactions
+  const REPLY_MS = 20000;
+  let bubbleText = null, bubbleGone = false, bubbleTimer;
   function renderCharacter() {
     const cs = G.characterState(state);
     LU.Sprite.setOutfit(state.wardrobe && state.wardrobe.wear);
@@ -58,9 +62,16 @@
       ? `Showing off every move — ${cs.caption}`
       : `${LU.Sprite.label(cs.pose)}${cs.face === 'auto' ? '' : ' · ' + (FACE_NAMES[cs.face] || cs.face)} — ${cs.caption}`;
     $('#status').classList.toggle('alert', cs.alert);
+    // The AI's reply to today's entry goes away by itself after REPLY_MS; it comes back
+    // only when there is a new message to say.
+    const text = cs.say || '';
+    if (text !== bubbleText) {
+      bubbleText = text; bubbleGone = false; clearTimeout(bubbleTimer);
+      if (cs.reply && text) bubbleTimer = setTimeout(() => { bubbleGone = true; if (!tumble) $('#bubble').hidden = true; }, REPLY_MS);
+    }
     if (!tumble) {                                             // while he's thrown around he only shouts about that
-      $('#bubble').textContent = cs.say || '';
-      $('#bubble').hidden = !cs.say;
+      $('#bubble').textContent = text;
+      $('#bubble').hidden = !text || bubbleGone;
       placeBubble();
     }
     $('#charName').textContent = state.name;
@@ -92,22 +103,44 @@
   }
 
   function renderTopics() {
-    const shown = state.topics.filter(t => t.tracked).sort((a, b) => (state.topicXp[b.id] || 0) - (state.topicXp[a.id] || 0));
+    const shown = state.topics.filter(t => !t.negative).sort((a, b) => (state.topicXp[b.id] || 0) - (state.topicXp[a.id] || 0));
     const recent = new Set(lastResult ? lastResult.entry.activities.map(a => a.topicId) : []);
     $('#topicList').innerHTML = shown.map((t) => {
       const L = G.topicLevel(state, t.id);
-      const color = SKILL_COLORS[state.topics.indexOf(t) % SKILL_COLORS.length];
-      return `<li class="${recent.has(t.id) ? 'flash' : ''}">
+      const color = skillColor(state.topics.indexOf(t));
+      return `<li class="${recent.has(t.id) ? 'flash' : ''}" style="--skill:${color}">
+        <canvas class="t-pic" width="160" height="112" data-pose="${esc(t.pose || '')}" aria-hidden="true"></canvas>
         <span class="t-name">${esc(t.name)}</span>
         <span class="t-lv">LV ${L.level}</span>
         <div class="bar small"><div class="bar-fill" style="width:${(L.progress * 100).toFixed(1)}%;background:${color}"></div></div>
         <span class="t-xp">${L.into}/${L.need}</span>
       </li>`;
-    }).join('') || '<li class="muted">No skills shown. Turn some on in the XP table.</li>';
+    }).join('') || '<li class="muted">No skills yet. Add one in the XP table.</li>';
     // Bring the skill you just trained into the one-row window.
     const ul = $('#topicList'), hit = ul.querySelector('li.flash');
     if (hit) ul.scrollTop = hit.offsetTop;
     updateSkillsCount();
+    drawSkillPics(true);
+  }
+
+  /* Skill cards: each row shows Buddy doing that skill's own animation in its own room
+   * (LU.Sprite.renderPose; an unknown pose falls back to idle). Only the rows in view are
+   * drawn, about 10 times a second, and nothing runs while Home is hidden. With reduced
+   * motion each picture is drawn once and stays still. */
+  const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let picTimer = null;
+  function drawSkillPics(all) {
+    const ul = $('#topicList'), top = ul.scrollTop, h = ul.clientHeight;
+    for (const cv of ul.querySelectorAll('canvas.t-pic')) {
+      const li = cv.parentElement, inView = li.offsetTop < top + h && li.offsetTop + li.offsetHeight > top;
+      if (!all && !inView) continue;
+      LU.Sprite.renderPose(cv, cv.dataset.pose, { t: stillMotion.matches ? 0 : performance.now() });
+    }
+  }
+  function tickSkillPics() {
+    const ul = $('#topicList');
+    if (!document.hidden && ul.offsetParent && !stillMotion.matches) drawSkillPics(false);
+    picTimer = setTimeout(tickSkillPics, 100);
   }
 
   // "2 / 6 ▼" under the Skills title: where you are in the list, and that more is below.
@@ -152,10 +185,12 @@
         <td><select data-f="difficulty" aria-label="Difficulty">${opts(6, 0, t.difficulty)}</select></td>
         <td><select data-f="feel" aria-label="How hard for me">${opts(5, 1, t.feel)}</select></td>
         <td><select data-f="pose" aria-label="Pose">${LU.Sprite.POSES.map(p => `<option value="${p}" ${p === LU.Sprite.resolve(t.pose) ? 'selected' : ''}>${LU.Sprite.label(p)}</option>`).join('')}</select></td>
-        <td><input type="checkbox" data-f="tracked" ${t.tracked ? 'checked' : ''} aria-label="Show in skills"></td>
         <td><input type="checkbox" data-f="negative" ${t.negative ? 'checked' : ''} aria-label="Bad habit: takes XP away"></td>
         <td><button class="link danger" data-del="${i}" aria-label="Delete">✕</button></td>
       </tr>`).join('');
+    // How many skills there are (there is no limit).
+    const n = state.topics.length;
+    $('#skillLimit').textContent = `${n} skill${n === 1 ? '' : 's'}`;
   }
 
   // [label, section, key, step]
@@ -263,9 +298,12 @@
 
   /* ---------------- Journal ---------------- */
   let previewTimer;
+  // The journal keyword that opens the animation gallery: "skills" on its own (any case, a final . or ! is fine).
+  const isGalleryWord = text => /^skills[.!]?$/i.test(text.trim());
   function updatePreview() {
     const text = $('#entry').value.trim();
     if (!text) { $('#preview').innerHTML = ''; LU.Sprite.preview(null); return; }
+    if (isGalleryWord(text)) { $('#preview').innerHTML = '<span class="chip">Send to see every animation</span>'; LU.Sprite.preview(null); return; }
     const parsed = LU.Parser.parse(text, state.topics);
     const rows = G.preview(state, parsed);
     // Buddy acts out what you're typing until you send it, taking turns if there are several.
@@ -294,6 +332,8 @@
     const text = box.value.trim();
     if (!text) { LU.Sfx.play('error'); box.classList.add('shake'); setTimeout(() => box.classList.remove('shake'), 400); return; }
     if (btn.disabled) return;
+    // Just the word "skills": show every animation instead of writing an entry.
+    if (isGalleryWord(text)) { box.value = ''; saveDraft(); updatePreview(); openGallery(); return; }
     saveDraft(); // if the app is closed while we wait, the words are still there
     btn.disabled = true; btn.textContent = 'Thinking…';
 
@@ -331,6 +371,12 @@
 
     renderAll();
     renderResult(res);
+    // Entry talks about suicide or self-harm (keywords, or the AI read it that way): show where to find help.
+    if ((parsed && parsed.crisis) || LU.Safety.flags(text)) {
+      // The offline reader can't answer this kindly enough: replace its cheerful line.
+      if (!parsed) { res.entry.reply = "I'm really glad you told me. You matter, and you don't have to face this alone."; save(); renderResult(res); }
+      safetyShown.add(res.entry.id); LU.Safety.show(state.name);
+    }
     floatText(`${signed(res.entry.total)} XP`, res.entry.total < 0 ? 'bad' : 'good');
     setTimeout(() => LU.Sfx.play('coin'), 150);
     if (res.levelUp || res.topicUps.length) setTimeout(() => LU.Sfx.play('levelUp'), 450);
@@ -348,6 +394,7 @@
     const idea = G.skillIdea(state);
     if (!idea) return;
     const topic = G.makeSkill(state, idea);
+    if (!topic) return;
     save();
     renderAll();
     setTimeout(() => {
@@ -366,6 +413,7 @@
   const OUTBOX = { GAP_MS: 4000, MAX_TRIES: 6, MAX_AGE_MS: 48 * 3600e3, BASE_RETRY_MS: 30000, MAX_RETRY_MS: 30 * 60000 };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let draining = false, drainTimer = null;
+  const safetyShown = new Set();   // entry ids whose crisis card was already shown
 
   function applyUpgrade(id, parsed) {
     fresh();
@@ -375,6 +423,7 @@
     if (lastResult && lastResult.entry.id === id) { lastResult.entry = u.entry; renderResult(lastResult); }
     renderAll();
     if (u.entry.reply) say(u.entry.reply, 6000);
+    if (parsed && parsed.crisis && !safetyShown.has(id)) { safetyShown.add(id); LU.Safety.show(state.name); }
     floatText(u.gained ? `+${u.gained} XP · ${state.name} caught up` : `${state.name} replied`, 'good');
     if (u.gained) LU.Sfx.play('coin');
     if (u.levelUp) { LU.Sfx.play('levelUp'); LU.Sprite.burst('up'); setTimeout(() => floatText(`LEVEL UP! LV ${u.levelUp}`, 'up'), 500); }
@@ -547,14 +596,14 @@
     showView(b.classList.contains('icon-btn') && b.dataset.view === view ? 'home' : b.dataset.view);
   }));
   $('#manageTopics').addEventListener('click', () => showView('table'));
-  $('#topicList').addEventListener('scroll', () => { requestAnimationFrame(updateSkillsCount); }, { passive: true });
+  $('#topicList').addEventListener('scroll', () => { requestAnimationFrame(() => { updateSkillsCount(); drawSkillPics(false); }); }, { passive: true });
+  tickSkillPics();
 
   // XP table edits
   $('#topicRows').addEventListener('change', e => {
     const tr = e.target.closest('tr'); if (!tr) return;
     const t = state.topics[+tr.dataset.i], f = e.target.dataset.f;
     if (f === 'keywords') t.keywords = e.target.value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-    else if (f === 'tracked') t.tracked = e.target.checked;
     else if (f === 'negative') { if (e.target.checked) t.negative = true; else delete t.negative; }
     else if (f === 'difficulty' || f === 'feel') t[f] = +e.target.value;
     else t[f] = e.target.value;
@@ -635,6 +684,8 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   const setPage = id => ['setMain', 'setLanguage', 'setTerms'].forEach(p => { $('#' + p).hidden = p !== id; });
   $('#openLanguage').addEventListener('click', () => setPage('setLanguage'));
   $('#openTerms').addEventListener('click', () => setPage('setTerms'));
+  // The phone app opens the policy in the real browser, not inside the app.
+  $('#privacyLink').addEventListener('click', e => { if (LU.NATIVE) { e.preventDefault(); LU.Native.openBrowser(e.currentTarget.href); } });
   document.querySelectorAll('[data-set-back]').forEach(b => b.addEventListener('click', () => setPage('setMain')));
   // The panel is a pop-up over the current page: the gear opens it; tapping outside it, Esc or the gear closes it.
   const setOverlay = $('#settings'), gear = $('#openSettings');
@@ -672,9 +723,45 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   LU.Native.onBack(() => {
     if (!setOverlay.hidden) { closeSettings(); return true; }
     if (!$('#wardrobe').hidden) { closeWardrobe(); return true; }
+    if (!$('#gallery').hidden) { closeGallery(); return true; }
     return false;
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSettings(); closeWardrobe(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSettings(); closeWardrobe(); closeGallery(); } });
+
+  /* ---------------- Animation gallery ----------------
+   * Write just "skills" in the journal and send it: no entry is saved, and a page opens with
+   * every animation playing in its own room, to look at them all. Only the cards in view are
+   * drawn (about 10 times a second); with reduced motion each is drawn once. */
+  let galleryTimer = null, galleryOpener = null;
+  function drawGallery(all) {
+    const grid = $('#galleryGrid'), top = grid.scrollTop, h = grid.clientHeight;
+    for (const cv of grid.querySelectorAll('canvas')) {
+      const li = cv.parentElement;
+      if (!all && !(li.offsetTop < top + h && li.offsetTop + li.offsetHeight > top)) continue;
+      LU.Sprite.renderPose(cv, cv.dataset.pose, { t: stillMotion.matches ? 0 : performance.now() });
+    }
+  }
+  function openGallery() {
+    closeSettings(); closeWardrobe();
+    const poses = LU.Sprite.POSES.filter(p => p !== 'showcase');
+    $('#galleryCount').textContent = `(${poses.length})`;
+    $('#galleryGrid').innerHTML = poses.map(p => `<li><canvas width="160" height="112" data-pose="${esc(p)}" aria-hidden="true"></canvas><span>${esc(LU.Sprite.label(p))}</span></li>`).join('');
+    galleryOpener = document.activeElement;
+    $('#gallery').hidden = false; $('#galleryGrid').scrollTop = 0;
+    drawGallery(true);
+    clearInterval(galleryTimer);
+    if (!stillMotion.matches) galleryTimer = setInterval(() => { if (!document.hidden) drawGallery(false); }, 100);
+    LU.Sfx.play('open');
+    $('#closeGallery').focus();
+  }
+  function closeGallery() {
+    if ($('#gallery').hidden) return;
+    $('#gallery').hidden = true;
+    clearInterval(galleryTimer); galleryTimer = null;
+    $('#galleryGrid').innerHTML = '';
+    if (galleryOpener && galleryOpener.focus) galleryOpener.focus();
+  }
+  $('#closeGallery').addEventListener('click', closeGallery);
 
   /* ---------------- Wardrobe ----------------
    * Coins come from journaling: 1 coin for every 2 XP you ever earned, minus what you spent.
@@ -682,7 +769,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
    * try it on, then buy it with the button under Buddy. Closing puts back what he wears. */
   const ward = $('#wardrobe'), wardBtn = $('#openWardrobe');
   const ITEMS = LU.Sprite.items(), ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
-  const OPTIONAL = ['hat', 'glasses', 'shirt', 'pants'];       // can be taken off (skin can't)
+  const OPTIONAL = ['hat', 'glasses', 'shirt', 'pants', 'shoes'];       // can be taken off (skin can't)
   let wardSlot = 'hat', tryOn = {}, wardPick = null, wardTimer = null;
   const wardrobe = () => (state.wardrobe = state.wardrobe || { owned: [], wear: { skin: 'peach' } });
   const owns = id => !ITEM[id] || ITEM[id].price === 0 || wardrobe().owned.includes(id);
@@ -805,7 +892,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
           const remote = await LU.Cloud.pull();
           fresh();
           if (remote.doc) {
-            const merged = LU.Cloud.merge(state, remote.doc);
+            const merged = LU.Store.upgrade(LU.Cloud.merge(state, remote.doc));
             G.applyPenalties(merged);
             if (stable(merged) !== stable(state)) {
               state = merged; lastSettingsSig = settingsSig();
@@ -844,7 +931,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     try { localStorage.setItem(stashKey(state.owner), JSON.stringify(state)); } catch (e) { /* ignore */ }
     let next = null;
     try { next = JSON.parse(localStorage.getItem(stashKey(owner))); localStorage.removeItem(stashKey(owner)); } catch (e) { /* ignore */ }
-    state = Object.assign(LU.Store.fresh(), next || {}, { owner });
+    state = LU.Store.upgrade(Object.assign(LU.Store.fresh(), next || {}, { owner }));
     LU.Store.applyTuning(state);
     G.applyPenalties(state);
     lastSettingsSig = settingsSig(); lastResult = null;

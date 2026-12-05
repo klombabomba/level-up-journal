@@ -49,7 +49,8 @@ self.addEventListener('fetch', event => {
 
 async function fromApp(req, url) {
   const cache = await caches.open(CACHE);
-  const key = req.mode === 'navigate' ? 'index.html' : url.pathname.replace(/^\//, '');
+  // Pages: the app, except the privacy policy, which is its own page.
+  const key = req.mode === 'navigate' && url.pathname !== '/privacy.html' ? 'index.html' : url.pathname.replace(/^\//, '');
   const hit = await cache.match(key, { ignoreSearch: true });
   if (hit) return hit;
   try { return await fetch(req); }
