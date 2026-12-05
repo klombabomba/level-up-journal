@@ -811,18 +811,23 @@ LU.Sprite.extend(K => {
         armL: party ? upL(tx, ty2, -1) : windup || kick || follow ? outL(tx, ty, -2) : {},
         armR: party ? upR(tx, ty2, -1) : windup || kick || follow ? outR(tx, ty, windup ? -1 : 2) : {} });
       if (kick && k < 0.4) for (let i = 0; i < 5; i++) fine(c, tx + 13 + i * 1.2, FLOOR - 1 - noise(i, 3) * 3 - (k - 0.35) * 40 * noise(i), 1, HALF, i % 2 ? '#7cb342' : '#558b2f');  // turf spray
+      // The SpriteCook goal (front post at x 68, crossbar at y 25) is smaller than the drawn one,
+      // so the ball's top corner (gx, gy) moves with it.
+      const goal = K.propReady('goal'), gx = goal ? 75 : 80, gy = goal ? 28 : 22;
       const bpos = kk => {
         if (kk < 0.4) return [tx + 15, FLOOR - 3.5 - (kk < 0.3 ? Math.abs(Math.sin(t / 160)) : 0)];
-        if (kk < 0.75) { const f = (kk - 0.4) / 0.35; return [lerp(tx + 15, 80, f), lerp(FLOOR - 3.5, 22, f) - Math.sin(f * Math.PI) * 10]; }
-        return [80 + Math.min(2, (kk - 0.75) * 30), Math.min(22 + (kk - 0.75) * 40, FLOOR - 3.5)];
+        if (kk < 0.75) { const f = (kk - 0.4) / 0.35; return [lerp(tx + 15, gx, f), lerp(FLOOR - 3.5, gy, f) - Math.sin(f * Math.PI) * 10]; }
+        return [gx + Math.min(2, (kk - 0.75) * 30), Math.min(gy + (kk - 0.75) * 40, FLOOR - 3.5)];
       };
       const [bx, by] = bpos(k);
       if (k > 0.4 && k < 0.75) for (let i = 1; i <= 3; i++) { const [gx, gy] = bpos(k - i * 0.018); fine(c, gx + 2, gy + 2, 2, 2, `rgba(255,255,255,${0.4 - i * 0.11})`); }  // speed trail
-      for (const gx of [68, 88]) rect(c, gx, 18, 1, 28, '#fafafa');              // goal (in front of the ball)
-      fine(c, 68, 18, 21, 1, '#fafafa');
-      const bulge = k > 0.75 && k < 0.9 ? 1.5 : 0;
-      for (let y = 19.5; y < 46; y += 2) fine(c, 69, y, 19 + bulge, HALF, 'rgba(255,255,255,.35)');
-      for (let gx = 70; gx < 88; gx += 2) fine(c, gx + (bulge && gx > 76 ? bulge : 0), 19, HALF, 27, 'rgba(255,255,255,.35)');
+      if (!K.prop(c, 'goal', 68 + 8.25, FLOOR)) {                             // goal (in front of the ball)
+        for (const gx of [68, 88]) rect(c, gx, 18, 1, 28, '#fafafa');
+        fine(c, 68, 18, 21, 1, '#fafafa');
+        const bulge = k > 0.75 && k < 0.9 ? 1.5 : 0;
+        for (let y = 19.5; y < 46; y += 2) fine(c, 69, y, 19 + bulge, HALF, 'rgba(255,255,255,.35)');
+        for (let gx = 70; gx < 88; gx += 2) fine(c, gx + (bulge && gx > 76 ? bulge : 0), 19, HALF, 27, 'rgba(255,255,255,.35)');
+      }
       ball(c, 'soccer', bx, by, k < 0.75 ? FLOOR - 0.5 : null);
     }),
 
@@ -846,7 +851,8 @@ LU.Sprite.extend(K => {
           legL: land ? { grid: 'legSquat', dx: -1 } : { dy: up > 1 ? -1 : 0 }, legR: land ? { grid: 'legSquat' } : { dy: up > 1 ? -1 : 0 },
           armL: k > 0.86 ? {} : upL(tx, ty2, -1), armR: k > 0.86 ? {} : upR(tx, ty2, -1 + flick) });
         if (up) fine(c, STAND_X + 3, FLOOR - HALF, 10 - up, 1, 'rgba(0,0,0,.18)');                    // shadow shrinks as he rises
-        const path = f => [lerp(tx + 4, 66, f), lerp(STAND_Y - 2, 9, f) - Math.sin(f * Math.PI) * 14];
+        const rim = K.propReady('hoop') ? 6.5 : 0;                              // the SpriteCook hoop's rim is lower
+        const path = f => [lerp(tx + 4, 66, f), lerp(STAND_Y - 2, 9 + rim, f) - Math.sin(f * Math.PI) * 14];
         if (k < 0.62) ball(c, 'basket', tx + 4, ty2 - 12);
         else if (k < 0.86) {
           const f = (k - 0.62) / 0.24, [bx, by] = path(f);
@@ -854,7 +860,8 @@ LU.Sprite.extend(K => {
           ball(c, 'basket', bx, by);
         } else {
           // Through the net, then a little bounce on the floor.
-          const f = (k - 0.86) / 0.14, drop = f < 0.6 ? 10 + (f / 0.6) * 32 : FLOOR - 4 - arc((f - 0.6) / 0.4) * 5;
+          const rim = K.propReady('hoop') ? 6.5 : 0;
+          const f = (k - 0.86) / 0.14, drop = f < 0.6 ? 10 + rim + (f / 0.6) * (32 - rim) : FLOOR - 4 - arc((f - 0.6) / 0.4) * 5;
           ball(c, 'basket', 66, Math.min(drop, FLOOR - 4), FLOOR - 0.5);
         }
       }
@@ -883,6 +890,7 @@ LU.Sprite.extend(K => {
 
     volleyball: A('Volleyball', 'beach', 'smile', (c, t, face) => {
       // Bump, then set: the ball goes up and comes back down onto his arms.
+      if (K.tallAt(0, 0)) K.prop(c, 'vbnet', 74, FLOOR);                      // the wide picture has its own net
       const k = phase(t, 2000), bump = k < 0.5, f = bump ? k * 2 : (k - 0.5) * 2, tx = TX, ty = TY;
       const hit = f < 0.15 || f > 0.9;
       drawCharacter(c, STAND_X, STAND_Y + (bump && hit ? 1 : 0), { face, blink: blinkAt(t),
@@ -1004,11 +1012,13 @@ LU.Sprite.extend(K => {
       drawCharacter(c, STAND_X, oy, { face, blink: blinkAt(t), armL: inL(tx, ty, -2 + snap(a * 2)), armR: inR(tx, ty, -2 - snap(a * 2)) });
       line(c, cx - ex, cy - ey, cx + ex, cy + ey, '#5d4037');
       for (const s of [-1, 1]) { const bx = cx + s * ex, by = cy + s * ey; fine(c, bx - 1.5, by - 1, 3, 2.5, '#ffb300'); }
-      for (let i = -24; i <= 24; i += HALF) {                               // the hull
-        const d = Math.abs(i) / 24, top = 40 + d * d * 2;
-        fine(c, cx + i, top, HALF, 46 - top, d > 0.9 ? '#e65100' : '#ff7043');
+      if (!K.prop(c, 'kayak', cx, FLOOR)) {                                 // the hull
+        for (let i = -24; i <= 24; i += HALF) {
+          const d = Math.abs(i) / 24, top = 40 + d * d * 2;
+          fine(c, cx + i, top, HALF, 46 - top, d > 0.9 ? '#e65100' : '#ff7043');
+        }
+        fine(c, cx - 22, 40, 44, HALF, '#ffab91'); box(c, cx - 7, 39, 14, 2.5, '#37474f', { outline: false });
       }
-      fine(c, cx - 22, 40, 44, HALF, '#ffab91'); box(c, cx - 7, 39, 14, 2.5, '#37474f', { outline: false });
       fine(c, X0, 44, VW, H - 44, 'rgba(25,90,160,.55)');
       const dip = a > 0 ? 1 : -1, rx = cx + dip * ex, rp = phase(t, 1100);
       ring(c, rx, 45, 1 + rp * 4, `rgba(255,255,255,${(0.6 * (1 - rp)).toFixed(2)})`);
@@ -1165,9 +1175,11 @@ LU.Sprite.extend(K => {
     piano: A('Piano', 'stage', 'focus', (c, t, face) => {
       // Seated at a grand piano, hands moving along the keys; notes rise from the open lid.
       const tx = TX, ty = TY + 3;
-      box(c, 46, 20, 36, 14, '#151515', { glint: true });                    // the piano: open lid, body, legs
-      line(c, 50, 20, 76, 6, '#212121'); line(c, 76, 6, 80, 20, '#2b2b2b'); fine(c, 78, 9, HALF, 11, '#424242');
-      for (const x of [50, 78]) rect(c, x, 34, 2, 12, '#151515');
+      if (!K.prop(c, 'piano', 64, FLOOR)) {                                  // the piano: open lid, body, legs
+        box(c, 46, 20, 36, 14, '#151515', { glint: true });
+        line(c, 50, 20, 76, 6, '#212121'); line(c, 76, 6, 80, 20, '#2b2b2b'); fine(c, 78, 9, HALF, 11, '#424242');
+        for (const x of [50, 78]) rect(c, x, 34, 2, 12, '#151515');
+      }
       box(c, STAND_X - 2, FLOOR - 8, 20, 3, '#3e2723'); for (const x of [STAND_X - 1, STAND_X + 15]) rect(c, x, FLOOR - 5, 1, 5, '#3e2723');   // bench
       const hl = every(t, 200), hr = every(t + 130, 170);
       drawCharacter(c, STAND_X, STAND_Y + 3, { face, blink: blinkAt(t), headDy: wave(t, 900, 1),
@@ -1194,8 +1206,10 @@ LU.Sprite.extend(K => {
     gaming: A('Gaming', 'gameroom', 'focus', (c, t, face) => {
       // In the gaming chair, controller in both hands, thumbs mashing; the screen lights his face.
       const tx = TX, ty = TY + 3;
-      box(c, STAND_X - 2, STAND_Y - 4, 20, 26, '#b71c1c'); fine(c, STAND_X, STAND_Y - 2, 16, 4, '#212121');   // chair back
-      box(c, STAND_X - 4, FLOOR - 9, 24, 4, '#212121'); rect(c, STAND_X + 7, FLOOR - 5, 2, 4, '#424242'); fine(c, STAND_X + 2, FLOOR - 1, 12, 1, '#424242');
+      if (!K.prop(c, 'gamingchair', STAND_X + 8, FLOOR)) {                  // chair back, seat, stem
+        box(c, STAND_X - 2, STAND_Y - 4, 20, 26, '#b71c1c'); fine(c, STAND_X, STAND_Y - 2, 16, 4, '#212121');
+        box(c, STAND_X - 4, FLOOR - 9, 24, 4, '#212121'); rect(c, STAND_X + 7, FLOOR - 5, 2, 4, '#424242'); fine(c, STAND_X + 2, FLOOR - 1, 12, 1, '#424242');
+      }
       const j = every(t, 90), j2 = every(t + 45, 110);
       drawCharacter(c, STAND_X, STAND_Y + 3, { face: every(t, 2400) ? face : 'shock', blink: blinkAt(t),
         legL: { grid: 'legSquat', dx: -1 }, legR: { grid: 'legSquat' }, armL: inL(tx, ty, -3 - j * HALF), armR: inR(tx, ty, -3 - j2 * HALF) });

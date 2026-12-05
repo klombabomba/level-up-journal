@@ -56,7 +56,9 @@ LU.Sprite.extend(K => {
       // just catch the moonlight), or bright and warm (lamps, windows, screens). Grass, wood
       // and other mid-bright surfaces are not lights and go dark with the rest.
       const green = (gg > r + 10 && gg > b + 10) || (gg >= r - 6 && gg > b + 40), white = max - min < 45;   // green or yellow-green (grass, tatami)
-      const light = !green && ((lum > 232 && !(outdoor && white)) || (lum > 200 && max - min > 60 && r > b + 40));
+      // Warm lights must be strongly coloured (max - min > 90): a cream or beige wall is bright and
+      // warm too, but it is not a lamp and has to go dark with the rest of the room.
+      const light = !green && ((lum > 232 && !(outdoor && white)) || (lum > 200 && max - min > 90 && r > b + 40));
       if (light) {
         lit[p] = Math.min(1, (lum - 140) / 100);
         d[i] = Math.min(255, r * 1.05 + 10); d[i + 1] = Math.min(255, gg * 0.98 + 6); d[i + 2] = b * 0.85;
@@ -87,6 +89,45 @@ LU.Sprite.extend(K => {
     if (n) return ready(n) ? n : day;
     return made[name] || (made[name] = nightFrom(day, !CEIL_MAT[name]));
   };
+  // The 9:16 version of a scene for phone screens (art/hd/<scene>-tall.png); its night is made the same way.
+  const tallPicture = (name, night) => {
+    const p = img[name + '-tall'];
+    if (!ready(p)) return null;
+    return night ? made[name + '-tall'] || (made[name + '-tall'] = nightFrom(p, !CEIL_MAT[name])) : p;
+  };
+  // Each tall picture: feet = the row Buddy stands on, as a fraction of its height (a little in
+  // front of where its wall meets the floor); ceil = its ceiling's colours (day, night), for the
+  // hole Buddy breaks in it.
+  const TALL = {
+    home: { feet: 445 / 587, ceil: [{ dark: '#4a2e1a', trim: '#6b4428' }, { dark: '#23203a', trim: '#2c2944' }] },
+    bedroom: { feet: 0.69, ceil: [{ dark: '#54483e', trim: '#6a5b4e' }, { dark: '#222842', trim: '#29304a' }] },
+    livingroom: { feet: 0.72, ceil: [{ dark: '#a09890', trim: '#c9bfb4' }, { dark: '#3b486f', trim: '#485883' }] },
+    kitchen: { feet: 0.72, ceil: [{ dark: '#9b9488', trim: '#c2baab' }, { dark: '#39476a', trim: '#46567e' }] },
+    library: { feet: 0.73, ceil: [{ dark: '#3a2414', trim: '#5a3a22' }, { dark: '#1a1a30', trim: '#22223a' }] },
+    office: { feet: 0.73, ceil: [{ dark: '#95938c', trim: '#bbb8b0' }, { dark: '#37466d', trim: '#435580' }] },
+    studio: { feet: 0.78, ceil: [{ dark: '#41220d', trim: '#522b11' }, { dark: '#1c1927', trim: '#221d29' }] },
+    gym: { feet: 0.79, ceil: [{ dark: '#3a3a3e', trim: '#55555a' }, { dark: '#1a1f3a', trim: '#222846' }] },
+    zen: { feet: 0.76, ceil: [{ dark: '#3e2e1e', trim: '#6d5d44' }, { dark: '#1b1f34', trim: '#2a3145' }] },
+    musicroom: { feet: 0.78, ceil: [{ dark: '#2a282e', trim: '#3a383f' }, { dark: '#141830', trim: '#1a1e36' }] },
+    pottery: { feet: 0.77, ceil: [{ dark: '#3a2416', trim: '#5a3a22' }, { dark: '#18172c', trim: '#201e34' }] },
+    ring: { feet: 0.67, ceil: [{ dark: '#0c0a12', trim: '#1c1a24' }, { dark: '#0c0a12', trim: '#1c1a24' }] },
+    gameroom: { feet: 0.70, ceil: [{ dark: '#0e1120', trim: '#161a2e' }, { dark: '#0e1120', trim: '#161a2e' }] },
+    stage: { feet: 0.76, ceil: [{ dark: '#0c0810', trim: '#7a1414' }, { dark: '#0c0810', trim: '#3a1420' }] },
+    dance: { feet: 0.80, ceil: [{ dark: '#120a20', trim: '#2a1845' }, { dark: '#120a20', trim: '#2a1845' }] },
+    chess: { feet: 0.74, ceil: [{ dark: '#3c210d', trim: '#533118' }, { dark: '#1b1927', trim: '#221f2d' }] },
+    dojo: { feet: 0.70, ceil: [{ dark: '#3a2414', trim: '#5d4037' }, { dark: '#101224', trim: '#14172a' }] },
+    garden: { feet: 0.70 },                          // outdoors: no ceiling to break
+    city: { feet: 0.83 },
+    skatepark: { feet: 0.72 },
+    pitch: { feet: 0.65 }, beach: { feet: 0.67 }, lake: { feet: 0.71 },   // lake: its water ends just above the floor
+    diamond: { feet: 0.62 }, golf: { feet: 0.72 }, campsite: { feet: 0.74 }, tennis: { feet: 0.79 },
+    court: { feet: 0.79, ceil: [{ dark: '#030204', trim: '#14121a' }, { dark: '#030204', trim: '#14121a' }] },
+    rink: { feet: 0.57, ceil: [{ dark: '#2a3949', trim: '#3c4d60' }, { dark: '#1a1f34', trim: '#252b42' }] },
+    bakery: { feet: 0.74, ceil: [{ dark: '#532a14', trim: '#643419' }, { dark: '#1a1a2e', trim: '#232338' }] },
+  };
+  // Rows a band of the tall picture covers (from fy0 to fy1 of its height), or the wide picture's rows.
+  const rows = (fy0, fy1, y0, y1) => { const a = K.tallAt(0, fy0), b = K.tallAt(0, fy1); return a ? [a.y, b.y] : [y0, y1]; };
+  const tallInfo = (name, night) => TALL[name] && { feet: TALL[name].feet, ceil: TALL[name].ceil && TALL[name].ceil[night ? 1 : 0] };
   const phase = (t, ms) => (t % ms) / ms;
 
   // Camera flashes in the stands: a few always (more at night), a burst when the crowd cheers.
@@ -123,14 +164,18 @@ LU.Sprite.extend(K => {
   const OVERLAY = {
     pitch(c, t, e) {
       const k = phase(t, 2400), cheer = k > 0.75;
-      flashes(c, t, 21, 31, e.night ? 5 : 2, cheer);                 // the stands in the picture
+      const [s0, s1] = rows(0.27, 0.55, 21, 31);
+      flashes(c, t, s0, s1, e.night ? 5 : 2, cheer);                 // the stands in the picture
       if (cheer) confetti(c, (k - 0.75) / 0.25);
       if (e.night) for (const x of [-2, 82]) glow(c, x, 3, 14, '255,255,235', 0.08 + 0.02 * Math.sin(t / 700));   // floodlights
     },
     court(c, t, e) {
       const k = phase(t, 2800), swish = k > 0.86 && k < 0.95 ? 2 : 0, cheer = k > 0.88;
-      flashes(c, t, 14, 32, e.night ? 5 : 2, cheer);
+      const [s0, s1] = rows(0.26, 0.64, 14, 32);
+      flashes(c, t, s0, s1, e.night ? 5 : 2, cheer);
       // Pole, backboard, rim and net: the ball in the basketball animation drops through this rim.
+      // The SpriteCook hoop stands on the floor with its rim at x 65-70, y 20.5.
+      if (K.prop(c, 'hoop', 72, K.FLOOR)) return;
       rect(c, 80, 6, 2, 40, '#37474f'); fine(c, 81.5, 6, HALF, 40, '#607d8b');
       fine(c, 79, 45, 5, 1, 'rgba(0,0,0,.25)');
       fine(c, 66, 4, 14, 10, '#263238'); fine(c, 66.5, 4.5, 13, 9, '#eef4f8');      // backboard
@@ -162,12 +207,13 @@ LU.Sprite.extend(K => {
       fine(c, x + 1, 22, 5 - fl, 2, '#e53935'); fine(c, x + 1, 24, 4 + fl, 1, '#c62828');
     },
     bakery(c, t) {
-      // The fire in the oven flickers.
+      // The fire in the oven flickers (in the tall picture's oven mouth on phones).
+      const at = K.tallAt(0.76, 0.5), x = at ? at.x : 76, y = at ? at.y : 30, z = at ? at.s : 1;
       const f = 0.1 + 0.05 * Math.sin(t / 90) + 0.04 * Math.sin(t / 37);
-      glow(c, 76, 27, 9, '255,150,50', f);
+      glow(c, x, y - 3 * z, 9 * z, '255,150,50', f);
       for (let i = 0; i < 4; i++) {
-        const h = 1.5 + noise(i, every(t, 120, 6)) * 2.5;
-        fine(c, 73 + i * 1.5, 30 - h, 1, h, ['#ffca28', '#ff7043', '#ffb300', '#ff9800'][i]);
+        const h = (1.5 + noise(i, every(t, 120, 6)) * 2.5) * z;
+        fine(c, x + (i * 1.5 - 3) * z, y - h, z, h, ['#ffca28', '#ff7043', '#ffb300', '#ff9800'][i]);
       }
     },
     tennis(c) {
@@ -187,7 +233,7 @@ LU.Sprite.extend(K => {
       if (!p) return painted(c, t, e);
       // On the live room the picture goes to the full-size layer under it (K.backdrop);
       // anywhere else (art export, previews) it is drawn in place at the room's grid.
-      if (!K.backdrop(c, p)) c.drawImage(p, X0, 0, VW, H);
+      if (!K.backdrop(c, p, tallPicture(name, e.night), tallInfo(name, e.night))) c.drawImage(p, X0, 0, VW, H);
       if (OVERLAY[name]) OVERLAY[name](c, t, e);
     };
   }

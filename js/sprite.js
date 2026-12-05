@@ -403,6 +403,18 @@ LU.Sprite = (function () {
     ctx.save(); ctx.translate(snap(x) + c.width * HALF, snap(y)); ctx.scale(-1, 1);
     ctx.drawImage(c, 0, 0, c.width * HALF, c.height * HALF); ctx.restore();
   }
+  // SpriteCook props (js/prop-art.js, one picture pixel per fine pixel, never resized).
+  // prop() draws one centred on x with its bottom at y and returns false while it is not
+  // loaded (or not shipped), so the caller can draw its old hand-made version instead.
+  const PROP = {};
+  for (const [k, src] of Object.entries((window.LU && LU.PROP_ART) || {})) { const i = new Image(); i.src = src; PROP[k] = i; }
+  const propReady = name => { const i = PROP[name]; return i && i.complete && i.naturalWidth > 0 ? i : null; };
+  function prop(ctx, name, x, y, flip = false) {
+    const i = propReady(name);
+    if (!i) return false;
+    stamp(ctx, i, x - i.width * HALF / 2, y - i.height * HALF, flip);
+    return true;
+  }
   // A shaded rounded box, for furniture: fill, outline, lit top-left edge, shaded bottom-right.
   function box(ctx, x, y, w, h, base, o = {}) {
     const r = ramp(base), q = HALF;
@@ -775,7 +787,7 @@ LU.Sprite = (function () {
   // Seated at a desk. mode: 'type' (both hands typing) | 'write' (right hand moves along the desk).
   function seated(ctx, t, face, o = {}) {
     const oy = STAND_Y, tx = STAND_X + 2, ty = oy + 14, top = DESK_TOP;
-    box(ctx, tx - 1.5, ty - 2.5, 15, 11, '#7a5245', { glint: true });                // chair back
+    if (!prop(ctx, 'deskchair', tx + 5.5, ty + 18.5)) box(ctx, tx - 1.5, ty - 2.5, 15, 11, '#7a5245', { glint: true });   // chair back
     if (o.behind) o.behind(ctx, t);
     // A slow breath, plus a small eased nod now and then.
     const nod = snap(arc((t % 4200) / 700) + ease(t, 3000) * 0.5);
@@ -791,7 +803,7 @@ LU.Sprite = (function () {
       armR = { x: tx + 7, y: top - 3 - (1 - k), rot: 90 };
     }
     const info = drawCharacter(ctx, STAND_X, oy, { face, blink: blinkAt(t), headDy: nod, armL, armR, hat: o.hat });
-    desk(ctx, o.deskTop, o.deskFront);
+    if (!prop(ctx, 'desk', 40, DESK_TOP + 13)) desk(ctx, o.deskTop, o.deskFront);   // its top is at DESK_TOP, its front stands nearer us
     if (o.front) o.front(ctx, t, Object.assign(info, { handR: armR.x, top }));
   }
 
@@ -1387,11 +1399,14 @@ LU.Sprite = (function () {
     lazy: { label: 'Being lazy', scene: 'livingroom', face: 'lazy', draw(ctx, t, face) { couchScene(ctx, t, face, false); } },
 
     sleep: { label: 'Sleeping', scene: 'bedroom', face: 'sleep', draw(ctx, t) {
-      rect(ctx, 8, 26, 5, 20, '#6d4c41'); rect(ctx, 9, 27, 3, 18, '#8d6e63');
-      rect(ctx, 67, 33, 5, 13, '#6d4c41'); rect(ctx, 68, 34, 3, 11, '#8d6e63');
-      rect(ctx, 13, 36, 54, 6, '#eceff1'); rect(ctx, 13, 42, 54, 2, '#8d6e63');
-      rect(ctx, 14, 44, 2, 2, '#5d4037'); rect(ctx, 64, 44, 2, 2, '#5d4037');
-      rect(ctx, 13, 31, 11, 6, '#ffffff'); rect(ctx, 13, 36, 11, 1, '#cfd8dc');
+      const bed = prop(ctx, 'bed', 29, FLOOR);                     // SpriteCook bed: headboard left, pillow at x 11-21
+      if (!bed) {
+        rect(ctx, 8, 26, 5, 20, '#6d4c41'); rect(ctx, 9, 27, 3, 18, '#8d6e63');
+        rect(ctx, 67, 33, 5, 13, '#6d4c41'); rect(ctx, 68, 34, 3, 11, '#8d6e63');
+        rect(ctx, 13, 36, 54, 6, '#eceff1'); rect(ctx, 13, 42, 54, 2, '#8d6e63');
+        rect(ctx, 14, 44, 2, 2, '#5d4037'); rect(ctx, 64, 44, 2, 2, '#5d4037');
+        rect(ctx, 13, 31, 11, 6, '#ffffff'); rect(ctx, 13, 36, 11, 1, '#cfd8dc');
+      }
       // character lying down: draw upright on an offscreen canvas, rotate -90°
       const off = sleepCanvas || (sleepCanvas = Object.assign(document.createElement('canvas'), { width: 20 * SCALE, height: 28 * SCALE }));
       const o = off.getContext('2d');
@@ -1401,8 +1416,14 @@ LU.Sprite = (function () {
       const lc = layerFor(ctx, 'buddy (lying down)');
       lc.save(); lc.translate(13, 39); lc.rotate(-Math.PI / 2); lc.drawImage(off, 0, 0, 20, 28); lc.restore();
       const br = wave(t, 1800, 1);                                 // the blanket rises and falls
-      rect(ctx, 27, 28 + br, 40, 14 - br, '#42a5f5'); rect(ctx, 27, 28 + br, 40, 2, '#90caf9');
-      for (let x = 31; x < 67; x += 8) rect(ctx, x, 32 + br, 1, 9 - br, '#1e88e5');
+      if (bed) {                                                   // in the bed's own blue, over him up to the footboard
+        const bl = '#4f80b2', d = ramp(bl).d;
+        box(ctx, 21, 28 + br, 27, 14 - br, bl);
+        for (let x = 26; x < 46; x += 6) fine(ctx, x, 31 + br, HALF, 9 - br, d);
+      } else {
+        rect(ctx, 27, 28 + br, 40, 14 - br, '#42a5f5'); rect(ctx, 27, 28 + br, 40, 2, '#90caf9');
+        for (let x = 31; x < 67; x += 8) rect(ctx, x, 32 + br, 1, 9 - br, '#1e88e5');
+      }
       for (let i = 0; i < 3; i++) {
         const p = ((t / 1400) + i / 3) % 1;
         blit(ctx, 'z', 20 + p * 14 + i, 22 - p * 18, { color: `rgba(159,168,218,${(1 - p).toFixed(2)})` });
@@ -1423,8 +1444,10 @@ LU.Sprite = (function () {
     } },
 
     reading: { label: 'Reading', scene: 'library', face: 'focus', draw(ctx, t, face) {
-      rect(ctx, 24, 24, 32, 22, '#2e7d32'); rect(ctx, 25, 25, 30, 20, '#388e3c');          // armchair
-      rect(ctx, 20, 34, 6, 12, '#1b5e20'); rect(ctx, 54, 34, 6, 12, '#1b5e20');
+      if (!prop(ctx, 'armchair', 40, FLOOR)) {                                              // armchair
+        rect(ctx, 24, 24, 32, 22, '#2e7d32'); rect(ctx, 25, 25, 30, 20, '#388e3c');
+        rect(ctx, 20, 34, 6, 12, '#1b5e20'); rect(ctx, 54, 34, 6, 12, '#1b5e20');
+      }
       const oy = STAND_Y + 3, flip = (t % 3600) > 3300;
       const info = drawCharacter(ctx, STAND_X, oy, {
         face, blink: blinkAt(t), headDy: wave(t, 3600, 1),
@@ -1509,15 +1532,18 @@ LU.Sprite = (function () {
 
     drawing: { label: 'Drawing', scene: 'studio', face: 'smile', draw(ctx, t, face) {
       const ox = 20, oy = STAND_Y, tx = ox + 2, ty = oy + 14;
-      const cx = 47, cy = 14;
-      // easel
-      line(ctx, 49, 26, 44, FLOOR, '#8d6e63'); line(ctx, 58, 26, 63, FLOOR, '#8d6e63'); line(ctx, 54, 26, 54, FLOOR, '#6d4c41');
-      rect(ctx, cx - 1, cy - 1, PAINT_W + 2, PAINT_H + 2, '#6d4c41'); rect(ctx, cx, cy, PAINT_W, PAINT_H, '#ffffff');
-      rect(ctx, cx - 2, cy + PAINT_H + 1, PAINT_W + 4, 1, '#5d4037');
+      // easel: the SpriteCook one (its blank canvas spans x 43-63.5, y 2-28), painted in
+      // cells of 1.5; or the drawn one with 1-pixel cells
+      const art = prop(ctx, 'easel', 53.75, FLOOR), cs = art ? 1.5 : 1, cx = art ? 43 : 47, cy = art ? 7 : 14;
+      if (!art) {
+        line(ctx, 49, 26, 44, FLOOR, '#8d6e63'); line(ctx, 58, 26, 63, FLOOR, '#8d6e63'); line(ctx, 54, 26, 54, FLOOR, '#6d4c41');
+        rect(ctx, cx - 1, cy - 1, PAINT_W + 2, PAINT_H + 2, '#6d4c41'); rect(ctx, cx, cy, PAINT_W, PAINT_H, '#ffffff');
+        rect(ctx, cx - 2, cy + PAINT_H + 1, PAINT_W + 4, 1, '#5d4037');
+      }
       const total = PAINT_W * PAINT_H, n = Math.floor(t / 35) % (total + 50);
       const shown = Math.min(n, total);
-      for (let k = 0; k < shown; k++) { const x = k % PAINT_W, y = Math.floor(k / PAINT_W); rect(ctx, cx + x, cy + y, 1, 1, paintColor(x, y)); }
-      const k = Math.min(n, total - 1), tipX = cx + (k % PAINT_W), tipY = cy + Math.floor(k / PAINT_W);
+      for (let k = 0; k < shown; k++) { const x = k % PAINT_W, y = Math.floor(k / PAINT_W); fine(ctx, cx + x * cs, cy + y * cs, cs, cs, paintColor(x, y)); }
+      const k = Math.min(n, total - 1), tipX = cx + (k % PAINT_W) * cs, tipY = cy + Math.floor(k / PAINT_W) * cs;
       const armY = Math.max(ty - 3, Math.min(ty + 3, tipY - 2));
       drawCharacter(ctx, ox, oy, { face, blink: blinkAt(t), armR: { x: tx + 12, y: armY, rot: 270 } });
       line(ctx, tx + 19, armY + 1, tipX - 1, tipY, '#8d6e63');
@@ -1647,11 +1673,13 @@ LU.Sprite = (function () {
   let sleepCanvas = null;
 
   function couchScene(ctx, t, face, tv) {
-    rect(ctx, 18, 26, 44, 15, '#5e35b1'); rect(ctx, 19, 27, 42, 13, '#7e57c2');
-    rect(ctx, 14, 34, 8, 11, '#5e35b1'); rect(ctx, 58, 34, 8, 11, '#5e35b1');
-    rect(ctx, 15, 35, 6, 9, '#9575cd'); rect(ctx, 59, 35, 6, 9, '#9575cd');
-    rect(ctx, 20, 40, 40, 4, '#9575cd'); rect(ctx, 20, 44, 40, 1, '#4527a0');
-    rect(ctx, 18, 45, 2, 1, '#3e2723'); rect(ctx, 60, 45, 2, 1, '#3e2723');
+    if (!prop(ctx, 'couch', 40, FLOOR)) {
+      rect(ctx, 18, 26, 44, 15, '#5e35b1'); rect(ctx, 19, 27, 42, 13, '#7e57c2');
+      rect(ctx, 14, 34, 8, 11, '#5e35b1'); rect(ctx, 58, 34, 8, 11, '#5e35b1');
+      rect(ctx, 15, 35, 6, 9, '#9575cd'); rect(ctx, 59, 35, 6, 9, '#9575cd');
+      rect(ctx, 20, 40, 40, 4, '#9575cd'); rect(ctx, 20, 44, 40, 1, '#4527a0');
+      rect(ctx, 18, 45, 2, 1, '#3e2723'); rect(ctx, 60, 45, 2, 1, '#3e2723');
+    }
     const droop = 2 + wave(t, 3200, 1), oy = STAND_Y + 4;                  // head slowly nods off and back
     const { tx, ty } = drawCharacter(ctx, STAND_X, oy, {
       face, headDy: droop, legL: { grid: 'legSquat', dy: -2, dx: -1 }, legR: { grid: 'legSquat', dy: -2 }, armL: { dy: 1 },
@@ -1922,7 +1950,29 @@ LU.Sprite = (function () {
    * picture from js/hd-scenes.js is drawn at its own resolution between the sky and the room,
    * not shrunk to the room's grid. backdrop(c, img) is how a scene hands its picture over. */
   let view = null, vctx = null, D = 1, skyC = null, sctx = null, hdPic = null;
-  const backdrop = (c, img) => { if (c !== rctx) return false; hdPic = img; return true; };
+  // hdTall: an optional 9:16 version of the scene picture for tall (phone) screens, drawn as one
+  // scene from floor to ceiling. When the band above the room is at least TALL_MIN rows it
+  // replaces the wide picture and the band: it is scaled (never narrower than the room; wider
+  // crops its sides) so its top meets the top of the screen and its feet row meets the room's
+  // floor line. tallInfo: { feet: that row as a fraction of its height, ceil: { dark, trim }
+  // colours of its ceiling, for the hole Buddy can break in it }.
+  let hdTall = null, tallInfo = null, craters = [];
+  const TALL_MIN = 30;
+  const backdrop = (c, img, tall, info) => { if (c !== rctx) return false; hdPic = img; hdTall = tall || null; tallInfo = info || null; return true; };
+  const tallOn = () => !!(hdTall && tallInfo && TOP >= TALL_MIN);
+  function tallRect() {                                      // where it goes, in logical rows from the top of the screen
+    // Its ceiling always meets the top of the screen (where Buddy breaks through), so on a
+    // shorter band it is scaled down; the frame then stretches its edge columns over the sides.
+    const ph = VW * hdTall.height / hdTall.width, feet = tallInfo.feet * ph, s = (TOP + FLOOR) / feet;
+    return { x: (VW - VW * s) / 2, y: 0, w: VW * s, h: ph * s };
+  }
+  // A spot in the tall picture (fx, fy = fractions of its width and height) in room coordinates,
+  // so a scene's moving parts (an oven's fire) can sit on it; null when no tall picture is showing.
+  const tallAt = (fx, fy) => {
+    if (!tallOn()) return null;
+    const r = tallRect();
+    return { x: X0 + r.x + fx * r.w, y: r.y - TOP + fy * r.h, s: r.w / VW };
+  };
   // How to continue each scene upward: [source row, pattern height]. Default: stretch row 0.
   // A function draws the extra rows itself (patterned walls with objects near the top).
   const SCENE_UP = {
@@ -1985,6 +2035,7 @@ LU.Sprite = (function () {
   function extendUp(scene, night) {
     if (!TOP) return;
     if (hdPic) {                                   // a scene picture: continue it upward on the room canvas,
+      if (tallOn()) return;                        // (its tall version already fills the band)
       rctx.save(); rctx.setTransform(1, 0, 0, 1, 0, 0);   // so a broken ceiling still shows the sky
       if (CEIL_MAT[scene]) rctx.drawImage(hdPic, 0, 0, hdPic.width, 1, 0, 0, VW * SCALE, TOP * SCALE);   // walls: its top row
       else { rctx.fillStyle = skyOf(hdPic); rctx.fillRect(0, 0, VW * SCALE, TOP * SCALE); }   // outside: plain sky (a stretched
@@ -2245,7 +2296,7 @@ LU.Sprite = (function () {
    * (day or night) and the material from CEIL_MAT. The sky shows through the hole (the page
    * paints the sky behind the room while a hole is open), and it is patched up a few seconds
    * after he is back on his feet. Rooms without a ceiling (outdoor) have nothing to break. */
-  const CEIL_MAT = { home: 'plaster', bedroom: 'plaster', livingroom: 'plaster', library: 'wood', office: 'tile', kitchen: 'tile',
+  const CEIL_MAT = { home: 'wood', bedroom: 'plaster', livingroom: 'plaster', library: 'wood', office: 'tile', kitchen: 'tile',
     studio: 'wood', gym: 'concrete', zen: 'paper', musicroom: 'foam' };
   const CEIL_FX = {   // per material: debris count, gravity, piece size [w, h], shake, dust colour (null = none)
     plaster: { n: 1, g: 0.11, size: [[1, 1], [2, 1], [2, 2]], shake: 2.5, dust: '#f3ece0' },
@@ -2337,7 +2388,7 @@ LU.Sprite = (function () {
         // A jagged crater: deepest in the middle (it reaches below the floating header), ragged rim.
         const depth = dx > 1 ? 0 : Math.round(Math.sqrt(1 - dx * dx) * half * 1.25 + 2 + j * 3);
         if (depth <= 0) continue;
-        c.clearRect(x, -TOP, 1, depth);
+        c.clearRect(x, -TOP, 1, depth); craters.push([x, -TOP, 1, depth]);
         rect(c, x, -TOP + depth, 1, 1, edge);                         // torn edge
         rect(c, x, -TOP + depth + 1, 1, 1, crack);
         if (j > 0.72) rect(c, x, -TOP + depth + 1, 1, 1, j > 0.86 ? ceilCols.trim : edge);   // bits left hanging
@@ -2504,7 +2555,7 @@ LU.Sprite = (function () {
     fn({
       ANIMS, SCENES, SCENE_UP, SCENE_DECO, CEIL_MAT, PAL, W, H, FLOOR, HALF, SCALE, X0, X1, VW, STAND_X, STAND_Y,
       rect, fine, box, line, ring, glow, fade, speckle, bricks, room, plant, shelf, stamp, sprite, shapes, ramp, blit, drawCharacter, layerFor,
-      wrap, every, ease, wave, arc, snap, blinkAt, from, guitar, dumbbell, wallFrame, ceiling, hang, top: () => TOP, backdrop,
+      wrap, every, ease, wave, arc, snap, blinkAt, from, guitar, dumbbell, wallFrame, ceiling, hang, top: () => TOP, backdrop, tallAt, prop, propReady,
       TREE, CLOUD, SUN, MOON,
     });
     SHOWCASE.length = 0; SHOWCASE.push(...showcaseList());
@@ -2552,20 +2603,22 @@ LU.Sprite = (function () {
       rctx.setTransform(SCALE, 0, 0, SCALE, SIDE * SCALE, TOP * SCALE);   // logical pixels; the band above is y < 0
       rctx.clearRect(X0, -TOP, VW, H + TOP + BOT);
       const env = { night, alert: s.alert, speed: rag ? 0 : anim.speed || 0 };
-      hdPic = null;
+      hdPic = null; hdTall = null; tallInfo = null; craters = [];
       SCENES[anim.scene](rctx, t, env);
       extendUp(anim.scene, night);
       extendDown();
       nowT = t; ceilCols = null; ceilScene = anim.scene;
-      if (TOP && SCENE_DECO[anim.scene]) SCENE_DECO[anim.scene](rctx, t, env);
+      if (tallOn()) ceilCols = tallInfo.ceil || null;          // the tall picture replaces the drawn decorations
+      else if (TOP && SCENE_DECO[anim.scene]) SCENE_DECO[anim.scene](rctx, t, env);
       if (night && anim.scene !== 'bedroom') { rctx.fillStyle = 'rgba(20,10,50,.15)'; rctx.fillRect(X0, -TOP, VW, H + TOP + BOT); }
       carveCeiling(rctx, t);
       // Hand the floor's last row to the page, which continues it down behind the rest of Home.
-      const fk = anim.scene + night;
+      const fk = anim.scene + night + tallOn();
       if (fk !== floorKey) {
         floorKey = fk;
         const f = document.createElement('canvas'); f.width = VW; f.height = 1;
-        if (hdPic) f.getContext('2d').drawImage(hdPic, 0, hdPic.height - 1, hdPic.width, 1, 0, 0, VW, 1);
+        const fp = tallOn() ? hdTall : hdPic;
+        if (fp) f.getContext('2d').drawImage(fp, 0, fp.height - 1, fp.width, 1, 0, 0, VW, 1);
         else f.getContext('2d').drawImage(rcvs, 0, (TOP + H + BOT - 1) * SCALE, VW * SCALE, 1, 0, 0, VW, 1);
         emit('floor', f.toDataURL());
       }
@@ -2597,8 +2650,25 @@ LU.Sprite = (function () {
       if (hdPic) {
         const p = hdPic, pw = p.width, ph = p.height, k = SCALE * D;
         const x = sx * k, y = (sy - cam + TOP) * k, w = VW * k, h = H * k;   // the room's place on the page
-        if (BOT) vctx.drawImage(p, 0, ph - 1, pw, 1, x, y + h, w, BOT * k);
-        vctx.drawImage(p, x, y, w, h);
+        if (tallOn()) {                                        // phone: the tall picture, floor to ceiling
+          const r = tallRect(), tp = hdTall, ty = (r.y + sy - cam) * k, th = r.h * k;
+          vctx.drawImage(tp, (r.x + sx) * k, ty, r.w * k, th);
+          if (r.x > 0) {                                       // narrower than the room: stretch its edge columns over the sides
+            const gw = Math.ceil(r.x * k) + 1;
+            vctx.drawImage(tp, 0, 0, 1, tp.height, sx * k, ty, gw, th);
+            vctx.drawImage(tp, tp.width - 1, 0, 1, tp.height, (r.x + r.w + sx) * k - 1, ty, gw, th);
+          }
+          const end = (TOP + H + BOT - cam + sy) * k;          // short of the bottom: continue its last row
+          if (ty + th < end) vctx.drawImage(tp, 0, tp.height - 1, tp.width, 1, Math.min(r.x, 0) * k + sx * k, ty + th, Math.max(r.w, VW) * k, end - ty - th);
+          if (sky && craters.length) {                         // a broken ceiling shows the sky, not the picture
+            vctx.save(); vctx.beginPath();
+            for (const [cx, cy, cw, ch] of craters) vctx.rect((cx - X0 + sx) * k, (cy + TOP + sy - cam) * k, cw * k, ch * k);
+            vctx.clip(); vctx.drawImage(skyC, 0, 0, view.width, view.height); vctx.restore();
+          }
+        } else {
+          if (BOT) vctx.drawImage(p, 0, ph - 1, pw, 1, x, y + h, w, BOT * k);
+          vctx.drawImage(p, x, y, w, h);
+        }
       }
       vctx.drawImage(cvs, 0, 0, view.width, view.height);
       trackHead(cam);
