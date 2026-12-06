@@ -714,7 +714,7 @@ LU.Sprite = (function () {
   ];
   /* Fitting: where an item sits can be moved in the animation editor's "Clothes fitting" card.
    * js/wear-fix.js (LU.WEAR_FIX, shipped) and this computer's own fittings (localStorage) give
-   * { id: [x, y] } or { id: [x, y, degrees] }, used instead of the item's `at`. */
+   * { id: [x, y] }, [x, y, degrees] or [x, y, degrees, width, height], used instead of the item's `at`. */
   const WEAR_FIX_KEY = 'levelup.wearFix';
   const localFix = () => { try { return JSON.parse(localStorage.getItem(WEAR_FIX_KEY) || '{}'); } catch (e) { return {}; } };
   let WEAR_FIX = Object.assign({}, LU.WEAR_FIX || {}, localFix());
@@ -726,14 +726,17 @@ LU.Sprite = (function () {
     WEAR_FIX = Object.assign({}, LU.WEAR_FIX || {}, mine);
   }
   addEventListener('storage', e => { if (e.key === WEAR_FIX_KEY) WEAR_FIX = Object.assign({}, LU.WEAR_FIX || {}, localFix()); });
-  /* A fitting's third number turns the item (degrees, clockwise) round its centre. The turned
-   * picture is made pixel by pixel (nearest pixel, no blur) and kept, one per item and angle. */
+  /* A fitting's third number turns the item (degrees, clockwise) round its centre; the fourth and
+   * fifth stretch it (width and height, 1 = as drawn), also from its centre. The new picture is
+   * made pixel by pixel (nearest pixel, no blur) and kept, one per item and shape. */
   const TURNED = new WeakMap();
-  function turned(img, deg) {
-    let byDeg = TURNED.get(img); if (!byDeg) TURNED.set(img, byDeg = new Map());
-    if (byDeg.has(deg)) return byDeg.get(deg);
+  function turned(img, deg, sx, sy) {
+    let byKey = TURNED.get(img); if (!byKey) TURNED.set(img, byKey = new Map());
+    const key = deg + ',' + sx + ',' + sy;
+    if (byKey.has(key)) return byKey.get(key);
     const w = img.width, h = img.height, a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
-    const W = Math.ceil(Math.abs(w * cs) + Math.abs(h * sn)), H = Math.ceil(Math.abs(w * sn) + Math.abs(h * cs));
+    const ws = w * sx, hs = h * sy;
+    const W = Math.max(1, Math.round(Math.abs(ws * cs) + Math.abs(hs * sn))), H = Math.max(1, Math.round(Math.abs(ws * sn) + Math.abs(hs * cs)));
     const src = document.createElement('canvas'); src.width = w; src.height = h;
     const sc = src.getContext('2d'); sc.drawImage(img, 0, 0);
     const from = sc.getImageData(0, 0, w, h).data;
@@ -741,23 +744,23 @@ LU.Sprite = (function () {
     const oc = out.getContext('2d'), to = oc.createImageData(W, H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const rx = x + 0.5 - W / 2, ry = y + 0.5 - H / 2;   // back from the new pixel to the old one
-      const u = Math.floor(rx * cs + ry * sn + w / 2), v = Math.floor(-rx * sn + ry * cs + h / 2);
+      const u = Math.floor((rx * cs + ry * sn) / sx + w / 2), v = Math.floor((-rx * sn + ry * cs) / sy + h / 2);
       if (u < 0 || v < 0 || u >= w || v >= h) continue;
       const i = (v * w + u) * 4, j = (y * W + x) * 4;
       for (let k = 0; k < 4; k++) to.data[j + k] = from[i + k];
     }
     oc.putImageData(to, 0, 0);
     const r = { c: out, ox: (W - w) / 2 * HALF, oy: (H - h) / 2 * HALF };
-    byDeg.set(deg, r); return r;
+    byKey.set(key, r); return r;
   }
-  function stampTurned(c, img, x, y, deg) {
-    if (!deg) return stamp(c, img, x, y);
-    const t = turned(img, deg); stamp(c, t.c, x - t.ox, y - t.oy);
+  function stampTurned(c, img, x, y, deg = 0, sx = 1, sy = 1) {
+    if (!deg && sx === 1 && sy === 1) return stamp(c, img, x, y);
+    const t = turned(img, deg, sx, sy); stamp(c, t.c, x - t.ox, y - t.oy);
   }
   for (const it of ITEMS) if (it.shapes) {
-    it.draw = (c, x, y) => { const [dx, dy, r] = atOf(it); stampTurned(c, sprite('item:' + it.id, shapes(it.w, it.h, it.shapes), it.map), x + dx, y + dy, r); };
+    it.draw = (c, x, y) => { const [dx, dy, r, sx, sy] = atOf(it); stampTurned(c, sprite('item:' + it.id, shapes(it.w, it.h, it.shapes), it.map), x + dx, y + dy, r, sx, sy); };
   } else if (it.art) {                                      // a picture item: nothing is drawn until it has loaded
-    it.draw = (c, x, y) => { const [dx, dy, r] = atOf(it), i = propReady(it.art); if (i) stampTurned(c, i, x + dx, y + dy, r); };
+    it.draw = (c, x, y) => { const [dx, dy, r, sx, sy] = atOf(it), i = propReady(it.art); if (i) stampTurned(c, i, x + dx, y + dy, r, sx, sy); };
   }
   const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 

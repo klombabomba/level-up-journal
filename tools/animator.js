@@ -372,19 +372,24 @@ LU.ANIM_OVERRIDES = ${JSON.stringify(all, null, 1)};
   function fitPanel() {
     const id = movingId(), at = id && S.wearAt(id);
     $('#wx').value = at ? at[0] : ''; $('#wy').value = at ? at[1] : ''; $('#wrot').value = at ? at[2] || 0 : '';
-    $('#wx').disabled = $('#wy').disabled = $('#wrot').disabled = $('#wccw').disabled = $('#wcw').disabled = !at;
+    $('#wsw').value = at ? Math.round((at[3] || 1) * 100) : ''; $('#wsh').value = at ? Math.round((at[4] || 1) * 100) : '';
+    for (const k of ['wx', 'wy', 'wrot', 'wccw', 'wcw', 'wsw', 'wsh', 'wbig', 'wsmall', 'wwide', 'wnarrow', 'wtall', 'wshort']) $('#' + k).disabled = !at;
     const n = Object.keys(S.wearFixes()).length;
     $('#wstatus').dataset.n = n;
     $('#wreset').disabled = !(id && S.wearFixes()[id]);
     $('#wdownload').textContent = `Download wear-fix.js (${n} fitted)`;
   }
-  // A fitting is [x, y] or [x, y, degrees]; the turn is kept only when it is not 0.
-  function moveWear(dx, dy, abs, turn = 0) {
+  /* A fitting is [x, y], [x, y, degrees] or [x, y, degrees, width, height] (width and height as
+   * stretch factors, 1 = as drawn). Trailing defaults are left off. `abs` sets every number at once;
+   * otherwise move by dx, dy, turn by `turn` degrees and multiply the size by gw, gh. */
+  function moveWear(dx, dy, abs, turn = 0, gw = 1, gh = 1) {
     const id = movingId(); if (!id) return;
-    const [x, y, r = 0] = abs || S.wearAt(id), half = v => Math.round(v * 2) / 2;
+    const [x, y, r = 0, w = 1, h = 1] = abs || S.wearAt(id), half = v => Math.round(v * 2) / 2;
     const deg = ((Math.round(abs ? r : r + turn) % 360) + 540) % 360 - 180;   // -180..179
+    const size = v => Math.min(4, Math.max(0.25, Math.round(v * 100) / 100));
     const at = abs ? [half(x), half(y)] : [half(x + dx), half(y + dy)];
-    if (deg) at.push(deg);
+    const sw = size(w * gw), sh = size(h * gh);
+    if (sw !== 1 || sh !== 1) at.push(deg, sw, sh); else if (deg) at.push(deg);
     S.setWearAt(id, at); cache.clear(); renderTimeline(); draw(); fitPanel();
   }
   $('#wearMove').addEventListener('change', fitPanel);
@@ -392,16 +397,21 @@ LU.ANIM_OVERRIDES = ${JSON.stringify(all, null, 1)};
     $('#' + b).addEventListener('click', e => moveWear(dx * (e.shiftKey ? 2 : 0.5), dy * (e.shiftKey ? 2 : 0.5)));
   for (const [b, d] of [['wccw', -1], ['wcw', 1]])
     $('#' + b).addEventListener('click', e => moveWear(0, 0, null, d * (e.shiftKey ? 15 : 5)));
-  for (const k of ['wx', 'wy', 'wrot']) $('#' + k).addEventListener('change', () => moveWear(0, 0, [+$('#wx').value || 0, +$('#wy').value || 0, +$('#wrot').value || 0]));
+  // Resize (both ways) and stretch (one way): 5% a click, Shift 20%.
+  for (const [b, gw, gh] of [['wbig', 1, 1], ['wsmall', -1, -1], ['wwide', 1, 0], ['wnarrow', -1, 0], ['wtall', 0, 1], ['wshort', 0, -1]])
+    $('#' + b).addEventListener('click', e => { const k = e.shiftKey ? 0.2 : 0.05; moveWear(0, 0, null, 0, 1 + gw * k, 1 + gh * k); });
+  for (const k of ['wx', 'wy', 'wrot', 'wsw', 'wsh']) $('#' + k).addEventListener('change', () => moveWear(0, 0,
+    [+$('#wx').value || 0, +$('#wy').value || 0, +$('#wrot').value || 0, (+$('#wsw').value || 100) / 100, (+$('#wsh').value || 100) / 100]));
   $('#wreset').addEventListener('click', () => { const id = movingId(); if (id) { S.setWearAt(id, null); cache.clear(); renderTimeline(); draw(); fitPanel(); } });
   $('#wdownload').addEventListener('click', () => {
     const all = Object.assign({}, LU.WEAR_FIX || {}, S.wearFixes());
     const text = `/* Clothes fittings, made in the animation editor's "Clothes fitting" card (tools/animator.html,
  * local only: run \`npm start\` and open http://localhost:5173/tools/animator.html).
  * The card's "Download wear-fix.js" button writes this whole file.
- * Format: { itemId: [x, y] } or [x, y, degrees] in game pixels from the head's (hats, hair,
+ * Format: { itemId: [x, y] }, [x, y, degrees] or [x, y, degrees, width, height] in game pixels from the head's (hats, hair,
  * glasses) or the torso's (tops, bottoms) top-left; it replaces the item's own \`at\` in
- * js/sprite.js. The third number turns the item clockwise round its centre. */
+ * js/sprite.js. The third number turns the item clockwise round its centre; width and height
+ * stretch it from its centre (1 = as drawn). */
 window.LU = window.LU || {};
 LU.WEAR_FIX = ${JSON.stringify(all, null, 1)};
 `;

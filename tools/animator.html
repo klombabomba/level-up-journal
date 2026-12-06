@@ -154,10 +154,16 @@
         <label>turn ° <input id="wrot" type="number" step="1"></label>
       </div>
       <div class="row">
+        <button id="wbig" title="Bigger 5% (Shift: 20%)">＋ Bigger</button><button id="wsmall" title="Smaller 5% (Shift: 20%)">－ Smaller</button>
+        <button id="wwide" title="Stretch wider 5% (Shift: 20%)">↔ Wider</button><button id="wnarrow" title="Squeeze narrower 5% (Shift: 20%)">→← Narrower</button>
+        <button id="wtall" title="Stretch taller 5% (Shift: 20%)">↕ Taller</button><button id="wshort" title="Squash shorter 5% (Shift: 20%)">Shorter</button>
+      </div>
+      <div class="row"><label>width % <input id="wsw" type="number" step="5" min="25" max="400"></label><label>height % <input id="wsh" type="number" step="5" min="25" max="400"></label></div>
+      <div class="row">
         <button id="wreset">Reset item</button>
         <button id="wdownload" title="All fittings as js/wear-fix.js, to put in the project">Download wear-fix.js</button>
       </div>
-      <p class="hint" id="wstatus">Pick clothes: Buddy wears them here (the Clothes view turns on). Move one with the arrows (half a pixel; <kbd>Shift</kbd>+click = 2 pixels); turn it with ⟲ ⟳ (5°; <kbd>Shift</kbd>+click = 15°). Each move is saved on this computer and the game updates at once. Check it in a few animations, then download.</p>
+      <p class="hint" id="wstatus">Pick clothes: Buddy wears them here (the Clothes view turns on). Move one with the arrows (half a pixel; <kbd>Shift</kbd>+click = 2 pixels); turn it with ⟲ ⟳ (5°; <kbd>Shift</kbd>+click = 15°); resize or stretch it with the size buttons (5%; <kbd>Shift</kbd>+click = 20%). Each move is saved on this computer and the game updates at once. Check it in a few animations, then download.</p>
     </div>
   </aside>
   <section class="timeline" aria-label="Frames">

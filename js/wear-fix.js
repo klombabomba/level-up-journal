@@ -57,5 +57,57 @@ LU.WEAR_FIX = {
  "t-ponytail": [
   -4,
   -6
+ ],
+ "t-balaclava": [
+  -0.5,
+  -3.5
+ ],
+ "t-chefhat": [
+  -0.5,
+  -10
+ ],
+ "t-cybervisor": [
+  -1,
+  0
+ ],
+ "t-bunny": [
+  1.5,
+  -9
+ ],
+ "t-hardhat": [
+  0,
+  -7
+ ],
+ "t-longblue": [
+  -1.5,
+  -4
+ ],
+ "t-curly": [
+  -0.5,
+  -7.5
+ ],
+ "round": [
+  3,
+  3
+ ],
+ "shades": [
+  3,
+  3.5
+ ],
+ "hearts": [
+  3,
+  4
+ ],
+ "stars": [
+  3,
+  3.5
+ ],
+ "monocle": [
+  3,
+  3
+ ],
+ "t-shield": [
+  1.5,
+  3
  ]
 };
