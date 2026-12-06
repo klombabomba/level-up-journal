@@ -2112,7 +2112,41 @@ LU.Sprite = (function () {
     // Its ceiling always meets the top of the screen (where Buddy breaks through), so on a
     // shorter band it is scaled down; the frame then stretches its edge columns over the sides.
     const ph = VW * hdTall.height / hdTall.width, feet = tallInfo.feet * ph, s = (TOP + FLOOR) / feet;
-    return { x: (VW - VW * s) / 2, y: 0, w: VW * s, h: ph * s };
+    const half = v => Math.round(v * SCALE) / SCALE;           // on Buddy's pixel grid
+    const w = half(VW * s), h = half(ph * s);
+    return { x: half((VW - w) / 2), y: 0, w, h };
+  }
+  /* The scene pictures come in many sizes, so drawn as they are their pixels would all differ
+   * from Buddy's. Each is redrawn once onto the room's half-pixel grid (one picture pixel = one
+   * of Buddy's pixels): colours averaged into each cell, then snapped back to the picture's own
+   * palette so it stays flat pixel art. Kept per picture and size. */
+  const gridPics = new WeakMap();
+  function onGrid(img, w, h) {
+    w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+    let bySize = gridPics.get(img); if (!bySize) gridPics.set(img, bySize = new Map());
+    const key = w + 'x' + h;
+    if (bySize.has(key)) return bySize.get(key);
+    const src = document.createElement('canvas'); src.width = img.width; src.height = img.height;
+    const sg = src.getContext('2d'); sg.drawImage(img, 0, 0);
+    const sd = sg.getImageData(0, 0, img.width, img.height).data, count = new Map();
+    for (let i = 0; i < sd.length; i += 4) { const c = (sd[i] << 16) | (sd[i + 1] << 8) | sd[i + 2]; count.set(c, (count.get(c) || 0) + 1); }
+    const pal = [...count].sort((a, b) => b[1] - a[1]).slice(0, 64).map(([c]) => [c >> 16, (c >> 8) & 255, c & 255]);
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    const og = out.getContext('2d'); og.imageSmoothingEnabled = true; og.imageSmoothingQuality = 'high';
+    og.drawImage(img, 0, 0, w, h);
+    const od = og.getImageData(0, 0, w, h), d = od.data, near = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      const c = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+      let best = near.get(c);
+      if (!best) {
+        let bd = 1e9;
+        for (const q of pal) { const e = (q[0] - d[i]) ** 2 + (q[1] - d[i + 1]) ** 2 + (q[2] - d[i + 2]) ** 2; if (e < bd) { bd = e; best = q; } }
+        near.set(c, best);
+      }
+      d[i] = best[0]; d[i + 1] = best[1]; d[i + 2] = best[2]; d[i + 3] = 255;
+    }
+    og.putImageData(od, 0, 0);
+    bySize.set(key, out); return out;
   }
   // A spot in the tall picture (fx, fy = fractions of its width and height) in room coordinates,
   // so a scene's moving parts (an oven's fire) can sit on it; null when no tall picture is showing.
@@ -2796,10 +2830,10 @@ LU.Sprite = (function () {
       vctx.clearRect(0, 0, view.width, view.height);
       if (sky) vctx.drawImage(skyC, 0, 0, view.width, view.height);
       if (hdPic) {
-        const p = hdPic, pw = p.width, ph = p.height, k = SCALE * D;
+        const p = onGrid(hdPic, VW * SCALE, H * SCALE), pw = p.width, ph = p.height, k = SCALE * D;
         const x = sx * k, y = (sy - cam + TOP) * k, w = VW * k, h = H * k;   // the room's place on the page
         if (tallOn()) {                                        // phone: the tall picture, floor to ceiling
-          const r = tallRect(), tp = hdTall, ty = (r.y + sy - cam) * k, th = r.h * k;
+          const r = tallRect(), tp = onGrid(hdTall, r.w * SCALE, r.h * SCALE), ty = (r.y + sy - cam) * k, th = r.h * k;
           vctx.drawImage(tp, (r.x + sx) * k, ty, r.w * k, th);
           if (r.x > 0) {                                       // narrower than the room: stretch its edge columns over the sides
             const gw = Math.ceil(r.x * k) + 1;
