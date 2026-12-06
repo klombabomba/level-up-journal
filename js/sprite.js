@@ -581,6 +581,19 @@ LU.Sprite = (function () {
       ['shield', 'glasses', 'face', 'Y2K shield shades', 85, [1, 3]], ['oval', 'glasses', 'face', 'Tiny oval shades', 60, [1.5, 4]],
       ['rect', 'glasses', 'face', '90s slim shades', 65, [1, 4]],
     ].map(([id, slot, cat, name, price, at]) => ({ id: 't-' + id, art: 'wear-' + id, slot, cat, name, price, at, ...(slot === 'hat' ? { top: Math.ceil(-at[1]) } : {}) })),
+    // Tops (20x10 fine, on the body columns 2-21) and shorts (22x9) from the SpriteCook clothes sheet.
+    // color = the sleeve colour; sleeve = fine rows of the arm it covers (0: bare arms).
+    ...[
+      ['flame', 'Flame tee', 60, '#252423', 6], ['babytee', 'Y2K baby tee', 45, '#f1b8b9', 6], ['tiedye', 'Tie-dye tee', 50, '#ee6aac', 6],
+      ['rugby', 'Rugby polo', 65, '#2e7d32', 11], ['jersey', 'Number 23 jersey', 70, '#b10302', 0], ['varsity', 'Varsity jacket', 110, '#efe3c8', 11],
+      ['puffer', 'Puffer vest', 95, '#a7a8ac', 0], ['denimjkt', 'Denim jacket', 85, '#6b8eab', 11], ['hoodie', 'Cropped hoodie', 70, '#c0a6d4', 11],
+      ['mesh', 'Mesh tank', 40, '#2b2b2b', 0],
+    ].map(([id, name, price, color, sleeve]) => ({ id: 't-' + id, art: 'wear-' + id, slot: 'shirt', cat: 'tops', name, price, color, sleeve, at: [1, 0] })),
+    ...[
+      ['jorts', 'Baggy jorts', 50], ['camo', 'Camo cargo shorts', 55], ['track', 'Track shorts', 40], ['skirt', 'Pleated tennis skirt', 55],
+      ['bball', 'Basketball shorts', 45], ['parachute', 'Parachute shorts', 60], ['checker', 'Checkerboard shorts', 50],
+      ['cord', 'Corduroy shorts', 45], ['bike', 'Neon bike shorts', 40], ['sweat', 'Sweat shorts', 35],
+    ].map(([id, name, price]) => ({ id: 't-' + id, art: 'wear-' + id, slot: 'pants', cat: 'bottoms', name, price, at: [0.5, 4.5] })),
     // ---- Tops (torso offset) ----
     { id: 'tee', slot: 'shirt', cat: 'tops', name: 'Red tee', price: 0, w: 24, h: 10, color: '#e53935', sleeve: 6,
       map: { a: '#e53935', w: '#ffffff' }, shapes: [...SHIRT, NECK, ['e', 8, 4.5, 2.2, 2, 'w']] },
@@ -627,17 +640,39 @@ LU.Sprite = (function () {
       ['slippers', 'Fluffy slippers', 30, { 1: '#f8bbd0', 2: '#f48fb1', 3: '#ec407a', 4: '#fce4ec' }, { o: '=#ad1457', a: '=#f8bbd0', b: '=#f48fb1', c: '=#fce4ec', s: '=#ec407a' }],
       ['boots', 'Hiking boots', 60, { 1: '#8d6e63', 2: '#6d4c41', 3: '#3e2723', 4: '#ffb300' }, { o: '=#3e2723', a: '=#8d6e63', b: '=#6d4c41', c: '=#ffb300', s: '=#3e2723' }],
       ['goldkicks', 'Gold kicks', 120, { 1: '#ffca28', 2: '#ffa000', 3: '#fafafa', 4: '#fff8e1' }, { o: '=#8d5a00', a: '=#ffca28', b: '=#ffa000', c: '=#fff8e1', s: '=#fafafa' }],
+      // Trend drop colourways: 1 upper, 2 its shade, 3 sole, 4 collar/laces; the outline is the last value.
+      ...[
+        ['dadshoes', 'Chunky dad sneakers', 55, '#eceff1', '#b0bec5', '#90a4ae', '#1e88e5', '#37474f'],
+        ['clogs', 'Garden clogs', 40, '#7cb342', '#558b2f', '#33691e', '#aed581', '#1b3d0c'],
+        ['platform', 'Platform boots', 85, '#2b2b2b', '#151515', '#616161', '#9e9e9e', '#000000'],
+        ['terrace', 'Terrace trainers', 60, '#fafafa', '#e0e0e0', '#b07a4f', '#212121', '#3e2723'],
+        ['retro', 'Retro high-tops', 95, '#e53935', '#212121', '#fafafa', '#fafafa', '#3b0d0d'],
+        ['moon', 'Moon boots', 70, '#ce93d8', '#ab47bc', '#fafafa', '#f3e5f5', '#4a148c'],
+      ].map(([id, name, price, u, d, sole, lace, o]) => [id, name, price, { 1: u, 2: d, 3: sole, 4: lace },
+        { o: '=' + o, a: '=' + u, b: '=' + d, c: '=' + lace, s: '=' + sole }]),
     ].map(([id, name, price, shoe, map]) => ({ id, slot: 'shoes', cat: 'shoes', name, price, shoe, w: 14, h: 7, map,
       shapes: [['g', ['..oooo........', '.oaccaoo......', '.oaacaabboo...', 'oaaaaaaaaaaoo.', 'oaaaaaaaaaaaao', 'osssssssssssso', '.oooooooooooo.']]] })),
     // ---- Skin tones ----
     ...Object.keys(SKINS).map(id => ({ id, slot: 'skin', cat: 'skin', name: id[0].toUpperCase() + id.slice(1), price: { mint: 80, sky: 80 }[id] || 0 })),
   ];
+  /* Fitting: where an item sits can be moved in the animation editor's "Clothes fitting" card.
+   * js/wear-fix.js (LU.WEAR_FIX, shipped) and this computer's own fittings (localStorage) give
+   * { id: [x, y] }, used instead of the item's `at`. */
+  const WEAR_FIX_KEY = 'levelup.wearFix';
+  const localFix = () => { try { return JSON.parse(localStorage.getItem(WEAR_FIX_KEY) || '{}'); } catch (e) { return {}; } };
+  let WEAR_FIX = Object.assign({}, LU.WEAR_FIX || {}, localFix());
+  const atOf = it => WEAR_FIX[it.id] || it.at || [0, 0];
+  function setWearAt(id, at) {
+    const mine = localFix();
+    if (at) mine[id] = at; else delete mine[id];
+    localStorage.setItem(WEAR_FIX_KEY, JSON.stringify(mine));
+    WEAR_FIX = Object.assign({}, LU.WEAR_FIX || {}, mine);
+  }
+  addEventListener('storage', e => { if (e.key === WEAR_FIX_KEY) WEAR_FIX = Object.assign({}, LU.WEAR_FIX || {}, localFix()); });
   for (const it of ITEMS) if (it.shapes) {
-    const [dx, dy] = it.at || [0, 0];
-    it.draw = (c, x, y) => stamp(c, sprite('item:' + it.id, shapes(it.w, it.h, it.shapes), it.map), x + dx, y + dy);
+    it.draw = (c, x, y) => { const [dx, dy] = atOf(it); stamp(c, sprite('item:' + it.id, shapes(it.w, it.h, it.shapes), it.map), x + dx, y + dy); };
   } else if (it.art) {                                      // a picture item: nothing is drawn until it has loaded
-    const [dx, dy] = it.at || [0, 0];
-    it.draw = (c, x, y) => { const i = propReady(it.art); if (i) stamp(c, i, x + dx, y + dy); };
+    it.draw = (c, x, y) => { const [dx, dy] = atOf(it), i = propReady(it.art); if (i) stamp(c, i, x + dx, y + dy); };
   }
   const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 
@@ -773,7 +808,7 @@ LU.Sprite = (function () {
     drawFace(layerFor(ctx, 'face'), snap(hx), snap(hy) + 1, face, true);
     drawHeadWear(layerFor(ctx, 'hat & glasses'), snap(hx), snap(hy), !!rig.hat);
     const info = { tx, ty, hx, hy };
-    const hatTop = rig.hat ? 8 : worn('hat') ? worn('hat').top || 3 : 1;
+    const hatTop = rig.hat ? 8 : worn('hat') ? (WEAR_FIX[worn('hat').id] ? Math.max(1, Math.ceil(-atOf(worn('hat'))[1])) : worn('hat').top || 3) : 1;
     if (!headAt || hy < headAt.y) headAt = { x: hx, y: hy, over: hatTop };   // topmost head this frame
     if (rig.hat) rig.hat(layerFor(ctx, 'hat & glasses'), info);
     if (rig.mid) rig.mid(layerFor(ctx, 'held item'), info);   // props between body and arms (held objects)
@@ -2766,6 +2801,8 @@ LU.Sprite = (function () {
   }
 
   return {
+    wearAt: id => ITEM[id] ? atOf(ITEM[id]).slice() : null, defaultWearAt: id => ITEM[id] ? (ITEM[id].at || [0, 0]).slice() : null,
+    setWearAt, wearFixes: () => localFix(),
     artFrame, artParts, setOverride, overrides: () => JSON.parse(JSON.stringify(OVERRIDES)), localOverrides: () => { try { return JSON.parse(localStorage.getItem(OVERRIDE_KEY) || '{}'); } catch (e) { return {}; } },
     get SCENES() { return Object.keys(SCENES); }, extend, SIZE: { w: W * SCALE, h: H * SCALE, scale: SCALE }, ARM_ROTS: [0, 90, 180, 270], LEG_GRIDS: ['leg', 'legSquat'],
     init,

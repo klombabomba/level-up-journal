@@ -61,3 +61,35 @@ Every new prop has the old drawing as a fallback if its picture has not loaded.
   coquette bow, knit balaclava, cat-ear headset, wolf cut, space buns, mullet, bleached
   buzz cut, afro puff, Y2K shield shades, tiny oval shades, 90s slim shades.
 - Cost: the wolf cut's thin pink tips blend away at head size.
+
+### D4. Items must turn with Buddy's head (user feedback)
+- Buddy's head is in three-quarter view, turned to the screen's right; the first trend items
+  were flat front views. Re-rolled the 20 head items "three-quarter view turned right"
+  (glasses: near lens bigger; balaclava hole shifted right; mic on the right).
+- User: the inside of the bucket hat showed across his forehead, in front of his head.
+  Fixed in `scripts/fit-wear.py`: bucket, fisherman and frog hats get that band repainted
+  as the brim; the backwards trucker's strap hole and the balaclava's dark inner hood
+  become see-through so his head shows.
+
+### D5. Clothes: tops, bottoms, shoes (user request)
+- One 20-item SpriteCook sheet: 10 tops (torso panel, no sleeves) and 10 shorts. Rebuilt
+  to the body's exact boxes (tops 20x10, shorts 22x9 fine pixels); sleeves keep coming from
+  the arm rig, coloured per top.
+- Shoes recolour the feet of every leg pose, so new shoes are colourways in code, not art:
+  chunky dad sneakers, garden clogs, platform boots, terrace trainers, retro high-tops,
+  moon boots.
+
+### D6. Fitting in the animation editor (user request)
+- tools/animator.html has a "Clothes fitting" card: pick any hat, glasses, top, bottoms,
+  shoes; Buddy wears them in the editor; move an item in half pixels. Each move is saved on
+  this computer (the game updates at once); "Download wear-fix.js" writes the project file
+  `js/wear-fix.js` (LU.WEAR_FIX), which overrides an item's `at`.
+
+## Unfinished and blockers
+- Scene pictures for bowling, pool and range (council D1, option b) not made yet: the
+  user's clothes requests came first. 26 SpriteCook credits left.
+- The wolf cut's pink tips mostly blend away at head size.
+- The afro's dark inside still covers the top of his forehead (reads as its headband);
+  left for the user to judge in the fitting card.
+- The dev server (`node server.js`) caches files for 5 minutes and the app's service worker
+  caches everything: after regenerating art, restart the server and clear the worker.

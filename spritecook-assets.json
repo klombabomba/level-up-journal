@@ -648,5 +648,213 @@
   "asset_id": "a1abc72c-8a78-49e7-b4f6-cc318a6f176d",
   "sha12": "60f3de9d37e0",
   "label": "x-rect, cut from prop sheet trend20"
+ },
+ "props-trend20q": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "label": "prop sheet: q-bucket, q-trucker, q-cowboy, q-catbeanie, q-catheadset, q-wolfcut, q-buns, q-shield, q-oval, q-balaclava, q-bow, q-fisherman, q-frog, q-visor, q-halo, q-horns, q-mullet, q-buzz, q-afro, q-rect"
+ },
+ "prop-q-bucket": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "e96d4689c8fa",
+  "label": "q-bucket, cut from prop sheet trend20q"
+ },
+ "prop-q-trucker": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "2a703925e3ca",
+  "label": "q-trucker, cut from prop sheet trend20q"
+ },
+ "prop-q-cowboy": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "5c06ce7915af",
+  "label": "q-cowboy, cut from prop sheet trend20q"
+ },
+ "prop-q-catbeanie": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "6e9f7a08c3bc",
+  "label": "q-catbeanie, cut from prop sheet trend20q"
+ },
+ "prop-q-catheadset": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "7afc63300f55",
+  "label": "q-catheadset, cut from prop sheet trend20q"
+ },
+ "prop-q-wolfcut": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "5231c73c0140",
+  "label": "q-wolfcut, cut from prop sheet trend20q"
+ },
+ "prop-q-buns": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "4e59ea63d7ce",
+  "label": "q-buns, cut from prop sheet trend20q"
+ },
+ "prop-q-shield": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "6bba5344cd8b",
+  "label": "q-shield, cut from prop sheet trend20q"
+ },
+ "prop-q-oval": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "c344f5fe14f7",
+  "label": "q-oval, cut from prop sheet trend20q"
+ },
+ "prop-q-balaclava": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "0eca248995d0",
+  "label": "q-balaclava, cut from prop sheet trend20q"
+ },
+ "prop-q-bow": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "dca4f6c11dbf",
+  "label": "q-bow, cut from prop sheet trend20q"
+ },
+ "prop-q-fisherman": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "6b6de66b8049",
+  "label": "q-fisherman, cut from prop sheet trend20q"
+ },
+ "prop-q-frog": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "186a1c299284",
+  "label": "q-frog, cut from prop sheet trend20q"
+ },
+ "prop-q-visor": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "7db60f3693b6",
+  "label": "q-visor, cut from prop sheet trend20q"
+ },
+ "prop-q-halo": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "555d3cc0dc77",
+  "label": "q-halo, cut from prop sheet trend20q"
+ },
+ "prop-q-horns": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "29fe9dcb75a5",
+  "label": "q-horns, cut from prop sheet trend20q"
+ },
+ "prop-q-mullet": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "6fd4e1263bad",
+  "label": "q-mullet, cut from prop sheet trend20q"
+ },
+ "prop-q-buzz": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "8ea9ea518f21",
+  "label": "q-buzz, cut from prop sheet trend20q"
+ },
+ "prop-q-afro": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "c1e06ca5064c",
+  "label": "q-afro, cut from prop sheet trend20q"
+ },
+ "prop-q-rect": {
+  "asset_id": "5c1c2608-0aa6-4d30-842f-7b3c0ddbdcb8",
+  "sha12": "6100460cadef",
+  "label": "q-rect, cut from prop sheet trend20q"
+ },
+ "props-clothes20": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "label": "prop sheet: c-flame, c-babytee, c-tiedye, c-rugby, c-jersey, c-varsity, c-puffer, c-denimjkt, c-hoodie, c-mesh, c-jorts, c-camo, c-track, c-skirt, c-bball, c-parachute, c-checker, c-cord, c-bike, c-sweat"
+ },
+ "prop-c-flame": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "4a56b3c71853",
+  "label": "c-flame, cut from prop sheet clothes20"
+ },
+ "prop-c-babytee": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "efadcf943aed",
+  "label": "c-babytee, cut from prop sheet clothes20"
+ },
+ "prop-c-tiedye": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "54253977a518",
+  "label": "c-tiedye, cut from prop sheet clothes20"
+ },
+ "prop-c-rugby": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "877de8a8f5af",
+  "label": "c-rugby, cut from prop sheet clothes20"
+ },
+ "prop-c-jersey": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "9809e5bdda6b",
+  "label": "c-jersey, cut from prop sheet clothes20"
+ },
+ "prop-c-varsity": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "ac4271784a32",
+  "label": "c-varsity, cut from prop sheet clothes20"
+ },
+ "prop-c-puffer": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "cf2092ede6ee",
+  "label": "c-puffer, cut from prop sheet clothes20"
+ },
+ "prop-c-denimjkt": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "fb02a129da32",
+  "label": "c-denimjkt, cut from prop sheet clothes20"
+ },
+ "prop-c-hoodie": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "d8185b32eb88",
+  "label": "c-hoodie, cut from prop sheet clothes20"
+ },
+ "prop-c-mesh": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "52d7aef73b61",
+  "label": "c-mesh, cut from prop sheet clothes20"
+ },
+ "prop-c-jorts": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "028d1546b137",
+  "label": "c-jorts, cut from prop sheet clothes20"
+ },
+ "prop-c-camo": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "3a47c9f65110",
+  "label": "c-camo, cut from prop sheet clothes20"
+ },
+ "prop-c-track": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "50de240939df",
+  "label": "c-track, cut from prop sheet clothes20"
+ },
+ "prop-c-skirt": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "1e4f50e2becc",
+  "label": "c-skirt, cut from prop sheet clothes20"
+ },
+ "prop-c-bball": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "afee5d02d6b7",
+  "label": "c-bball, cut from prop sheet clothes20"
+ },
+ "prop-c-parachute": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "65f233387091",
+  "label": "c-parachute, cut from prop sheet clothes20"
+ },
+ "prop-c-checker": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "d592be2aa19f",
+  "label": "c-checker, cut from prop sheet clothes20"
+ },
+ "prop-c-cord": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "803793d6c775",
+  "label": "c-cord, cut from prop sheet clothes20"
+ },
+ "prop-c-bike": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "9b571ea62f22",
+  "label": "c-bike, cut from prop sheet clothes20"
+ },
+ "prop-c-sweat": {
+  "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
+  "sha12": "993f10a0a0ad",
+  "label": "c-sweat, cut from prop sheet clothes20"
  }
 }

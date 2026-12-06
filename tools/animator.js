@@ -31,6 +31,9 @@
   function gameOutfit() {
     try { const s = JSON.parse(localStorage.getItem(LU.CONFIG.STORAGE_KEY)); return (s && s.wardrobe && s.wardrobe.wear) || null; } catch (e) { return null; }
   }
+  // Clothes fitting: what Buddy wears in the editor (picked in the card), else his game outfit.
+  const fit = {};
+  const editorOutfit = () => Object.keys(fit).some(k => fit[k]) ? Object.assign({}, gameOutfit() || {}, fit) : gameOutfit();
 
   /* ---------- Data ---------- */
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -82,7 +85,7 @@
   function rendered(i) {
     if (!cache.has(i)) {
       const f = data.frames[i];
-      cache.set(i, S.artFrame(name, f.t, { patch: f.patch, night: view.night, outfit: view.clothes ? gameOutfit() : null }));
+      cache.set(i, S.artFrame(name, f.t, { patch: f.patch, night: view.night, outfit: view.clothes ? editorOutfit() : null }));
     }
     return cache.get(i);
   }
@@ -351,6 +354,57 @@ LU.ANIM_OVERRIDES = ${JSON.stringify(all, null, 1)};
     if (fn && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fn(); }
   });
   addEventListener('beforeunload', e => { if (JSON.stringify(data) !== savedJson() && isEdited()) e.preventDefault(); });
+
+  /* ---------- Clothes fitting ---------- */
+  const SLOTS = ['hat', 'glasses', 'shirt', 'pants', 'shoes'];
+  for (const slot of SLOTS) {
+    const sel = $('#wear-' + slot);
+    sel.innerHTML = '<option value="">(game outfit)</option>' + S.items().filter(i => i.slot === slot)
+      .map(i => `<option value="${i.id}">${i.name}${i.id.startsWith('t-') || ['dadshoes', 'clogs', 'platform', 'terrace', 'retro', 'moon'].includes(i.id) ? ' (new)' : ''}</option>`).join('');
+    sel.addEventListener('change', () => {
+      fit[slot] = sel.value || undefined;
+      if (slot !== 'shoes' && sel.value) $('#wearMove').value = slot;
+      if (!view.clothes) $('#clothes').click(); else { cache.clear(); renderTimeline(); draw(); }
+      fitPanel();
+    });
+  }
+  const movingId = () => { const slot = $('#wearMove').value, o = editorOutfit() || {}; return o[slot] || null; };
+  function fitPanel() {
+    const id = movingId(), at = id && S.wearAt(id);
+    $('#wx').value = at ? at[0] : ''; $('#wy').value = at ? at[1] : '';
+    $('#wx').disabled = $('#wy').disabled = !at;
+    const n = Object.keys(S.wearFixes()).length;
+    $('#wstatus').dataset.n = n;
+    $('#wreset').disabled = !(id && S.wearFixes()[id]);
+    $('#wdownload').textContent = `Download wear-fix.js (${n} fitted)`;
+  }
+  function moveWear(dx, dy, abs) {
+    const id = movingId(); if (!id) return;
+    const at = abs || S.wearAt(id).map((v, i) => Math.round((v + (i ? dy : dx)) * 2) / 2);
+    S.setWearAt(id, at); cache.clear(); renderTimeline(); draw(); fitPanel();
+  }
+  $('#wearMove').addEventListener('change', fitPanel);
+  for (const [b, dx, dy] of [['wl', -1, 0], ['wr', 1, 0], ['wu', 0, -1], ['wd', 0, 1]])
+    $('#' + b).addEventListener('click', e => moveWear(dx * (e.shiftKey ? 2 : 0.5), dy * (e.shiftKey ? 2 : 0.5)));
+  for (const k of ['wx', 'wy']) $('#' + k).addEventListener('change', () => moveWear(0, 0, [+$('#wx').value || 0, +$('#wy').value || 0]));
+  $('#wreset').addEventListener('click', () => { const id = movingId(); if (id) { S.setWearAt(id, null); cache.clear(); renderTimeline(); draw(); fitPanel(); } });
+  $('#wdownload').addEventListener('click', () => {
+    const all = Object.assign({}, LU.WEAR_FIX || {}, S.wearFixes());
+    const text = `/* Clothes fittings, made in the animation editor's "Clothes fitting" card (tools/animator.html,
+ * local only: run \`npm start\` and open http://localhost:5173/tools/animator.html).
+ * The card's "Download wear-fix.js" button writes this whole file.
+ * Format: { itemId: [x, y] } in game pixels from the head's (hats, hair, glasses) or the
+ * torso's (tops, bottoms) top-left; it replaces the item's own \`at\` in js/sprite.js. */
+window.LU = window.LU || {};
+LU.WEAR_FIX = ${JSON.stringify(all, null, 1)};
+`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+    a.download = 'wear-fix.js'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    alert(`Saved ${Object.keys(all).length} fitting(s) as wear-fix.js.\nPut it in the project's js folder (replace the old one), or just tell Claude it is done: the fittings are also saved on this computer.`);
+  });
+  fitPanel();
 
   load(S.POSES[0]);
 })();

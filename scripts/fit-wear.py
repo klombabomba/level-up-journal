@@ -13,11 +13,11 @@ from PIL import Image
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 SRC, OUT = os.path.join(ROOT, 'art', 'spritecook', 'props'), os.path.join(ROOT, 'art', 'spritecook', 'wear')
 # id: (source cut-out, target width in fine pixels)
-FIT = {'bucket': ('x-bucket', 38), 'trucker': ('x-trucker', 36), 'cowboy': ('x-cowboy', 46), 'catbeanie': ('x-catbeanie', 35),
-       'catheadset': ('x-catheadset', 40), 'wolfcut': ('x-wolfcut', 38), 'buns': ('x-buns', 40), 'shield': ('x-shield', 30),
-       'oval': ('x-oval', 28), 'balaclava': ('x-balaclava', 36), 'bow': ('x-bow', 20), 'fisherman': ('x-fisherman', 36),
-       'frog': ('x-frog', 38), 'visor': ('x-visor', 38), 'halo': ('x-halo', 34), 'horns': ('x-horns', 34),
-       'mullet': ('x-mullet', 38), 'buzz': ('x-buzz', 35), 'afro': ('x-afro', 46), 'rect': ('x-rect', 29)}
+FIT = {'bucket': ('q-bucket', 38), 'trucker': ('q-trucker', 36), 'cowboy': ('q-cowboy', 46), 'catbeanie': ('q-catbeanie', 35),
+       'catheadset': ('q-catheadset', 40), 'wolfcut': ('q-wolfcut', 38), 'buns': ('q-buns', 40), 'shield': ('q-shield', 30),
+       'oval': ('q-oval', 28), 'balaclava': ('q-balaclava', 36), 'bow': ('q-bow', 20), 'fisherman': ('q-fisherman', 36),
+       'frog': ('q-frog', 38), 'visor': ('q-visor', 38), 'halo': ('q-halo', 34), 'horns': ('q-horns', 34),
+       'mullet': ('q-mullet', 38), 'buzz': ('q-buzz', 35), 'afro': ('q-afro', 46), 'rect': ('q-rect', 29)}
 
 def palette(im):
     cols = {}
@@ -25,9 +25,9 @@ def palette(im):
         if a > 128: cols[(r, g, b)] = cols.get((r, g, b), 0) + 1
     return [c for c, n in sorted(cols.items(), key=lambda kv: -kv[1]) if n >= 2][:64]
 
-def fit(src, tw):
+def fit(src, tw, th=None):
     im = Image.open(os.path.join(SRC, src + '.png')).convert('RGBA')
-    th = max(1, round(im.height * tw / im.width))
+    th = th or max(1, round(im.height * tw / im.width))
     pal = palette(im)
     dark = min(pal, key=sum)
     # premultiplied area average, so transparent pixels do not darken the edges
@@ -48,6 +48,55 @@ def fit(src, tw):
     for x, y in edge: px[x, y] = dark + (255,)
     return out
 
+# Clothes: squashed to the body's exact box (tops 20x10 fine over the torso, shorts 22x9),
+# since they must line up with the arms and legs; the art is drawn a little taller than that.
+CLOTHES = {k: ('c-' + k, 20, 10) for k in ['flame', 'babytee', 'tiedye', 'rugby', 'jersey', 'varsity', 'puffer', 'denimjkt', 'hoodie', 'mesh']}
+CLOTHES.update({k: ('c-' + k, 22, 9) for k in ['jorts', 'camo', 'track', 'skirt', 'bball', 'parachute', 'checker', 'cord', 'bike', 'sweat']})
+
+# Brimmed hats show their dark inside (the back of the hat) through the opening; on Buddy that
+# band sat across his forehead, in front of his head. Repaint it in the brim's own colour, so
+# it reads as the top of the front brim and the inside stays hidden behind his head.
+HIDE_INSIDE = ['bucket', 'fisherman', 'frog']
+def hide_inside(o):
+    w, h = o.size; px = o.load(); y0 = int(h * 0.5)
+    dark = lambda c: c[3] and sum(c[:3]) < 200
+    cols = {}
+    for y in range(y0, h):
+        for x in range(w):
+            c = px[x, y]
+            if c[3] and not dark(c): cols[c] = cols.get(c, 0) + 1
+    brim = max(cols, key=cols.get)
+    shade = tuple(max(0, v - 28) for v in brim[:3]) + (255,)
+    for y in range(y0, h - 1):
+        for x in range(1, w - 1):
+            # inner dark pixels only: solid below and on both sides (the outline keeps its edge)
+            if dark(px[x, y]) and px[x, y + 1][3] and px[x - 1, y][3] and px[x + 1, y][3] and y + 2 < h:
+                px[x, y] = shade if dark(px[x, y - 1]) is False else brim
+    return o
+
+# Openings where his head should show through: the backwards cap's strap hole and the
+# balaclava's dark inner hood. The dark pixels there become see-through; a pixel that touches
+# the item's lit colour stays, as the opening's outline.
+OPEN_UP = {'trucker': (12, 14, 30, 22), 'balaclava': (8, 12, 30, 28)}   # x0, y0, x1, y1 to look in
+def open_up(o, box):
+    w, h = o.size; px = o.load(); x0, y0, x1, y1 = box
+    dark = lambda c: c[3] and sum(c[:3]) < 120
+    lit = lambda x, y: 0 <= x < w and 0 <= y < h and px[x, y][3] and not dark(px[x, y])
+    clear = [(x, y) for y in range(y0, y1) for x in range(x0, x1)
+             if dark(px[x, y]) and not any(lit(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
+    for x, y in clear: px[x, y] = (0, 0, 0, 0)
+    return o
+
 os.makedirs(OUT, exist_ok=True)
 for k, (src, tw) in FIT.items():
-    o = fit(src, tw); o.save(os.path.join(OUT, k + '.png')); print(k, o.size)
+    o = fit(src, tw)
+    if k in HIDE_INSIDE: o = hide_inside(o)
+    if k in OPEN_UP: o = open_up(o, OPEN_UP[k])
+    o.save(os.path.join(OUT, k + '.png')); print(k, o.size)
+for k, (src, tw, th) in CLOTHES.items():
+    o = fit(src, tw, th); o.save(os.path.join(OUT, k + '.png'))
+    cols = {}
+    for c in o.get_flattened_data():
+        if c[3] and sum(c[:3]) > 90: cols[c[:3]] = cols.get(c[:3], 0) + 1
+    main = max(cols, key=cols.get) if cols else (0, 0, 0)
+    print(k, o.size, 'main colour #%02x%02x%02x' % main)   # the sleeve colour for a top

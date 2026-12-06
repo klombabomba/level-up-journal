@@ -136,6 +136,25 @@
       <div class="row"><button id="tween" class="primary" title="Fill every frame between key poses (T)">Fill in-betweens</button></div>
       <p class="hint">Pose a few frames, mark them <b>◆ Key pose</b> (<kbd>K</kbd>), then fill: the frames between them move smoothly from one key to the next. Positions blend in half pixels; rotation, mirror, leg shape, hiding and the face switch halfway.</p>
     </div>
+    <div class="card" id="fitCard">
+      <h2>Clothes fitting</h2>
+      <div class="row"><label>Hat / hair <select id="wear-hat"></select></label></div>
+      <div class="row"><label>Glasses <select id="wear-glasses"></select></label></div>
+      <div class="row"><label>Top <select id="wear-shirt"></select></label></div>
+      <div class="row"><label>Bottoms <select id="wear-pants"></select></label></div>
+      <div class="row"><label>Shoes <select id="wear-shoes"></select></label></div>
+      <div class="row"><label>Move <select id="wearMove"><option value="hat">hat / hair</option><option value="glasses">glasses</option><option value="shirt">top</option><option value="pants">bottoms</option></select></label></div>
+      <div class="row">
+        <button id="wl" title="Left half a pixel">←</button><button id="wr" title="Right half a pixel">→</button>
+        <button id="wu" title="Up half a pixel">↑</button><button id="wd" title="Down half a pixel">↓</button>
+        <label>x <input id="wx" type="number" step="0.5"></label><label>y <input id="wy" type="number" step="0.5"></label>
+      </div>
+      <div class="row">
+        <button id="wreset">Reset item</button>
+        <button id="wdownload" title="All fittings as js/wear-fix.js, to put in the project">Download wear-fix.js</button>
+      </div>
+      <p class="hint" id="wstatus">Pick clothes: Buddy wears them here (the Clothes view turns on). Move one with the arrows (half a pixel; <kbd>Shift</kbd>+click = 2 pixels). Each move is saved on this computer and the game updates at once. Check it in a few animations, then download.</p>
+    </div>
   </aside>
   <section class="timeline" aria-label="Frames">
     <div class="frames" id="frames"></div>
@@ -143,6 +162,8 @@
 </main>
 <script src="../js/config.js"></script>
 <script src="../js/anim-overrides.js"></script>
+<script src="../js/prop-art.js"></script>
+<script src="../js/wear-fix.js"></script>
 <script src="../js/sprite.js"></script>
 <script src="../js/skills-pack.js"></script>
 <script src="art-export.js"></script>
