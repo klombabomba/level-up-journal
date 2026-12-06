@@ -54,7 +54,18 @@ LU.Store = (function () {
     cooking: ['bake', 'baked', 'baking'],
     leisure: ['gaming', 'video games', 'played games'],
   };
+  // Leisure and gaming always cost XP, in every journal (old ones too); TikTok counts as leisure.
+  const ALWAYS_BAD = ['leisure', 'gaming'], TIKTOK = ['tiktok', 'tiktoks', 'tik tok', 'tik toks'];
+  function alwaysBad(state) {
+    for (const t of state.topics) {
+      if (!ALWAYS_BAD.includes(t.id)) continue;
+      t.negative = true; t.tracked = false;
+      if (!(t.difficulty >= 1)) t.difficulty = 1;            // difficulty 0 would cost nothing
+      if (t.id === 'leisure' && Array.isArray(t.keywords)) for (const k of TIKTOK) if (!t.keywords.includes(k)) t.keywords.push(k);
+    }
+  }
   function upgrade(state) {
+    if (state && Array.isArray(state.topics)) alwaysBad(state);
     if (!state || (state.skillPack || 0) >= SKILL_PACK || !Array.isArray(state.topics)) return state;
     const ids = new Set(state.topics.map(t => t.id));
     const names = new Set(state.topics.map(t => String(t.name || '').trim().toLowerCase()));
@@ -74,6 +85,7 @@ LU.Store = (function () {
       t.keywords = t.keywords.filter(k => !moved.includes(k));
     }
     state.topics.push(...added);
+    alwaysBad(state);
     state.skillPack = SKILL_PACK;
     return state;
   }

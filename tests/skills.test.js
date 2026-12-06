@@ -145,3 +145,14 @@ test('upgrade: an old journal gets the new skills once', () => {
   delete full.skillPack;
   assert.equal(Store.upgrade(full).topics.length, 49 + 50);   // its own 49 + all 50 defaults
 });
+
+test('leisure (TikTok too) and gaming always cost XP, even in an old journal', () => {
+  const old = Store.fresh();
+  for (const t of old.topics) if (t.id === 'leisure' || t.id === 'gaming') { delete t.negative; t.difficulty = 0; t.keywords = t.keywords.filter(k => !/tik/.test(k)); }
+  const s = Store.upgrade(old);
+  for (const text of ['watched tik tok for 2 hours', 'I was on tiktok for 1 hour', 'played video games for 2 hours']) {
+    const res = Game.addEntry(s, text, LU.Parser.parse(text, s.topics));
+    assert.ok(res.entry.activities.length, text);
+    for (const a of res.entry.activities) assert.ok(a.xp < 0, `${text}: ${a.topicId} ${a.xp}`);
+  }
+});

@@ -187,7 +187,7 @@
         <td><select data-f="difficulty" aria-label="Difficulty">${opts(6, 0, t.difficulty)}</select></td>
         <td><select data-f="feel" aria-label="How hard for me">${opts(5, 1, t.feel)}</select></td>
         <td><select data-f="pose" aria-label="Pose">${LU.Sprite.POSES.map(p => `<option value="${p}" ${p === LU.Sprite.resolve(t.pose) ? 'selected' : ''}>${LU.Sprite.label(p)}</option>`).join('')}</select></td>
-        <td><input type="checkbox" data-f="negative" ${t.negative ? 'checked' : ''} aria-label="Bad habit: takes XP away"></td>
+        <td><input type="checkbox" data-f="negative" ${t.negative ? 'checked' : ''} ${['leisure', 'gaming'].includes(t.id) ? 'disabled title="Always a bad habit"' : ''} aria-label="Bad habit: takes XP away"></td>
         <td><button class="link danger" data-del="${i}" aria-label="Delete">✕</button></td>
       </tr>`).join('');
     // How many skills there are (there is no limit).
