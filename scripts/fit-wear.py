@@ -50,8 +50,12 @@ def fit(src, tw, th=None):
 
 # Clothes: squashed to the body's exact box (tops 20x10 fine over the torso, shorts 22x9),
 # since they must line up with the arms and legs; the art is drawn a little taller than that.
-CLOTHES = {k: ('c-' + k, 20, 10) for k in ['flame', 'babytee', 'tiedye', 'rugby', 'jersey', 'varsity', 'puffer', 'denimjkt', 'hoodie', 'mesh']}
-CLOTHES.update({k: ('c-' + k, 22, 9) for k in ['jorts', 'camo', 'track', 'skirt', 'bball', 'parachute', 'checker', 'cord', 'bike', 'sweat']})
+CLOTHES = {k: ('c-' + k, 20, 10) for k in ['flame', 'babytee', 'tiedye', 'rugby', 'jersey', 'varsity', 'puffer', 'denimjkt', 'hoodie', 'mesh',
+                                        'blokecore', 'argyle', 'flannel', 'windbreaker', 'smiley', 'crochet', 'startee', 'utility', 'moto', 'cardigan',
+                                        'bolt', 'panda', 'limetank', 'split', 'moon', 'heart', 'sailor', 'flower', 'hazard', 'rainbow']}
+CLOTHES.update({k: ('c-' + k, 22, 9) for k in ['jorts', 'camo', 'track', 'skirt', 'bball', 'parachute', 'checker', 'cord', 'bike', 'sweat',
+                                        'floral', 'plaid', 'miniskirt', 'cargo', 'runner', 'linen', 'flameswim', 'nylon', 'leopard', 'utilshort',
+                                        'swim', 'cherry', 'skyjorts', 'lilac', 'bee', 'pinkcheck', 'camoskirt', 'starshort', 'tennis', 'tartan']})
 
 # Brimmed hats show their dark inside (the back of the hat) through the opening; on Buddy that
 # band sat across his forehead, in front of his head. Repaint it in the brim's own colour, so

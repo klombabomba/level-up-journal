@@ -85,9 +85,44 @@ Every new prop has the old drawing as a fallback if its picture has not loaded.
   this computer (the game updates at once); "Download wear-fix.js" writes the project file
   `js/wear-fix.js` (LU.WEAR_FIX), which overrides an item's `at`.
 
+### D7. Order of the remaining work (council, 3 cheap agents)
+- Question: in what order to do (A) scene pictures for bowling, pool and range, (B) a SpriteCook
+  animation test on one prop, (C) checking one finished scene in the game first, (D) spending
+  the leftover credits on 20-item sheets.
+- All three: C first (catch fit problems before more art), then A, B, D. The critic added that
+  the tall (phone) picture needs its own anchor points, not the wide ones scaled.
+- Done that way. Bowling pins and the ball's end point follow the picture's lane end in both
+  wide and tall mode (`K.tallAt`).
+
+### D8. New rule: Buddy can move away from the middle (user)
+- Bowling: Buddy now stands left of the lane (`STAND_X - 10`) so the pins and the rolling ball
+  stay in view; before, his head covered the lane end.
+- Piano: he sits on a tall stool at the keyboard of the SpriteCook piano.
+- Climbing: coloured holds drawn under his hands and feet, so he grips something.
+
+### D9. SpriteCook animation (option f)
+- Tried on the heavy bag. The source had to be padded to 1:2 (SpriteCook needs 1:2 to 2:1),
+  then the job was refused: an animation costs 20 credits and 14 were left.
+- Chosen: keep the code swing (already matches the punches); spend credits on clothes instead.
+
+### D10. Two more 20-item clothes sheets
+- Sheet 2: blokecore football shirt, argyle vest, flannel, windbreaker, smiley tee, utility vest,
+  racing jacket, cardigan; floral, plaid, denim mini, cargo, running, linen, flame swim, nylon,
+  leopard, black utility. Crochet vest and star tee are not shipped: their pattern disappears
+  at 20x10 and they read as plain black.
+- Sheet 3 asked for big bold shapes so they stay readable when small: lightning, panda, lime
+  stripe, split colour, moon, heart, sailor, flower, hazard, rainbow; orange swim, cherry gym,
+  sky denim, lilac pleats, bumblebee, pink check, camo, star, tennis, tartan. All 20 read well.
+- Kept 10 credits in reserve (council D1).
+
+### Scene pictures (option b)
+- Bowling, pool and range now have wide and tall SpriteCook pictures. Pool came back on a coarse
+  grid twice (46x26, 49x87); rebuilt from the raw image with `scripts/save-spritecook-raw.py`.
+- Pool and range draw their front details (lane ropes, flags, target) over the picture.
+
 ## Unfinished and blockers
-- Scene pictures for bowling, pool and range (council D1, option b) not made yet: the
-  user's clothes requests came first. 26 SpriteCook credits left.
+- 10 SpriteCook credits left (reserve). A prop animation needs 20.
+- The user's own clothes fittings: waiting for their `js/wear-fix.js` from the fitting card.
 - The wolf cut's pink tips mostly blend away at head size.
 - The afro's dark inside still covers the top of his forehead (reads as its headband);
   left for the user to judge in the fitting card.
