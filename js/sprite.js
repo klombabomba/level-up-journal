@@ -15,14 +15,13 @@
  *
  * The scene is 80x56 logical pixels, scaled up with CSS
  * (image-rendering: pixelated) so every pixel stays crisp. The canvas
- * itself is SCALE (4) times larger. Scenes and props draw in logical and
- * half pixels (GRID = 2, HALF); Buddy's body parts and face draw at the
- * full canvas resolution, quarter-size pixels, for smoother curves and
- * more detail (a nose, fingers, soft shading).
+ * itself is SCALE times larger: scenes and props still draw in logical
+ * pixels, but the character's body parts and face draw at the finer
+ * resolution (half-size pixels), for smoother curves and more detail.
  * ===================================================================== */
 LU.Sprite = (function () {
   const W = 80, H = 56, FLOOR = 46;
-  const SCALE = 4, GRID = 2, HALF = 1 / GRID, QUARTER = 1 / SCALE;   // canvas pixels per game pixel; the half-pixel grid
+  const SCALE = 2, HALF = 1 / SCALE;
   // Home shows a little more than the room: SIDE extra columns of wall and floor on each side.
   // Room coordinates stay 0..W; backgrounds paint from X0 to X1 (VW wide), and Buddy's walls are X0 / X1.
   const SIDE = 8, VW = W + 2 * SIDE, X0 = -SIDE, X1 = W + SIDE;
@@ -158,40 +157,6 @@ LU.Sprite = (function () {
   ];
   FINE.leg = ['OSSSSSsO..', 'OSSSSSsO..', 'OSSSSSsO..', 'OSSSSSsO..', 'OSSSSSSsO.', 'OsSSSSSsO.', 'OOsSSSSSsO', 'OOOsssssOO', '.OOOOOOOO.'];
 
-  /* ---------- Quarter-pixel body parts (4x resolution) ----------
-   * Each fine grid gets one more Scale2x pass (rounder curves), its outline thinned to one
-   * quarter pixel, a soft mid shade between the skin and its shadow, and a lit rim between the
-   * skin and its light. Built on first use, so the sleeve and shoe variants follow too. */
-  PAL.q = '#e69a4e';                                       // skin, between S and its shadow s
-  PAL.p = '#ffc788';                                       // skin, between S and its light H
-  const QFINE = {};
-  function quarter(rows) {
-    const g = upscale(rows), h = g.length, w = g[0].length;
-    const at = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : g[y][x]);
-    let out = g.map((r, y) => r.map((c, x) => {
-      if (c !== 'O' && c !== 'Z') return c;                // outline (skin, or a sleeve's hem)
-      const n = [at(x, y - 1), at(x + 1, y), at(x, y + 1), at(x - 1, y)];
-      if (n.includes('.')) return c;
-      return n.find(k => k !== 'O' && k !== 'Z') || c;
-    }));
-    const o = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : out[y][x]);
-    out = out.map((r, y) => r.map((c, x) => {
-      if (c !== 'S') return c;
-      if (o(x + 1, y) === 's' || o(x, y + 1) === 's') return 'q';
-      if (o(x - 1, y) === 'H' || o(x, y - 1) === 'H' || o(x - 1, y) === 'h') return 'p';
-      return c;
-    }));
-    return out.map(r => r.join(''));
-  }
-  // Hands: two creases split the fingers (quarter rows 24-28 of the arm, left side; the right arm
-  // is the same grid flipped).
-  function fingers(rows) {
-    const g = rows.map(r => r.split(''));
-    for (let y = 24; y <= 28 && y < g.length; y++) for (const x of [5, 9]) if (/[Ssq]/.test(g[y][x])) g[y][x] = 'M';
-    return g.map(r => r.join(''));
-  }
-  const quarterOf = name => QFINE[name] || (QFINE[name] = /^arm/.test(name) ? fingers(quarter(FINE[name])) : quarter(FINE[name]));
-
   // Sleeved arms: the top n fine rows take the shirt's colours (PAL X/x/Y/Z), with a hem below.
   for (const n of [6, 11]) FINE['arm' + n] = FINE.arm.map((r, y) => (y < n ? r.replace(/O/g, 'Z').replace(/L/g, 'Y').replace(/[SH]/g, 'X').replace(/[sh]/g, 'x') : y === n ? r.replace(/[SHLsh]/g, 'Z') : r));
 
@@ -207,9 +172,7 @@ LU.Sprite = (function () {
   const EYES_OPEN = [[5, 4, 4, 3, 'W'], [11, 4, 3, 3, 'W']];
   // Half-pixel nose, below the eyes (rows 4-6) and above the mouth (row 9+):
   // a shadow down the right side of the bridge, a rounded tip, one nostril.
-  // In quarter pixels: a lit bridge, its shadow, a rounded tip and a nostril.
-  const NOSE = [[10.75, 6.75, 0.25, 1.25, 'p'], [11, 6.75, 0.5, 1.25, 's'], [10.25, 8, 1.25, 0.25, 's'], [10, 8.25, 1.5, 0.25, 's'],
-    [10.25, 8.5, 0.75, 0.25, 'M'], [10.5, 7.75, 0.5, 0.25, 'p']];
+  const NOSE = [[11, 7, 0.5, 1, 's'], [10, 8, 1.5, 0.5, 's'], [10, 8.5, 1, 0.5, 'M']];
   const BROWS = [[5, 2, 4, 1, 'O'], [11, 2, 4, 1, 'O']];
   const FACES = {
     neutral: [...BROWS, ...EYES_OPEN, [7, 4, 2, 2, 'K'], [12, 4, 2, 2, 'K'], ...NOSE, [7, 10, 5, 1, 'M'], [8, 10, 3, 1, 'm']],
@@ -237,11 +200,11 @@ LU.Sprite = (function () {
   const BLINK = [[5, 2, 4, 1, 'O'], [11, 2, 4, 1, 'O'], [5, 5, 4, 1, 'O'], [11, 5, 3, 1, 'O']];
 
   /* ---------- Drawing helpers ---------- */
-  const cache = {}, partArt = new Map();
+  const cache = {};
   function transformed(name, rot = 0, flip = false, fine = false) {
     const key = name + rot + flip + fine;
     if (cache[key]) return cache[key];
-    let g = (fine === 'q' ? quarterOf(name) : (fine ? FINE : PARTS)[name]).map(r => r.split(''));
+    let g = (fine ? FINE : PARTS)[name].map(r => r.split(''));
     if (flip) g = g.map(r => r.slice().reverse());
     for (let i = 0; i < ((rot / 90) % 4 + 4) % 4; i++) {           // rotate 90° clockwise
       const h = g.length, w = g[0].length, n = [];
@@ -251,25 +214,17 @@ LU.Sprite = (function () {
     return (cache[key] = g);
   }
   // Positions snap to the half-pixel grid (the canvas's real pixels), so moving things glide in smaller steps.
-  const snap = v => Math.round(v * GRID) / GRID;
+  const snap = v => Math.round(v * SCALE) / SCALE;
   function rect(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(snap(x), snap(y), w, h); }
   // Unrounded rectangle, for half pixels.
   function fine(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
   function blit(ctx, name, x, y, o = {}) {
-    if (FINE[name] && !o.color) {                         // body parts: the quarter-pixel grid, painted once per colour set
-      const g = transformed(name, o.rot || 0, !!o.flip, 'q');
-      const used = g.used || (g.used = [...new Set(g.flat())].filter(c => c !== '.'));
-      const key = name + '|' + (o.rot || 0) + (o.flip ? 'f' : '') + '|' + used.map(c => PAL[c] || c).join();
-      let img = partArt.get(key);
-      if (!img) {
-        img = Object.assign(document.createElement('canvas'), { width: g[0].length, height: g.length });
-        const q = img.getContext('2d');
-        for (let j = 0; j < g.length; j++) for (let i = 0; i < g[j].length; i++)
-          if (g[j][i] !== '.') { q.fillStyle = PAL[g[j][i]] || g[j][i]; q.fillRect(i, j, 1, 1); }
-        partArt.set(key, img);
+    if (FINE[name] && !o.color) {                         // body parts: draw the fine grid
+      const g = transformed(name, o.rot || 0, !!o.flip, true), x0 = snap(x), y0 = snap(y);
+      for (let j = 0; j < g.length; j++) for (let i = 0; i < g[j].length; i++) {
+        const c = g[j][i];
+        if (c !== '.') fine(ctx, x0 + i * HALF, y0 + j * HALF, HALF, HALF, PAL[c] || c);
       }
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, snap(x), snap(y), img.width * QUARTER, img.height * QUARTER);
       return;
     }
     const g = transformed(name, o.rot || 0, !!o.flip);
@@ -285,7 +240,7 @@ LU.Sprite = (function () {
   // Each step paints two half pixels across the line, keeping it one logical pixel thick
   // without overlaps (translucent lines stay even).
   function line(ctx, x0, y0, x1, y1, color) {
-    x0 = Math.round(x0 * GRID); y0 = Math.round(y0 * GRID); x1 = Math.round(x1 * GRID); y1 = Math.round(y1 * GRID);
+    x0 = Math.round(x0 * SCALE); y0 = Math.round(y0 * SCALE); x1 = Math.round(x1 * SCALE); y1 = Math.round(y1 * SCALE);
     const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     const flat = dx >= -dy;
     let err = dx + dy;
@@ -300,10 +255,10 @@ LU.Sprite = (function () {
   }
   // A one-pixel ring traced in half pixels; each half pixel is painted once.
   function ring(ctx, cx, cy, r, color) {
-    const seen = new Set(), n = Math.max(24, Math.ceil(r * GRID * 7));
+    const seen = new Set(), n = Math.max(24, Math.ceil(r * SCALE * 7));
     ctx.fillStyle = color;
     for (let a = 0; a < n; a++) {
-      const x = Math.round((cx + Math.cos(a / n * Math.PI * 2) * r) * GRID), y = Math.round((cy + Math.sin(a / n * Math.PI * 2) * r) * GRID);
+      const x = Math.round((cx + Math.cos(a / n * Math.PI * 2) * r) * SCALE), y = Math.round((cy + Math.sin(a / n * Math.PI * 2) * r) * SCALE);
       for (const [px, py] of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]]) {
         const k = px * 4096 + py; if (seen.has(k)) continue; seen.add(k);
         ctx.fillRect(px * HALF, py * HALF, HALF, HALF);
@@ -319,18 +274,18 @@ LU.Sprite = (function () {
     const key = [x, y, w, h, color, density, seed].join();
     let c = speckles[key];
     if (!c) {
-      c = speckles[key] = Object.assign(document.createElement('canvas'), { width: w * GRID, height: h * GRID });
+      c = speckles[key] = Object.assign(document.createElement('canvas'), { width: w * SCALE, height: h * SCALE });
       const g = c.getContext('2d'); g.fillStyle = color;
       for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++)
-        if (noise2(i + x * GRID + seed, j + y * GRID) < density) g.fillRect(i, j, 1, 1);
+        if (noise2(i + x * SCALE + seed, j + y * SCALE) < density) g.fillRect(i, j, 1, 1);
     }
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(c, x, y, w, h);
   }
   // Soft vertical shade: a band that fades from `color` over `h` logical pixels.
   function fade(ctx, x, y, w, h, color, alpha, up = false) {
-    for (let j = 0; j < h * GRID; j++) {
-      const a = alpha * (1 - j / (h * GRID));
+    for (let j = 0; j < h * SCALE; j++) {
+      const a = alpha * (1 - j / (h * SCALE));
       ctx.fillStyle = color.replace('A', a.toFixed(3));
       ctx.fillRect(x, up ? y + h - (j + 1) * HALF : y + j * HALF, w, HALF);
     }
@@ -348,28 +303,14 @@ LU.Sprite = (function () {
 
   // Face rectangles at (hx, hy). Pupils get a brown iris ring and a white glint in half pixels.
   // exact: hx, hy are already on the half-pixel grid (the head moves in half pixels).
-  // Quarter pixels (Q) add the small things: a shaded lid over each eye, a second glint, rounded
-  // pupils, cheeks with soft corners.
   function drawFace(ctx, hx, hy, rects, exact) {
     if (!exact) { hx = Math.round(hx); hy = Math.round(hy); }
-    const Q = QUARTER;
     for (const [x, y, w, h, c] of rects) {
-      const X = hx + x, Y = hy + y;
-      if (c === 'K' && w >= 2 && h >= 2) {                // pupil: brown iris, round dark centre, two glints
-        fine(ctx, X + Q, Y, w - 2 * Q, h, PAL.D); fine(ctx, X, Y + Q, w, h - 2 * Q, PAL.D);
-        fine(ctx, X + HALF, Y + HALF, w - 2 * HALF, h - 2 * HALF, PAL.K);
-        fine(ctx, X + HALF, Y + HALF, HALF, HALF, PAL.W);
-        fine(ctx, X + w - HALF - Q, Y + h - HALF - Q, Q, Q, 'rgba(255,255,255,.75)');
-      } else if (c === 'W' && w >= 3 && h >= 2) {         // eye white: rounded, a lid shadow along the top
-        fine(ctx, X + Q, Y, w - 2 * Q, h, PAL.W); fine(ctx, X, Y + Q, w, h - 2 * Q, PAL.W);
-        fine(ctx, X + Q, Y, w - 2 * Q, Q, PAL.d);
-      } else if ((c === 'M' || c === 'm' || c === 'O') && w >= 2) {   // mouth and brows: rounded ends
-        fine(ctx, X + Q, Y, w - 2 * Q, h, PAL[c]); fine(ctx, X, Y + Q, w, h - 2 * Q, PAL[c]);
-      } else if (c === 'P') {                             // cheek: soft corners
-        ctx.globalAlpha = 0.85;
-        fine(ctx, X + Q, Y, w - 2 * Q, h, PAL.P); fine(ctx, X, Y + Q, w, h - 2 * Q, PAL.P);
-        ctx.globalAlpha = 1;
-      } else fine(ctx, X, Y, w, h, PAL[c]);
+      if (c === 'K' && w >= 2 && h >= 2) {
+        fine(ctx, hx + x, hy + y, w, h, PAL.D);
+        fine(ctx, hx + x + HALF, hy + y + HALF, w - 2 * HALF, h - 2 * HALF, PAL.K);
+        fine(ctx, hx + x + HALF, hy + y + HALF, HALF, HALF, PAL.W);
+      } else fine(ctx, hx + x, hy + y, w, h, PAL[c]);
     }
   }
 
@@ -2924,7 +2865,7 @@ LU.Sprite = (function () {
     const keep = outfit; setOutfit(null);
     const out = [];
     for (const name of Object.keys(FINE)) {
-      const g = FINE[name], [c, x] = artCanvas(g[0].length * SCALE * HALF, g.length * SCALE * HALF);
+      const g = FINE[name], [c, x] = artCanvas(g[0].length, g.length);
       blit(x, name, 0, 0); out.push({ kind: 'part', name, canvas: c });
     }
     for (const name of ['dumbbell', 'guitar', 'z', 'note', 'bulb']) {

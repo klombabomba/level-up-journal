@@ -200,7 +200,7 @@
   stage.addEventListener('pointermove', e => {
     if (!drag) return;
     const [x, y] = toPx(e);
-    const nx = drag.ox + Math.round((x - drag.x) / SCALE * 2) / 2, ny = drag.oy + Math.round((y - drag.y) / SCALE * 2) / 2;   // half-pixel steps
+    const nx = drag.ox + Math.round((x - drag.x)) / SCALE, ny = drag.oy + Math.round((y - drag.y)) / SCALE;
     const p = frame().patch[sel] || {};
     if (nx === (p.x || 0) && ny === (p.y || 0)) return;
     if (!drag.moved) { undo.push(JSON.stringify(data)); redo = []; drag.moved = true; }
