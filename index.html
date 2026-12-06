@@ -128,14 +128,6 @@
           </div>
         </div>
 
-        <section class="skills" aria-labelledby="skillsTitle">
-          <div class="section-title">
-            <span id="skillsTitle">Skills</span>
-            <button class="link section-link" id="manageTopics">edit skills</button>
-            <span class="muted skills-count" id="skillsCount" aria-live="polite"></span>
-          </div>
-          <ul class="skill-scroller" id="topicList" tabindex="0" aria-label="Skills. Scroll to see more."></ul>
-        </section>
       </section>
 
       <!-- ============ Map: your journey ============ -->
@@ -188,6 +180,28 @@
       </button>
     </div>
     <ul class="gallery-grid" id="galleryGrid"></ul>
+  </div>
+
+  <!-- ============ Profile: tap the avatar or the level bar. Only skills you have done show. ============ -->
+  <div class="gallery profile" id="profile" role="dialog" aria-modal="true" aria-labelledby="profileTitle" hidden>
+    <div class="gallery-top">
+      <div>
+        <h2 id="profileTitle">Buddy</h2>
+        <div class="profile-level"><span class="lv-label">LEVEL</span> <span id="profileLv">1</span> <span class="muted" id="profileXp"></span></div>
+        <div class="bar"><div class="bar-fill" id="profileFill"></div></div>
+      </div>
+      <button class="ward-close gallery-close" id="closeProfile" aria-label="Close profile">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v1h1v1h1v1h2V4h1V3h1V2h3v3h-1v1h-1v1h-1v2h1v1h1v1h1v3h-3v-1h-1v-1h-1v-1H7v1H6v1H5v1H2v-3h1v-1h1V9h1V7H4V6H3V5H2z"/></svg>
+      </button>
+    </div>
+    <section class="skills" aria-labelledby="skillsTitle">
+      <div class="section-title">
+        <span id="skillsTitle">Skills</span>
+        <button class="link section-link" id="manageTopics">edit skills</button>
+        <span class="muted skills-count" id="skillsCount" aria-live="polite"></span>
+      </div>
+      <ul class="skill-scroller" id="topicList" tabindex="0" aria-label="Your skills. Scroll to see more."></ul>
+    </section>
   </div>
 
   <!-- ============ Wardrobe: dress Buddy up with clothes bought with coins ============ -->

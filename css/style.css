@@ -113,7 +113,9 @@ code { font-family: var(--body); background: #f3e3c6; padding: 0 4px; }
   object-fit: cover; object-position: center bottom;
   image-rendering: pixelated; image-rendering: crisp-edges;
 }
-body.home .app { position: relative; min-height: 100svh; }
+body.home .app { position: relative; min-height: calc(100svh - var(--nav-h) - env(safe-area-inset-bottom)); }
+/* Home is one screen (the skills live in the profile now): no scrolling, so the nav stays put. */
+body.home { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); min-height: 0; }
 /* The room's floor continues down behind the diary and the rest of Home (image set by app.js). */
 body.home .app::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -300,6 +302,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   flex: 1; overflow-y: auto; margin: 0; padding: 10px; list-style: none;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-content: start;
 }
+/* Profile: same skill cards as before, as one long list. */
+.profile .gallery-top > div { flex: 1; min-width: 0; }
+.profile-level { font-family: var(--pixel); font-size: 10px; margin-top: 6px; }
+.profile-level .muted { color: #f3dcc0; }
+.profile .bar { height: 12px; margin-top: 6px; }
+.profile .skills { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 10px; }
+.profile .skill-scroller { flex: 1; height: auto; scroll-snap-type: none; }
 .gallery-grid li { background: var(--paper); border: 3px solid var(--brown); box-shadow: 3px 3px 0 var(--brown); }
 .gallery-grid canvas { display: block; width: 100%; aspect-ratio: 80 / 56; image-rendering: pixelated; image-rendering: crisp-edges; }
 .gallery-grid span { display: block; padding: 6px 8px; font-family: var(--pixel); font-size: 10px; line-height: 1.4; color: var(--ink); }

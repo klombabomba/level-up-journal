@@ -103,7 +103,9 @@
   }
 
   function renderTopics() {
-    const shown = state.topics.filter(t => !t.negative).sort((a, b) => (state.topicXp[b.id] || 0) - (state.topicXp[a.id] || 0));
+    // Only skills you have done: some XP, or named in an entry.
+    const done = new Set(state.entries.flatMap(e => (e.activities || []).map(a => a.topicId)));
+    const shown = state.topics.filter(t => !t.negative && ((state.topicXp[t.id] || 0) > 0 || done.has(t.id))).sort((a, b) => (state.topicXp[b.id] || 0) - (state.topicXp[a.id] || 0));
     const recent = new Set(lastResult ? lastResult.entry.activities.map(a => a.topicId) : []);
     $('#topicList').innerHTML = shown.map((t) => {
       const L = G.topicLevel(state, t.id);
@@ -115,7 +117,7 @@
         <div class="bar small"><div class="bar-fill" style="width:${(L.progress * 100).toFixed(1)}%;background:${color}"></div></div>
         <span class="t-xp">${L.into}/${L.need}</span>
       </li>`;
-    }).join('') || '<li class="muted">No skills yet. Add one in the XP table.</li>';
+    }).join('') || '<li class="muted">No skills yet. Write an entry and the skills you did show up here.</li>';
     // Bring the skill you just trained into the one-row window.
     const ul = $('#topicList'), hit = ul.querySelector('li.flash');
     if (hit) ul.scrollTop = hit.offsetTop;
@@ -566,17 +568,34 @@
   };
   if ('ResizeObserver' in window) new ResizeObserver(setDiaryH).observe(diary); else setDiaryH();
   document.body.classList.add('home');
-  // Tap the avatar or the level box to show / hide the character's name.
-  for (const el of hud.querySelectorAll('.avatar, .hud-level')) {
-    el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-expanded', 'false');
-    if (el.classList.contains('avatar')) el.setAttribute('alt', 'Show name');
-    const toggle = () => {
-      const on = hud.classList.toggle('show-name');
-      hud.querySelectorAll('.avatar, .hud-level').forEach(b => b.setAttribute('aria-expanded', String(on)));
-    };
-    el.addEventListener('click', toggle);
-    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  // Tap the avatar or the level box to open the profile: name, level and the skills you have done.
+  const profilePane = $('#profile');
+  let profileOpener = null;
+  function openProfile() {
+    closeSettings(); closeWardrobe(); closeGallery();
+    $('#profileTitle').textContent = state.name;
+    $('#profileLv').textContent = $('#lvNum').textContent;
+    $('#profileXp').textContent = $('#xpText').textContent;
+    $('#profileFill').style.width = $('#xpFill').style.width;
+    profileOpener = document.activeElement;
+    profilePane.hidden = false;
+    hud.querySelectorAll('.avatar, .hud-level').forEach(b => b.setAttribute('aria-expanded', 'true'));
+    renderTopics();
+    $('#closeProfile').focus();
   }
+  function closeProfile() {
+    if (profilePane.hidden) return;
+    profilePane.hidden = true;
+    hud.querySelectorAll('.avatar, .hud-level').forEach(b => b.setAttribute('aria-expanded', 'false'));
+    if (profileOpener) profileOpener.focus();
+  }
+  for (const el of hud.querySelectorAll('.avatar, .hud-level')) {
+    el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-expanded', 'false'); el.setAttribute('aria-haspopup', 'dialog');
+    if (el.classList.contains('avatar')) el.setAttribute('alt', 'Profile');
+    el.addEventListener('click', openProfile);
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProfile(); } });
+  }
+  $('#closeProfile').addEventListener('click', closeProfile);
 
   function showView(name) {
     view = VIEWS.includes(name) ? name : 'home';
@@ -595,7 +614,7 @@
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
     showView(b.classList.contains('icon-btn') && b.dataset.view === view ? 'home' : b.dataset.view);
   }));
-  $('#manageTopics').addEventListener('click', () => showView('table'));
+  $('#manageTopics').addEventListener('click', () => { closeProfile(); showView('table'); });
   $('#topicList').addEventListener('scroll', () => { requestAnimationFrame(() => { updateSkillsCount(); drawSkillPics(false); }); }, { passive: true });
   tickSkillPics();
 
@@ -724,9 +743,10 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     if (!setOverlay.hidden) { closeSettings(); return true; }
     if (!$('#wardrobe').hidden) { closeWardrobe(); return true; }
     if (!$('#gallery').hidden) { closeGallery(); return true; }
+    if (!profilePane.hidden) { closeProfile(); return true; }
     return false;
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSettings(); closeWardrobe(); closeGallery(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSettings(); closeWardrobe(); closeGallery(); closeProfile(); } });
 
   /* ---------------- Animation gallery ----------------
    * Write just "skills" in the journal and send it: no entry is saved, and a page opens with
