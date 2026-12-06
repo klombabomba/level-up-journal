@@ -15,13 +15,14 @@
  *
  * The scene is 80x56 logical pixels, scaled up with CSS
  * (image-rendering: pixelated) so every pixel stays crisp. The canvas
- * itself is SCALE times larger: scenes and props still draw in logical
- * pixels, but the character's body parts and face draw at the finer
- * resolution (half-size pixels), for smoother curves and more detail.
+ * itself is SCALE (6) times larger. Scenes, props and clothes draw in
+ * logical and half pixels (GRID = 2, HALF); Buddy's body parts and face
+ * draw in third pixels, the same size as the pixels of the HD kitchen
+ * pictures, made automatically from his half-pixel art (see thirdOf).
  * ===================================================================== */
 LU.Sprite = (function () {
   const W = 80, H = 56, FLOOR = 46;
-  const SCALE = 2, HALF = 1 / SCALE;
+  const SCALE = 6, GRID = 2, HALF = 1 / GRID, THIRD = 1 / 3;   // canvas pixels per game pixel; the scenes' half-pixel grid; Buddy's third-pixel grid
   // Home shows a little more than the room: SIDE extra columns of wall and floor on each side.
   // Room coordinates stay 0..W; backgrounds paint from X0 to X1 (VW wide), and Buddy's walls are X0 / X1.
   const SIDE = 8, VW = W + 2 * SIDE, X0 = -SIDE, X1 = W + SIDE;
@@ -157,6 +158,45 @@ LU.Sprite = (function () {
   ];
   FINE.leg = ['OSSSSSsO..', 'OSSSSSsO..', 'OSSSSSsO..', 'OSSSSSsO..', 'OSSSSSSsO.', 'OsSSSSSsO.', 'OOsSSSSSsO', 'OOOsssssOO', '.OOOOOOOO.'];
 
+  /* ---------- Third-pixel body parts (3 per game pixel) ----------
+   * Each fine grid goes through Scale3x (rounder curves), then every 2x2 block becomes one pixel
+   * (its most common colour; ties keep the outline, then the colour, over empty), then the
+   * outline is thinned to one pixel. Built on first use, so sleeves and shoes follow too. */
+  function scale3x(g) {
+    const h = g.length, w = g[0].length, at = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : g[y][x]);
+    const out = Array.from({ length: h * 3 }, () => Array(w * 3).fill('.'));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const A = at(x - 1, y - 1), B = at(x, y - 1), C = at(x + 1, y - 1), D = at(x - 1, y), E = g[y][x], F = at(x + 1, y),
+        G = at(x - 1, y + 1), H = at(x, y + 1), I = at(x + 1, y + 1);
+      const db = D === B && D !== H && B !== F, bf = B === F && B !== D && F !== H, dh = D === H && D !== B && H !== F, hf = H === F && H !== D && F !== B;
+      const e = [db ? D : E, (db && E !== C) || (bf && E !== A) ? B : E, bf ? F : E,
+        (db && E !== G) || (dh && E !== A) ? D : E, E, (bf && E !== I) || (hf && E !== C) ? F : E,
+        dh ? D : E, (hf && E !== G) || (dh && E !== I) ? H : E, hf ? F : E];
+      for (let k = 0; k < 9; k++) out[3 * y + (k / 3 | 0)][3 * x + k % 3] = e[k];
+    }
+    return out;
+  }
+  const rank = c => (c === 'O' || c === 'Z' ? 2 : c === '.' ? 0 : 1);
+  function third(rows) {
+    const g = scale3x(rows.map(r => r.split(''))), h = Math.ceil(g.length / 2), w = Math.ceil(g[0].length / 2);
+    const at = (x, y) => (y < g.length && x < g[0].length ? g[y][x] : '.');
+    let out = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => {
+      const n = {};
+      for (const c of [at(2 * x, 2 * y), at(2 * x + 1, 2 * y), at(2 * x, 2 * y + 1), at(2 * x + 1, 2 * y + 1)]) n[c] = (n[c] || 0) + 1;
+      return Object.keys(n).sort((a, b) => n[b] - n[a] || rank(b) - rank(a))[0];
+    }));
+    const o = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : out[y][x]);
+    out = out.map((r, y) => r.map((c, x) => {
+      if (c !== 'O' && c !== 'Z') return c;
+      const n = [o(x, y - 1), o(x + 1, y), o(x, y + 1), o(x - 1, y)];
+      if (n.includes('.')) return c;
+      return n.find(k => k !== 'O' && k !== 'Z') || c;
+    }));
+    return out.map(r => r.join(''));
+  }
+  const TFINE = {};
+  const thirdOf = name => TFINE[name] || (TFINE[name] = third(FINE[name]));
+
   // Sleeved arms: the top n fine rows take the shirt's colours (PAL X/x/Y/Z), with a hem below.
   for (const n of [6, 11]) FINE['arm' + n] = FINE.arm.map((r, y) => (y < n ? r.replace(/O/g, 'Z').replace(/L/g, 'Y').replace(/[SH]/g, 'X').replace(/[sh]/g, 'x') : y === n ? r.replace(/[SHLsh]/g, 'Z') : r));
 
@@ -200,11 +240,11 @@ LU.Sprite = (function () {
   const BLINK = [[5, 2, 4, 1, 'O'], [11, 2, 4, 1, 'O'], [5, 5, 4, 1, 'O'], [11, 5, 3, 1, 'O']];
 
   /* ---------- Drawing helpers ---------- */
-  const cache = {};
+  const cache = {}, partArt = new Map();
   function transformed(name, rot = 0, flip = false, fine = false) {
     const key = name + rot + flip + fine;
     if (cache[key]) return cache[key];
-    let g = (fine ? FINE : PARTS)[name].map(r => r.split(''));
+    let g = (fine === 't' ? thirdOf(name) : (fine ? FINE : PARTS)[name]).map(r => r.split(''));
     if (flip) g = g.map(r => r.slice().reverse());
     for (let i = 0; i < ((rot / 90) % 4 + 4) % 4; i++) {           // rotate 90° clockwise
       const h = g.length, w = g[0].length, n = [];
@@ -214,17 +254,25 @@ LU.Sprite = (function () {
     return (cache[key] = g);
   }
   // Positions snap to the half-pixel grid (the canvas's real pixels), so moving things glide in smaller steps.
-  const snap = v => Math.round(v * SCALE) / SCALE;
+  const snap = v => Math.round(v * GRID) / GRID;
   function rect(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(snap(x), snap(y), w, h); }
   // Unrounded rectangle, for half pixels.
   function fine(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
   function blit(ctx, name, x, y, o = {}) {
-    if (FINE[name] && !o.color) {                         // body parts: draw the fine grid
-      const g = transformed(name, o.rot || 0, !!o.flip, true), x0 = snap(x), y0 = snap(y);
-      for (let j = 0; j < g.length; j++) for (let i = 0; i < g[j].length; i++) {
-        const c = g[j][i];
-        if (c !== '.') fine(ctx, x0 + i * HALF, y0 + j * HALF, HALF, HALF, PAL[c] || c);
+    if (FINE[name] && !o.color) {                         // body parts: the third-pixel grid, painted once per colour set
+      const g = transformed(name, o.rot || 0, !!o.flip, 't');
+      const used = g.used || (g.used = [...new Set(g.flat())].filter(c => c !== '.'));
+      const key = name + '|' + (o.rot || 0) + (o.flip ? 'f' : '') + '|' + used.map(c => PAL[c] || c).join();
+      let img = partArt.get(key);
+      if (!img) {
+        img = Object.assign(document.createElement('canvas'), { width: g[0].length, height: g.length });
+        const q = img.getContext('2d');
+        for (let j = 0; j < g.length; j++) for (let i = 0; i < g[j].length; i++)
+          if (g[j][i] !== '.') { q.fillStyle = PAL[g[j][i]] || g[j][i]; q.fillRect(i, j, 1, 1); }
+        partArt.set(key, img);
       }
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, snap(x), snap(y), img.width * THIRD, img.height * THIRD);
       return;
     }
     const g = transformed(name, o.rot || 0, !!o.flip);
@@ -240,7 +288,7 @@ LU.Sprite = (function () {
   // Each step paints two half pixels across the line, keeping it one logical pixel thick
   // without overlaps (translucent lines stay even).
   function line(ctx, x0, y0, x1, y1, color) {
-    x0 = Math.round(x0 * SCALE); y0 = Math.round(y0 * SCALE); x1 = Math.round(x1 * SCALE); y1 = Math.round(y1 * SCALE);
+    x0 = Math.round(x0 * GRID); y0 = Math.round(y0 * GRID); x1 = Math.round(x1 * GRID); y1 = Math.round(y1 * GRID);
     const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     const flat = dx >= -dy;
     let err = dx + dy;
@@ -255,10 +303,10 @@ LU.Sprite = (function () {
   }
   // A one-pixel ring traced in half pixels; each half pixel is painted once.
   function ring(ctx, cx, cy, r, color) {
-    const seen = new Set(), n = Math.max(24, Math.ceil(r * SCALE * 7));
+    const seen = new Set(), n = Math.max(24, Math.ceil(r * GRID * 7));
     ctx.fillStyle = color;
     for (let a = 0; a < n; a++) {
-      const x = Math.round((cx + Math.cos(a / n * Math.PI * 2) * r) * SCALE), y = Math.round((cy + Math.sin(a / n * Math.PI * 2) * r) * SCALE);
+      const x = Math.round((cx + Math.cos(a / n * Math.PI * 2) * r) * GRID), y = Math.round((cy + Math.sin(a / n * Math.PI * 2) * r) * GRID);
       for (const [px, py] of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]]) {
         const k = px * 4096 + py; if (seen.has(k)) continue; seen.add(k);
         ctx.fillRect(px * HALF, py * HALF, HALF, HALF);
@@ -274,18 +322,18 @@ LU.Sprite = (function () {
     const key = [x, y, w, h, color, density, seed].join();
     let c = speckles[key];
     if (!c) {
-      c = speckles[key] = Object.assign(document.createElement('canvas'), { width: w * SCALE, height: h * SCALE });
+      c = speckles[key] = Object.assign(document.createElement('canvas'), { width: w * GRID, height: h * GRID });
       const g = c.getContext('2d'); g.fillStyle = color;
       for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++)
-        if (noise2(i + x * SCALE + seed, j + y * SCALE) < density) g.fillRect(i, j, 1, 1);
+        if (noise2(i + x * GRID + seed, j + y * GRID) < density) g.fillRect(i, j, 1, 1);
     }
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(c, x, y, w, h);
   }
   // Soft vertical shade: a band that fades from `color` over `h` logical pixels.
   function fade(ctx, x, y, w, h, color, alpha, up = false) {
-    for (let j = 0; j < h * SCALE; j++) {
-      const a = alpha * (1 - j / (h * SCALE));
+    for (let j = 0; j < h * GRID; j++) {
+      const a = alpha * (1 - j / (h * GRID));
       ctx.fillStyle = color.replace('A', a.toFixed(3));
       ctx.fillRect(x, up ? y + h - (j + 1) * HALF : y + j * HALF, w, HALF);
     }
@@ -303,14 +351,18 @@ LU.Sprite = (function () {
 
   // Face rectangles at (hx, hy). Pupils get a brown iris ring and a white glint in half pixels.
   // exact: hx, hy are already on the half-pixel grid (the head moves in half pixels).
+  // The face is laid on Buddy's third-pixel grid: each edge snaps to the nearest third (from the
+  // head's corner), the iris ring and glint are one third wide.
   function drawFace(ctx, hx, hy, rects, exact) {
     if (!exact) { hx = Math.round(hx); hy = Math.round(hy); }
+    const t = v => Math.round(v * 3) / 3, T = THIRD;
+    const box = (x, y, w, h, col) => { const x0 = t(x), y0 = t(y); fine(ctx, hx + x0, hy + y0, Math.max(T, t(x + w) - x0), Math.max(T, t(y + h) - y0), col); };
     for (const [x, y, w, h, c] of rects) {
       if (c === 'K' && w >= 2 && h >= 2) {
-        fine(ctx, hx + x, hy + y, w, h, PAL.D);
-        fine(ctx, hx + x + HALF, hy + y + HALF, w - 2 * HALF, h - 2 * HALF, PAL.K);
-        fine(ctx, hx + x + HALF, hy + y + HALF, HALF, HALF, PAL.W);
-      } else fine(ctx, hx + x, hy + y, w, h, PAL[c]);
+        box(x, y, w, h, PAL.D);
+        box(x + T, y + T, w - 2 * T, h - 2 * T, PAL.K);
+        box(x + T, y + T, T, T, PAL.W);
+      } else box(x, y, w, h, PAL[c]);
     }
   }
 
@@ -1257,7 +1309,7 @@ LU.Sprite = (function () {
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
     let k = Math.floor(Math.min(canvas.width / (w + 2 * pad), canvas.height / (h + 2 * pad)));
     // Below 2x (tiny thumbnails) use the exact fit; half pixels then blur a little, which is fine at that size.
-    k = k >= SCALE ? k - (k % SCALE) : Math.min(canvas.width / (w + 2 * pad), canvas.height / (h + 2 * pad));
+    k = k >= SCALE ? k - (k % SCALE) : k >= GRID ? k - (k % GRID) : Math.min(canvas.width / (w + 2 * pad), canvas.height / (h + 2 * pad));
     c.setTransform(k, 0, 0, k, Math.round((canvas.width - w * k) / 2), Math.round((canvas.height - h * k) / 2));
     return c;
   }
@@ -2865,7 +2917,7 @@ LU.Sprite = (function () {
     const keep = outfit; setOutfit(null);
     const out = [];
     for (const name of Object.keys(FINE)) {
-      const g = FINE[name], [c, x] = artCanvas(g[0].length, g.length);
+      const g = FINE[name], [c, x] = artCanvas(g[0].length * SCALE * HALF, g.length * SCALE * HALF);
       blit(x, name, 0, 0); out.push({ kind: 'part', name, canvas: c });
     }
     for (const name of ['dumbbell', 'guitar', 'z', 'note', 'bulb']) {
