@@ -120,8 +120,19 @@ Every new prop has the old drawing as a fallback if its picture has not loaded.
   grid twice (46x26, 49x87); rebuilt from the raw image with `scripts/save-spritecook-raw.py`.
 - Pool and range draw their front details (lane ropes, flags, target) over the picture.
 
+### D11. Last 10 credits: 100 items from costume, game, movie and fashion inspiration (user)
+- Five 20-item sheets: costume tops (knight, ninja, astronaut, wizard, superhero, samurai, pirate...),
+  streetwear tops (skate, bomber, biker, Hawaiian, kimono, sequin...), matching bottoms (armour
+  skirt, hakama, kilt, tutu, hula, chaps...), 20 hats (crown, wizard hat, kabuto, top hat, bunny
+  ears, propeller beanie...) and 20 hairstyles (spiky, pigtails, mohawk, bob, braids, pompadour...).
+- Inspired by genres and eras only: no logos, brand names or a specific character's outfit.
+- Hats and hair placed by a rule from the existing items (x = 8.5 - w/4; a hat's bottom 4.5 below
+  the head top, hair's 11). Hair's dark inside showed over his face, like the hats before: it is
+  cleared below the top third (not on black hairstyles). Fine-tune any of them in the fitting card.
+- SpriteCook credits: 0.
+
 ## Unfinished and blockers
-- 10 SpriteCook credits left (reserve). A prop animation needs 20.
+- SpriteCook credits used up. A prop animation needs 20.
 - The user's own clothes fittings: waiting for their `js/wear-fix.js` from the fitting card.
 - The wolf cut's pink tips mostly blend away at head size.
 - The afro's dark inside still covers the top of his forehead (reads as its headband);

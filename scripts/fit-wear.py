@@ -17,7 +17,8 @@ FIT = {'bucket': ('q-bucket', 38), 'trucker': ('q-trucker', 36), 'cowboy': ('q-c
        'catheadset': ('q-catheadset', 40), 'wolfcut': ('q-wolfcut', 38), 'buns': ('q-buns', 40), 'shield': ('q-shield', 30),
        'oval': ('q-oval', 28), 'balaclava': ('q-balaclava', 36), 'bow': ('q-bow', 20), 'fisherman': ('q-fisherman', 36),
        'frog': ('q-frog', 38), 'visor': ('q-visor', 38), 'halo': ('q-halo', 34), 'horns': ('q-horns', 34),
-       'mullet': ('q-mullet', 38), 'buzz': ('q-buzz', 35), 'afro': ('q-afro', 46), 'rect': ('q-rect', 29)}
+       'mullet': ('q-mullet', 38), 'buzz': ('q-buzz', 35), 'afro': ('q-afro', 46), 'rect': ('q-rect', 29),
+       'knighthelm': ('q-knighthelm', 38), 'ninjaband': ('q-ninjaband', 38), 'crown': ('q-crown', 30), 'tricorn': ('q-tricorn', 42), 'wizardhat': ('q-wizardhat', 40), 'kabuto': ('q-kabuto', 38), 'chefhat': ('q-chefhat', 34), 'tophat': ('q-tophat', 36), 'cybervisor': ('q-cybervisor', 38), 'flowercrown': ('q-flowercrown', 36), 'tiara': ('q-tiara', 28), 'mushroom': ('q-mushroom', 40), 'bunny': ('q-bunny', 32), 'propeller': ('q-propeller', 36), 'pith': ('q-pith', 40), 'aviator': ('q-aviator', 36), 'gradcap': ('q-gradcap', 40), 'archer': ('q-archer', 40), 'hardhat': ('q-hardhat', 38), 'captain': ('q-captain', 38), 'spiky': ('q-spiky', 42), 'pigtails': ('q-pigtails', 46), 'mohawk': ('q-mohawk', 36), 'longblue': ('q-longblue', 38), 'braids': ('q-braids', 38), 'curly': ('q-curly', 40), 'ponytail': ('q-ponytail', 42), 'bob': ('q-bob', 38), 'dreads': ('q-dreads', 40), 'orangespiky': ('q-orangespiky', 40), 'spacebob': ('q-spacebob', 38), 'herohair': ('q-herohair', 40), 'halfbun': ('q-halfbun', 38), 'rainbowhair': ('q-rainbowhair', 38), 'silverlong': ('q-silverlong', 40), 'pompadour': ('q-pompadour', 38), 'surfer': ('q-surfer', 40), 'sidepart': ('q-sidepart', 36), 'emo': ('q-emo', 38), 'braidcrown': ('q-braidcrown', 36)}
 
 def palette(im):
     cols = {}
@@ -52,10 +53,12 @@ def fit(src, tw, th=None):
 # since they must line up with the arms and legs; the art is drawn a little taller than that.
 CLOTHES = {k: ('c-' + k, 20, 10) for k in ['flame', 'babytee', 'tiedye', 'rugby', 'jersey', 'varsity', 'puffer', 'denimjkt', 'hoodie', 'mesh',
                                         'blokecore', 'argyle', 'flannel', 'windbreaker', 'smiley', 'crochet', 'startee', 'utility', 'moto', 'cardigan',
-                                        'bolt', 'panda', 'limetank', 'split', 'moon', 'heart', 'sailor', 'flower', 'hazard', 'rainbow']}
+                                        'bolt', 'panda', 'limetank', 'split', 'moon', 'heart', 'sailor', 'flower', 'hazard', 'rainbow',
+                                        'knight', 'ninja', 'astro', 'cyber', 'pirate', 'wizard', 'hero', 'racer', 'samurai', 'sheriff', 'mech', 'zombie', 'vampire', 'explorer', 'hockey', 'karate', 'scuba', 'chef', 'alien', 'pharaoh', 'skate', 'bomber', 'biker', 'overall', 'trackjkt', 'camohood', 'hawaii', 'bowling', 'turtle', 'fleece', 'gingham', 'bluejersey', 'redpuffer', 'chore', 'kimono', 'fringe', 'sequin', 'raincoat', 'polo', 'lavhood']}
 CLOTHES.update({k: ('c-' + k, 22, 9) for k in ['jorts', 'camo', 'track', 'skirt', 'bball', 'parachute', 'checker', 'cord', 'bike', 'sweat',
                                         'floral', 'plaid', 'miniskirt', 'cargo', 'runner', 'linen', 'flameswim', 'nylon', 'leopard', 'utilshort',
-                                        'swim', 'cherry', 'skyjorts', 'lilac', 'bee', 'pinkcheck', 'camoskirt', 'starshort', 'tennis', 'tartan']})
+                                        'swim', 'cherry', 'skyjorts', 'lilac', 'bee', 'pinkcheck', 'camoskirt', 'starshort', 'tennis', 'tartan',
+                                        'knightskirt', 'ninjashort', 'astroshort', 'cybershort', 'pirateshort', 'wizardskirt', 'heroshort', 'hakama', 'chaps', 'karateshort', 'kilt', 'hula', 'tutu', 'leather', 'overallshort', 'orangebball', 'rainbowskirt', 'greysweat', 'safari', 'pharaohskirt']})
 
 # Brimmed hats show their dark inside (the back of the hat) through the opening; on Buddy that
 # band sat across his forehead, in front of his head. Repaint it in the brim's own colour, so
@@ -82,6 +85,10 @@ def hide_inside(o):
 # balaclava's dark inner hood. The dark pixels there become see-through; a pixel that touches
 # the item's lit colour stays, as the opening's outline.
 OPEN_UP = {'trucker': (12, 14, 30, 22), 'balaclava': (8, 12, 30, 28)}   # x0, y0, x1, y1 to look in
+# Hair pieces show their dark inside (where the head goes) over his face: clear it below the top
+# third. Black hairstyles (braids, dreads, pompadour) are left alone, or the hair itself would go.
+HAIR_OPEN = ['spiky', 'pigtails', 'mohawk', 'longblue', 'curly', 'ponytail', 'bob', 'orangespiky', 'spacebob', 'herohair',
+             'halfbun', 'rainbowhair', 'silverlong', 'surfer', 'sidepart', 'emo', 'braidcrown']
 def open_up(o, box):
     w, h = o.size; px = o.load(); x0, y0, x1, y1 = box
     dark = lambda c: c[3] and sum(c[:3]) < 120
@@ -96,6 +103,7 @@ for k, (src, tw) in FIT.items():
     o = fit(src, tw)
     if k in HIDE_INSIDE: o = hide_inside(o)
     if k in OPEN_UP: o = open_up(o, OPEN_UP[k])
+    if k in HAIR_OPEN: o = open_up(o, (0, int(o.size[1] * 0.35), o.size[0], o.size[1]))
     o.save(os.path.join(OUT, k + '.png')); print(k, o.size)
 for k, (src, tw, th) in CLOTHES.items():
     o = fit(src, tw, th); o.save(os.path.join(OUT, k + '.png'))
