@@ -87,11 +87,13 @@ def hide_inside(o):
 OPEN_UP = {'trucker': (12, 14, 30, 22), 'balaclava': (8, 12, 30, 28)}   # x0, y0, x1, y1 to look in
 # Hair pieces show their dark inside (where the head goes) over his face: clear it below the top
 # third. Black hairstyles (braids, dreads, pompadour) are left alone, or the hair itself would go.
+# Red and green hair have a brown inside, lighter than the usual cut-off.
+HAIR_DARK = {'curly': 160, 'mohawk': 200}
 HAIR_OPEN = ['spiky', 'pigtails', 'mohawk', 'longblue', 'curly', 'ponytail', 'bob', 'orangespiky', 'spacebob', 'herohair',
              'halfbun', 'rainbowhair', 'silverlong', 'surfer', 'sidepart', 'emo', 'braidcrown']
-def open_up(o, box):
+def open_up(o, box, limit=120):
     w, h = o.size; px = o.load(); x0, y0, x1, y1 = box
-    dark = lambda c: c[3] and sum(c[:3]) < 120
+    dark = lambda c: c[3] and sum(c[:3]) < limit
     lit = lambda x, y: 0 <= x < w and 0 <= y < h and px[x, y][3] and not dark(px[x, y])
     clear = [(x, y) for y in range(y0, y1) for x in range(x0, x1)
              if dark(px[x, y]) and not any(lit(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
@@ -103,7 +105,7 @@ for k, (src, tw) in FIT.items():
     o = fit(src, tw)
     if k in HIDE_INSIDE: o = hide_inside(o)
     if k in OPEN_UP: o = open_up(o, OPEN_UP[k])
-    if k in HAIR_OPEN: o = open_up(o, (0, int(o.size[1] * 0.35), o.size[0], o.size[1]))
+    if k in HAIR_OPEN: o = open_up(o, (0, int(o.size[1] * 0.35), o.size[0], o.size[1]), HAIR_DARK.get(k, 120))
     o.save(os.path.join(OUT, k + '.png')); print(k, o.size)
 for k, (src, tw, th) in CLOTHES.items():
     o = fit(src, tw, th); o.save(os.path.join(OUT, k + '.png'))
