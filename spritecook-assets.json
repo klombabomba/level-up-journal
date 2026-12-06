@@ -856,5 +856,35 @@
   "asset_id": "a348046d-6830-4868-9517-1507762fdb84",
   "sha12": "993f10a0a0ad",
   "label": "c-sweat, cut from prop sheet clothes20"
+ },
+ "bowling-day": {
+  "asset_id": "6d65e175-c30f-44ab-862d-cabff93f87e3",
+  "sha12": "1e5fb56b3733",
+  "label": "bowling background"
+ },
+ "bowling-tall": {
+  "asset_id": "bdcf5e76-96bb-4d7a-bb98-193dfa4a0212",
+  "sha12": "205ce8be4945",
+  "label": "bowling tall 9:16"
+ },
+ "pool-day": {
+  "asset_id": "736cb9d0-ffa4-4808-a0b4-7b568b866c3b",
+  "sha12": "732b568157e7",
+  "label": "pool day background (rebuilt from raw, 12.00px grid)"
+ },
+ "range-day": {
+  "asset_id": "b775e291-cdb2-48c0-b5ef-8dd1f7d14a28",
+  "sha12": "825ecd4de116",
+  "label": "range background"
+ },
+ "pool-tall": {
+  "asset_id": "77fff20d-057f-458d-a9c9-4e0375796ca4",
+  "sha12": "9bc928290940",
+  "label": "pool tall background (rebuilt from raw, 10.17px grid)"
+ },
+ "range-tall": {
+  "asset_id": "92a2e67d-4e17-437b-9020-eec20b0c2d37",
+  "sha12": "b583f3941fd4",
+  "label": "range tall 9:16"
  }
 }

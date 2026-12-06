@@ -123,6 +123,9 @@ LU.Sprite.extend(K => {
     diamond: { feet: 0.62 }, golf: { feet: 0.72 }, campsite: { feet: 0.74 }, tennis: { feet: 0.79 },
     court: { feet: 0.79, ceil: [{ dark: '#030204', trim: '#14121a' }, { dark: '#030204', trim: '#14121a' }] },
     rink: { feet: 0.57, ceil: [{ dark: '#2a3949', trim: '#3c4d60' }, { dark: '#1a1f34', trim: '#252b42' }] },
+    bowling: { feet: 0.70, ceil: [{ dark: '#120a1e', trim: '#1e1230' }, { dark: '#120a1e', trim: '#1e1230' }] },
+    pool: { feet: 0.63, ceil: [{ dark: '#2b3a4a', trim: '#3d5166' }, { dark: '#141c2e', trim: '#1e2940' }] },
+    range: { feet: 0.66 },                           // outdoors
     bakery: { feet: 0.74, ceil: [{ dark: '#532a14', trim: '#643419' }, { dark: '#1a1a2e', trim: '#232338' }] },
   };
   // Rows a band of the tall picture covers (from fy0 to fy1 of its height), or the wide picture's rows.
@@ -216,6 +219,14 @@ LU.Sprite.extend(K => {
         fine(c, x + (i * 1.5 - 3) * z, y - h, z, h, ['#ffca28', '#ff7043', '#ffb300', '#ff9800'][i]);
       }
     },
+    bowling(c, t, e) {
+      // Pins at the far end of the picture's centre lane (the bowling ball rolls to this spot).
+      const at = K.tallAt(0.51, 0.385), [x0, y0] = at ? [at.x, at.y] : [50, 19.5], down = e.pinsDown || 0;
+      [[0, 1], [-1.5, 0], [1.5, 0], [-3, -1], [0, -1], [3, -1]].forEach(([dx, dy], i) => {
+        const off = down * (i - 2.5) * 2, up = down * (3 + i % 3), x = x0 + dx + off, y = y0 + dy - up;
+        fine(c, x, y, 1, 3, '#fafafa'); fine(c, x, y + 0.5, 1, HALF, '#e53935');
+      });
+    },
     tennis(c) {
       // The net stays drawn here: the tennis animation's ball flies over this exact spot.
       rect(c, 61, 26, 1, 16, '#37474f'); fine(c, 61, 41.5, 3, HALF, 'rgba(0,0,0,.25)');
@@ -224,6 +235,9 @@ LU.Sprite.extend(K => {
     },
   };
 
+  // Scenes whose painted version draws only its moving parts when given e.front
+  // (pool: flags, ropes, waves; range: bale and target); they go on top of the picture.
+  const FRONT = new Set(['pool', 'range']);
   // Every scene that has a day picture uses it; OVERLAY adds its moving parts, if it has any.
   const scenes = Object.keys(ART).filter(k => k.endsWith('-day')).map(k => k.slice(0, -4)).filter(n => SCENES[n]);
   for (const name of scenes) {
@@ -235,6 +249,7 @@ LU.Sprite.extend(K => {
       // anywhere else (art export, previews) it is drawn in place at the room's grid.
       if (!K.backdrop(c, p, tallPicture(name, e.night), tallInfo(name, e.night))) c.drawImage(p, X0, 0, VW, H);
       if (OVERLAY[name]) OVERLAY[name](c, t, e);
+      if (FRONT.has(name)) painted(c, t, Object.assign({}, e, { front: true }));
     };
   }
   // Outdoor HD scenes: the band above the room continues the picture's own sky (the default

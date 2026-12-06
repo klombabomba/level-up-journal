@@ -202,20 +202,24 @@ LU.Sprite.extend(K => {
 
     // Indoor pool: tiled wall, flags, water with lane ropes.
     pool(c, t, e) {
-      const n = e.night, sc = t * (e.speed || 0);
-      bricks(c, X0, 0, VW, 31, n ? '#5d7f96' : '#b3e0f2', n ? '#4b6a80' : '#e8f6fb');
-      for (const x of [6, 54]) { box(c, x, 4, 20, 13, '#90a4ae'); fine(c, x + 1, 5, 18, 11, n ? '#22305a' : '#e1f5fe'); fine(c, x + 10, 5, HALF, 11, '#90a4ae'); }
+      // e.front: drawn over the SpriteCook picture, so only the moving parts (flags, wave
+      // glints, lane ropes): the picture has its own wall and water.
+      const n = e.night, sc = t * (e.speed || 0), front = e.front;
+      if (!front) bricks(c, X0, 0, VW, 31, n ? '#5d7f96' : '#b3e0f2', n ? '#4b6a80' : '#e8f6fb');
+      if (!front) for (const x of [6, 54]) { box(c, x, 4, 20, 13, '#90a4ae'); fine(c, x + 1, 5, 18, 11, n ? '#22305a' : '#e1f5fe'); fine(c, x + 10, 5, HALF, 11, '#90a4ae'); }
       for (let x = from(-sc * 0.3, 6); x < X1; x += 6) {              // backstroke flags
         fine(c, x, 20, 6, HALF, '#37474f');
         for (let r = 0; r < 3; r++) fine(c, x + r * 0.5, 20.5 + r * 0.5, 3 - r, HALF, ['#e53935', '#fdd835', '#1e88e5'][wrap(Math.round(x / 6), 3)]);
       }
-      fine(c, X0, 29, VW, 2, '#eceff1'); fine(c, X0, 30.5, VW, HALF, '#b0bec5');
-      rect(c, X0, 31, VW, H - 31, n ? '#0d47a1' : '#1e88e5');
-      fade(c, X0, 31, VW, 6, 'rgba(255,255,255,A)', 0.18);
+      if (!front) {
+        fine(c, X0, 29, VW, 2, '#eceff1'); fine(c, X0, 30.5, VW, HALF, '#b0bec5');
+        rect(c, X0, 31, VW, H - 31, n ? '#0d47a1' : '#1e88e5');
+        fade(c, X0, 31, VW, 6, 'rgba(255,255,255,A)', 0.18);
+      }
       for (let y = 36; y < H; y += 4) for (let x = from(wrap(-sc + y * 3, 9), 9); x < X1; x += 9) {
         fine(c, x + Math.sin((t / 400) + y) * 1.5, y, 3, HALF, 'rgba(255,255,255,.35)');
       }
-      fine(c, X0, 52, VW, 1.5, n ? '#0a2f6b' : '#1565c0');                // lane line on the bottom
+      if (!front) fine(c, X0, 52, VW, 1.5, n ? '#0a2f6b' : '#1565c0');    // lane line on the bottom
       for (const y of [33, 50]) for (let x = from(-sc, 3), i = 0; x < X1; x += 3, i++) {
         const col = wrap(Math.round((x + sc) / 3), 8) < 4 ? '#e53935' : '#fafafa';
         fine(c, x, y, 2.5, 1.5, col); fine(c, x, y + 1, 2.5, HALF, 'rgba(0,0,0,.2)');
@@ -490,8 +494,8 @@ LU.Sprite.extend(K => {
       rect(c, X0, 0, VW, H, '#1d1a2e');
       for (let x = from(0, 30), i = 0; x < X1; x += 30, i++) fine(c, x + 10, 4, 10, 4, ['#ff4081', '#40c4ff', '#ffd740', '#69f0ae'][i % 4]);
       fine(c, X0, 10, VW, 14, '#121020');
-      const lane = (y) => { const k = (y - 24) / 32; return [lerp(54, 20, k), lerp(64, 78, k)]; };
-      for (let y = 24; y < H; y++) {
+      const lane = (y) => { const k = (y - 20) / 36; return [lerp(47, 14, k), lerp(53, 86, k)]; };   // same lane as the SpriteCook picture
+      for (let y = 20; y < H; y++) {
         const [l, r] = lane(y);
         fine(c, l - (r - l) * 0.12, y, (r - l) * 1.24, 1, '#3a3a48');      // gutters
         fine(c, l, y, r - l, 1, y < 26 ? '#e6c48a' : '#d9a066');
@@ -500,7 +504,7 @@ LU.Sprite.extend(K => {
       fade(c, 20, 24, 60, 10, 'rgba(0,0,0,A)', 0.35);
       for (let i = 0; i < 5; i++) { const y = 40, [l, r] = lane(y); fine(c, l + (r - l) * (0.2 + i * 0.15), y, 1, 1.5, '#5d4037'); }
       const down = e.pinsDown || 0;
-      const pins = [[59, 21], [57.5, 20], [60.5, 20], [56, 19], [59, 19], [62, 19]];
+      const pins = [[50, 20.5], [48.5, 19.5], [51.5, 19.5], [47, 18.5], [50, 18.5], [53, 18.5]];
       pins.forEach(([x, y], i) => {
         const off = down * (i - 2.5) * 2, up = down * (3 + i % 3);
         fine(c, x + off, y - up, 1, 3, '#fafafa'); fine(c, x + off, y + 0.5 - up, 1, HALF, '#e53935');
@@ -512,9 +516,11 @@ LU.Sprite.extend(K => {
     // Archery range: a meadow, tree line, a target on a straw bale.
     range(c, t, e) {
       const n = e.night;
-      sky(c, n, 28); sunMoon(c, t, n, 4, 2); clouds(c, t, n, 0, 3, 2);
-      for (let i = 0; i < 7; i++) tree(c, i * 15 - 10, 0, n);
-      grass(c, 30, n, '#6abf4b', '#63b544', 12);
+      if (!e.front) {                                                   // e.front: over the SpriteCook picture, only the target
+        sky(c, n, 28); sunMoon(c, t, n, 4, 2); clouds(c, t, n, 0, 3, 2);
+        for (let i = 0; i < 7; i++) tree(c, i * 15 - 10, 0, n);
+        grass(c, 30, n, '#6abf4b', '#63b544', 12);
+      }
       box(c, 62, 34, 16, 10, '#e0c068');                                    // straw bale + stand
       for (let y = 35; y < 43; y += 2) fine(c, 63, y, 14, HALF, '#b99a40');
       const wob = e.wobble || 0;
@@ -725,6 +731,10 @@ LU.Sprite.extend(K => {
       const k = phase(t, 1400), side = k < 0.5, s = arc(side ? k * 2 : (k - 0.5) * 2);
       const oy = STAND_Y - 4 + snap(s), tx = TX, ty = oy + 14;
       line(c, tx + 6, -20, tx + 6, ty + 6, '#ff7043');                        // rope from above
+      // Holds under his hands and feet, so he grips the wall instead of hanging in front of it.
+      const dl = side ? -snap(2 * s) : 2, dr = side ? 2 : -snap(2 * s), fl = side ? 0 : -snap(3 * s), fr = side ? -snap(3 * s) : 0;
+      for (const [hx, hy, col] of [[tx - 1, ty - 7 + dl, '#e53935'], [tx + 13, ty - 7 + dr, '#fdd835'], [tx + 1, oy + 25 + fl, '#43a047'], [tx + 9, oy + 25 + fr, '#1e88e5']])
+        box(c, hx - 1.5, hy - 0.5, 5, 3, col);
       drawCharacter(c, STAND_X, oy, {
         face, blink: blinkAt(t),
         armL: upL(tx, ty, side ? -snap(2 * s) : 2), armR: upR(tx, ty, side ? 2 : -snap(2 * s)),
@@ -1131,15 +1141,18 @@ LU.Sprite.extend(K => {
 
     bowling: A('Bowling', 'bowling', 'focus', (c, t, face) => {
       // Ball at the chest, step and swing back, roll it low; it runs down the lane into the pins.
-      const k = phase(t, 3200), tx = TX, ty = TY;
+      // He stands beside the picture's centre lane; the ball rolls to its far end
+      // (room 50, 19.5 on the wide picture; on phones, that spot of the tall picture).
+      const at = K.tallAt(0.51, 0.385), [ex, ey] = at ? [at.x, at.y] : [50, 19.5];
+      const k = phase(t, 3200), bx0 = STAND_X - 10, tx = bx0 + 2, ty = TY;   // left of the lane, so the pins show
       const st = k < 0.25 ? 'hold' : k < 0.42 ? 'back' : k < 0.5 ? 'roll' : 'watch';
-      drawCharacter(c, STAND_X, STAND_Y + (st === 'roll' ? 1 : 0), { face: st === 'watch' && k > 0.85 ? 'smile' : face, blink: blinkAt(t),
+      drawCharacter(c, bx0, STAND_Y + (st === 'roll' ? 1 : 0), { face: st === 'watch' && k > 0.85 ? 'smile' : face, blink: blinkAt(t),
         legL: st === 'roll' ? { grid: 'legSquat', dx: -2 } : {}, legR: st === 'roll' ? { grid: 'legSquat', dx: 2 } : st === 'back' ? { dy: -1 } : {},
         armL: st === 'hold' ? inL(tx, ty, -2) : outL(tx, ty, 1), armR: st === 'hold' ? inR(tx, ty, -2) : st === 'back' ? { x: tx + 9, y: ty + 2, rot: 270 } : st === 'roll' ? outR(tx, ty, 4) : {} });
       const ballAt = st === 'hold' ? [tx + 5, ty + 4, 3] : st === 'back' ? [tx + 18, ty + 2, 3] : null;
       let bx, by, r;
       if (ballAt) [bx, by, r] = ballAt;
-      else { const f = seg(k, 0.45, 0.82), y = lerp(FLOOR - 3, 22, f); bx = lerp(tx + 20, 59, f); by = y; r = lerp(3, 1, f); }
+      else { const f = seg(k, 0.45, 0.82), y = lerp(FLOOR - 3, ey + 2, f); bx = lerp(tx + 20, ex, f); by = y; r = lerp(3, 1, f); }
       if (k < 0.85) {                                                   // a round ball (half-pixel rows), dark rim, finger holes, shine
         for (let y = -r; y < r; y += HALF) {
           const w = Math.sqrt(Math.max(0, r * r - (y + HALF / 2) ** 2)), x0 = snap(bx - w), x1 = snap(bx + w);
@@ -1185,8 +1198,23 @@ LU.Sprite.extend(K => {
 
     piano: A('Piano', 'stage', 'focus', (c, t, face) => {
       // Seated at a grand piano, hands moving along the keys; notes rise from the open lid.
+      if (K.propReady('piano')) {
+        // The SpriteCook grand's keys run along its front at y 31.5, x 49-68: too high for him
+        // seated on a bench, so he sits on a tall piano stool at the left end of the keyboard,
+        // turned to the keys (his head already faces right), both hands on them.
+        K.prop(c, 'piano', 64, FLOOR);
+        const bx = STAND_X - 4, by = STAND_Y - 5.5, sx = bx + 2, sy = by + 14, hl = every(t, 200), hr = every(t + 130, 170);
+        box(c, bx - 1, by + 15, 18, 2.5, '#3e2723');                            // stool seat
+        for (const x of [bx, bx + 14.5]) fine(c, x, by + 17.5, 1.5, FLOOR - by - 17.5, '#2b1b17');
+        fine(c, bx + 1, FLOOR - 5, 14, 1, '#2b1b17');                           // footrest bar
+        drawCharacter(c, bx, by, { face, blink: blinkAt(t), headDy: wave(t, 900, 1),
+          legL: { grid: 'legSquat', dx: -1 }, legR: { grid: 'legSquat' },
+          armL: { x: sx + 9, y: sy + 1.5 - hl, rot: 270 }, armR: outR(sx, sy, -hr) });
+        notes(c, t, 60, 20);
+        return;
+      }
       const tx = TX, ty = TY + 3;
-      if (!K.prop(c, 'piano', 64, FLOOR)) {                                  // the piano: open lid, body, legs
+      {                                                                        // the piano: open lid, body, legs
         box(c, 46, 20, 36, 14, '#151515', { glint: true });
         line(c, 50, 20, 76, 6, '#212121'); line(c, 76, 6, 80, 20, '#2b2b2b'); fine(c, 78, 9, HALF, 11, '#424242');
         for (const x of [50, 78]) rect(c, x, 34, 2, 12, '#151515');
