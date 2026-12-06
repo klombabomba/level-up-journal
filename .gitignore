@@ -22,3 +22,6 @@ app-www/
 
 # Google OAuth client secret files: never upload
 client_secret_*.json
+head-parts-edit/
+buddy-idle.png
+head-parts-edit.zip
