@@ -31,7 +31,9 @@ LU.Store = (function () {
       missed: [],
       useQwen: true,
       tuning: {},                  // in-app overrides of CONFIG.XP / CONFIG.PENALTY
-      wardrobe: { owned: [], wear: { skin: 'peach' } },   // clothes bought (free ones aren't listed) and worn
+      // clothes bought (free ones aren't listed) and worn. A new journal starts in the starter outfit
+      // (baby tee, jorts, sneakers: LU.Rewards.STARTER, free for everyone).
+      wardrobe: { owned: [], wear: { skin: 'peach', shirt: 't-babytee', pants: 't-jorts', shoes: 'sneakers' } },
     };
   }
 

@@ -52,7 +52,7 @@
       </div>
       <div class="hud-icons">
         <button class="icon-btn" id="openSettings" aria-haspopup="dialog" aria-label="Settings" title="Settings"><svg><use href="#i-gear"/></svg></button>
-        <button class="icon-btn" id="openWardrobe" aria-haspopup="dialog" aria-label="Wardrobe" title="Wardrobe"><img class="inv-icon" src="icons/inventory.png" width="48" height="48" alt=""></button>
+        <button class="icon-btn" id="openWardrobe" aria-haspopup="dialog" aria-label="Wardrobe" title="Wardrobe"><img class="inv-icon" src="icons/inventory.png" width="48" height="48" alt=""><img class="new-dot" id="wardDot" width="12" height="12" alt="" hidden></button>
       </div>
     </header>
 
@@ -204,10 +204,10 @@
     </section>
   </div>
 
-  <!-- ============ Wardrobe: dress Buddy up with clothes bought with coins ============ -->
+  <!-- ============ Wardrobe and shop (same screen): dress Buddy up, buy clothes with coins ============ -->
   <div class="ward" id="wardrobe" role="dialog" aria-modal="true" aria-labelledby="wardTitle" hidden>
     <div class="ward-top">
-      <h2 class="sr-only" id="wardTitle">Wardrobe</h2>
+      <h2 class="ward-title" id="wardTitle">Wardrobe</h2>
       <div class="ward-coins" title="Coins: you earn 1 for every 2 XP"><span class="coin" aria-hidden="true"></span><b id="wardCoins">0</b><span class="sr-only"> coins</span></div>
       <button class="ward-close" id="closeWardrobe" aria-label="Close wardrobe">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v1h1v1h1v1h2V4h1V3h1V2h3v3h-1v1h-1v1h-1v2h1v1h1v1h1v3h-3v-1h-1v-1h-1v-1H7v1H6v1H5v1H2v-3h1v-1h1V9h1V7H4V6H3V5H2z"/></svg>
@@ -273,11 +273,25 @@
         </div>
   </div>
 
+  <!-- ============ "New clothes!" pop-up: a level-up won a wardrobe piece ============ -->
+  <div class="set-overlay prize" id="prize" hidden>
+    <div class="prize-card" role="dialog" aria-modal="true" aria-labelledby="prizeTitle">
+      <h2 id="prizeTitle">New clothes!</h2>
+      <p id="prizeLevel">You reached level 2.</p>
+      <div class="prize-stage"><canvas id="prizeStage" width="240" height="400" aria-hidden="true"></canvas><img class="prize-spark" id="prizeSpark" width="54" height="54" alt=""></div>
+      <p class="prize-name" id="prizeName"></p>
+      <div class="prize-btns">
+        <button class="btn primary" id="prizeWear">Wear it</button>
+        <button class="btn ghost" id="prizeLater">Later</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ============ Bottom navigation ============ -->
   <nav class="bottom-nav" aria-label="Main">
     <button class="nav-btn" data-view="home" aria-current="page" aria-label="Home" title="Home"><svg><use href="#i-home"/></svg></button>
     <button class="nav-btn" data-view="map" aria-label="Journey: your days and diary" title="Journey"><svg><use href="#i-map"/></svg></button>
-    <button class="nav-btn" disabled aria-label="Shop (coming soon)" title="Shop: coming soon"><svg><use href="#i-shop"/></svg></button>
+    <button class="nav-btn" id="openShop" aria-haspopup="dialog" aria-label="Shop" title="Shop"><svg><use href="#i-shop"/></svg></button>
   </nav>
 
   <script src="js/config.js"></script>
@@ -288,6 +302,7 @@
   <script src="js/prop-art.js"></script>
   <script src="js/wear-fix.js"></script>
   <script src="js/sprite.js"></script>
+  <script src="js/rewards.js"></script>
   <script src="js/skills-pack.js"></script>
   <script src="js/hd-art.js"></script>
   <script src="js/hd-scenes.js"></script>
