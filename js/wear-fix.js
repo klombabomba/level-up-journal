@@ -76,7 +76,7 @@ LU.WEAR_FIX = {
  ],
  "t-hardhat": [
   0,
-  -7
+  -9.5
  ],
  "t-longblue": [
   -1.5,
@@ -121,5 +121,73 @@ LU.WEAR_FIX = {
  "t-braidcrown": [
   -0.5,
   -9
+ ],
+ "t-bucket": [
+  -1,
+  -10
+ ],
+ "t-trucker": [
+  -0.5,
+  -10.5
+ ],
+ "t-cowboy": [
+  -3,
+  -12.5
+ ],
+ "t-catbeanie": [
+  -0.5,
+  -12
+ ],
+ "t-fisherman": [
+  -0.5,
+  -8
+ ],
+ "t-frog": [
+  -1,
+  -10.5
+ ],
+ "t-visor": [
+  -1,
+  -5.5
+ ],
+ "t-tricorn": [
+  -2,
+  -8.5
+ ],
+ "t-wizardhat": [
+  -1.5,
+  -12
+ ],
+ "t-kabuto": [
+  -1,
+  -15
+ ],
+ "t-tophat": [
+  -0.5,
+  -11
+ ],
+ "t-mushroom": [
+  -1.5,
+  -9
+ ],
+ "t-propeller": [
+  -0.5,
+  -10
+ ],
+ "t-pith": [
+  -1.5,
+  -9.5
+ ],
+ "t-archer": [
+  -1.5,
+  -9
+ ],
+ "t-captain": [
+  -1,
+  -9
+ ],
+ "t-afro": [
+  -3,
+  -6
  ]
 };
