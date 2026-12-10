@@ -39,8 +39,8 @@ LU.WEAR_FIX = {
   -3
  ],
  "t-bow": [
-  8,
-  -2
+  10.5,
+  -1.5
  ],
  "t-rect": [
   2,
@@ -72,7 +72,7 @@ LU.WEAR_FIX = {
  ],
  "t-bunny": [
   1.5,
-  -9
+  -8
  ],
  "t-hardhat": [
   0,
@@ -109,5 +109,17 @@ LU.WEAR_FIX = {
  "t-shield": [
   1.5,
   3
+ ],
+ "t-halo": [
+  0,
+  -8.5
+ ],
+ "t-horns": [
+  0,
+  -5.5
+ ],
+ "t-braidcrown": [
+  -0.5,
+  -9
  ]
 };
