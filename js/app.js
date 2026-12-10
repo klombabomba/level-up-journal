@@ -791,7 +791,9 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   const ward = $('#wardrobe'), wardBtn = $('#openWardrobe');
   const ITEMS = LU.Sprite.items(), ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
   const OPTIONAL = ['hat', 'glasses', 'shirt', 'pants', 'shoes'];       // can be taken off (skin can't)
-  let wardSlot = 'hat', tryOn = {}, wardPick = null, wardTimer = null;
+  // One screen, two modes: the wardrobe shows only clothes Buddy has; the shop (bag button in the
+  // bottom bar) shows only the ones he doesn't have yet, to try on and buy.
+  let wardSlot = 'hat', tryOn = {}, wardPick = null, wardTimer = null, wardMode = 'wardrobe', wardOpener = null;
   const wardrobe = () => (state.wardrobe = state.wardrobe || { owned: [], wear: { skin: 'peach' } });
   // Owned: free, the starter outfit, bought, or won at a level-up (LU.Rewards). Won pieces are not in
   // `owned`, so they never count as coins spent.
@@ -815,8 +817,9 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     document.querySelectorAll('.ward-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.slot === wardSlot)));
     const grid = $('#wardGrid'), wear = wardrobe().wear;
     grid.innerHTML = '';
-    const list = ITEMS.filter(i => i.slot === wardSlot);
-    if (OPTIONAL.includes(wardSlot)) list.unshift({ id: '', slot: wardSlot, name: 'None', price: 0 });
+    const shop = wardMode === 'shop';
+    const list = ITEMS.filter(i => i.slot === wardSlot && (shop ? !owns(i.id) : owns(i.id)));
+    if (!shop && OPTIONAL.includes(wardSlot)) list.unshift({ id: '', slot: wardSlot, name: 'None', price: 0 });
     for (const it of list) {
       const b = document.createElement('button');
       b.className = 'ward-item'; b.setAttribute('role', 'option'); b.dataset.id = it.id;
@@ -837,7 +840,10 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
       if ((wear[wardSlot] || '') === it.id) b.insertAdjacentHTML('beforeend', '<span class="ward-check" aria-hidden="true">✓</span>');
       grid.appendChild(b);
     }
-    grid.insertAdjacentHTML('beforeend', '<p class="ward-hint">Earn coins by writing in your journal: 1 coin for every 2 XP.</p>');
+    if (shop && !list.length) grid.insertAdjacentHTML('beforeend', '<p class="ward-hint">You have everything here! Look in another tab.</p>');
+    grid.insertAdjacentHTML('beforeend', shop
+      ? '<p class="ward-hint">Earn coins by writing in your journal: 1 coin for every 2 XP.</p>'
+      : '<p class="ward-hint">Want more clothes? Buy them in the shop (bag button at the bottom).</p>');
     // The button under Buddy: buy what he's trying on.
     const act = $('#wardAction'), pick = wardPick && ITEM[wardPick];
     act.hidden = !pick || owns(pick.id) || locked(pick.id);
@@ -854,8 +860,13 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     wardrobe().at = Date.now();                           // newest outfit wins when devices sync
     save(); renderCharacter();
   }
-  function openWardrobe() {
+  function openWardrobe(mode) {
     closeSettings();
+    wardMode = mode === 'shop' ? 'shop' : 'wardrobe';
+    wardOpener = wardMode === 'shop' ? shopBtn : wardBtn;
+    ward.classList.toggle('is-shop', wardMode === 'shop');
+    $('#wardTitle').textContent = wardMode === 'shop' ? 'Shop' : 'Wardrobe';
+    $('#closeWardrobe').setAttribute('aria-label', wardMode === 'shop' ? 'Close shop' : 'Close wardrobe');
     tryOn = Object.assign({}, wardrobe().wear); wardPick = null;
     ward.hidden = false; wardBtn.setAttribute('aria-expanded', 'true');
     renderWardrobe();
@@ -868,9 +879,11 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     ward.hidden = true; wardBtn.setAttribute('aria-expanded', 'false');
     clearInterval(wardTimer); wardTimer = null;
     renderCharacter();                                    // back to what he really wears
-    wardBtn.focus();
+    (wardOpener || wardBtn).focus();
   }
-  wardBtn.addEventListener('click', () => (ward.hidden ? openWardrobe() : closeWardrobe()));
+  const shopBtn = $('#openShop');
+  wardBtn.addEventListener('click', () => (ward.hidden ? openWardrobe('wardrobe') : closeWardrobe()));
+  shopBtn.addEventListener('click', () => (ward.hidden ? openWardrobe('shop') : closeWardrobe()));
   $('#closeWardrobe').addEventListener('click', closeWardrobe);
   document.querySelectorAll('.ward-tab').forEach(b => b.addEventListener('click', () => { wardSlot = b.dataset.slot; renderWardrobe(); }));
   $('#wardGrid').addEventListener('click', e => {
@@ -895,7 +908,8 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     save(); renderCharacter();
     tryOn[it.slot] = it.id; wardPick = null;
     LU.Sfx.play('coin'); buzz(30);
-    renderWardrobe();
+    renderWardrobe();                                     // it leaves the shop: now it's in the wardrobe
+    $('#wardGrid').insertAdjacentHTML('afterbegin', `<p class="ward-hint ward-bought">${esc(it.name)} is in your wardrobe now!</p>`);
   });
   /* ---------------- Level rewards ----------------
    * After a random 2 to 5 levels the player wins a clothes piece (LU.Rewards). It goes straight

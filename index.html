@@ -204,10 +204,10 @@
     </section>
   </div>
 
-  <!-- ============ Wardrobe: dress Buddy up with clothes bought with coins ============ -->
+  <!-- ============ Wardrobe and shop (same screen): dress Buddy up, buy clothes with coins ============ -->
   <div class="ward" id="wardrobe" role="dialog" aria-modal="true" aria-labelledby="wardTitle" hidden>
     <div class="ward-top">
-      <h2 class="sr-only" id="wardTitle">Wardrobe</h2>
+      <h2 class="ward-title" id="wardTitle">Wardrobe</h2>
       <div class="ward-coins" title="Coins: you earn 1 for every 2 XP"><span class="coin" aria-hidden="true"></span><b id="wardCoins">0</b><span class="sr-only"> coins</span></div>
       <button class="ward-close" id="closeWardrobe" aria-label="Close wardrobe">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v1h1v1h1v1h2V4h1V3h1V2h3v3h-1v1h-1v1h-1v2h1v1h1v1h1v3h-3v-1h-1v-1h-1v-1H7v1H6v1H5v1H2v-3h1v-1h1V9h1V7H4V6H3V5H2z"/></svg>
@@ -291,7 +291,7 @@
   <nav class="bottom-nav" aria-label="Main">
     <button class="nav-btn" data-view="home" aria-current="page" aria-label="Home" title="Home"><svg><use href="#i-home"/></svg></button>
     <button class="nav-btn" data-view="map" aria-label="Journey: your days and diary" title="Journey"><svg><use href="#i-map"/></svg></button>
-    <button class="nav-btn" disabled aria-label="Shop (coming soon)" title="Shop: coming soon"><svg><use href="#i-shop"/></svg></button>
+    <button class="nav-btn" id="openShop" aria-haspopup="dialog" aria-label="Shop" title="Shop"><svg><use href="#i-shop"/></svg></button>
   </nav>
 
   <script src="js/config.js"></script>

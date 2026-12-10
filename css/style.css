@@ -387,6 +387,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .prize-spark { position: absolute; right: 40px; top: 20px; width: 54px; height: 54px; image-rendering: pixelated; image-rendering: crisp-edges; }
 .prize-name { font-family: var(--pixel); font-size: 10px; color: var(--brown); }
 .prize-btns { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+.ward-title {
+  position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 2; margin: 0;
+  padding: 6px 14px; font-size: 10px; color: #fff; text-shadow: 1px 1px 0 var(--brown);
+  background: var(--orange); border: 3px solid var(--brown); box-shadow: 2px 2px 0 var(--brown); white-space: nowrap;
+}
 .ward-hint { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 18px; text-align: center; }
 
 /* ---------- Settings pop-up ---------- */
