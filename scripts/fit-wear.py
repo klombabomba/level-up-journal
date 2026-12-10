@@ -101,9 +101,9 @@ def open_up(o, box, limit=120):
     return o
 
 os.makedirs(OUT, exist_ok=True)
-# Hand-fixed for the pixelated-clothes feature (back loops cut, face cleared, afro and ninja band redrawn).
+# Hand-fixed for the pixelated-clothes feature (back loops cut, face cleared).
 # Rebuilding them here would undo that work, so they are skipped unless the script runs with --all.
-HAND_FIXED = {'halo', 'horns', 'bunny', 'afro', 'ninjaband', 'wolfcut', 'buns', 'mullet', 'buzz', 'spiky', 'pigtails',
+HAND_FIXED = {'halo', 'horns', 'bunny', 'wolfcut', 'buns', 'mullet', 'buzz', 'spiky', 'pigtails',
               'mohawk', 'longblue', 'braids', 'curly', 'ponytail', 'bob', 'dreads', 'orangespiky', 'spacebob', 'herohair',
               'halfbun', 'rainbowhair', 'silverlong', 'pompadour', 'surfer', 'sidepart', 'emo'}
 import sys

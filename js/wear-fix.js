@@ -35,8 +35,8 @@ LU.WEAR_FIX = {
   -5
  ],
  "t-ninjaband": [
-  1,
-  -2
+  -3,
+  -3
  ],
  "t-bow": [
   10.5,
@@ -185,9 +185,5 @@ LU.WEAR_FIX = {
  "t-captain": [
   -1,
   -9
- ],
- "t-afro": [
-  -3,
-  -14
  ]
 };
