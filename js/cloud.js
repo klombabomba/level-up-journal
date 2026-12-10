@@ -236,10 +236,17 @@ LU.Cloud = (function () {
     // changed it last (wardrobe.at); a brand-new journal's default outfit has at = 0.
     const wa = local.wardrobe || {}, wb = remote.wardrobe || {};
     const worn = (wb.at || 0) > (wa.at || 0) ? wb : wa;
+    // Level rewards (LU.Rewards): pieces won on either device stay won (earliest level kept), seen
+    // NEW labels stay seen, and the next reward level is the later one so a piece is never won twice.
+    const wonAll = Object.assign({}, wb.won || {});
+    for (const [id, lv] of Object.entries(wa.won || {})) wonAll[id] = wonAll[id] ? Math.min(wonAll[id], lv) : lv;
     out.wardrobe = {
       owned: [...new Set([...(wa.owned || []), ...(wb.owned || [])])],
       wear: LU.Store.clone(worn.wear || wa.wear || wb.wear || { skin: 'peach' }),
       at: Math.max(wa.at || 0, wb.at || 0),
+      won: wonAll,
+      seen: [...new Set([...(wa.seen || []), ...(wb.seen || [])])],
+      nextReward: Math.max(wa.nextReward || 0, wb.nextReward || 0) || undefined,
     };
 
     out.dayOffset = local.dayOffset || 0;

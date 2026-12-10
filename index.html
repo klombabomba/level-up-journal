@@ -52,7 +52,7 @@
       </div>
       <div class="hud-icons">
         <button class="icon-btn" id="openSettings" aria-haspopup="dialog" aria-label="Settings" title="Settings"><svg><use href="#i-gear"/></svg></button>
-        <button class="icon-btn" id="openWardrobe" aria-haspopup="dialog" aria-label="Wardrobe" title="Wardrobe"><img class="inv-icon" src="icons/inventory.png" width="48" height="48" alt=""></button>
+        <button class="icon-btn" id="openWardrobe" aria-haspopup="dialog" aria-label="Wardrobe" title="Wardrobe"><img class="inv-icon" src="icons/inventory.png" width="48" height="48" alt=""><img class="new-dot" id="wardDot" width="12" height="12" alt="" hidden></button>
       </div>
     </header>
 
@@ -273,6 +273,20 @@
         </div>
   </div>
 
+  <!-- ============ "New clothes!" pop-up: a level-up won a wardrobe piece ============ -->
+  <div class="set-overlay prize" id="prize" hidden>
+    <div class="prize-card" role="dialog" aria-modal="true" aria-labelledby="prizeTitle">
+      <h2 id="prizeTitle">New clothes!</h2>
+      <p id="prizeLevel">You reached level 2.</p>
+      <div class="prize-stage"><canvas id="prizeStage" width="240" height="400" aria-hidden="true"></canvas><img class="prize-spark" id="prizeSpark" width="54" height="54" alt=""></div>
+      <p class="prize-name" id="prizeName"></p>
+      <div class="prize-btns">
+        <button class="btn primary" id="prizeWear">Wear it</button>
+        <button class="btn ghost" id="prizeLater">Later</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ============ Bottom navigation ============ -->
   <nav class="bottom-nav" aria-label="Main">
     <button class="nav-btn" data-view="home" aria-current="page" aria-label="Home" title="Home"><svg><use href="#i-home"/></svg></button>
@@ -288,6 +302,7 @@
   <script src="js/prop-art.js"></script>
   <script src="js/wear-fix.js"></script>
   <script src="js/sprite.js"></script>
+  <script src="js/rewards.js"></script>
   <script src="js/skills-pack.js"></script>
   <script src="js/hd-art.js"></script>
   <script src="js/hd-scenes.js"></script>
