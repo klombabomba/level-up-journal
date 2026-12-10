@@ -4,7 +4,7 @@
  * Icons: pixel art drawn for the pixelated-clothes feature (art/ui/*.png, embedded here). */
 window.LU = window.LU || {};
 LU.Rewards = (function () {
-  const POOL = ['t-halo', 't-wizardhat', 't-kabuto', 't-knighthelm', 't-rainbowhair', 'stars',
+  const POOL = ['t-halo', 'wizard', 't-kabuto', 't-knighthelm', 't-rainbowhair', 'stars',
     't-astro', 't-samurai', 't-hero', 't-pharaoh', 't-rainbowskirt', 'goldkicks'];
   const STARTER = { shirt: 't-babytee', pants: 't-jorts', shoes: 'sneakers' };
   const STARTER_IDS = Object.values(STARTER);
