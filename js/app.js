@@ -793,7 +793,8 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   $('#closeGallery').addEventListener('click', closeGallery);
 
   /* ---------------- Wardrobe ----------------
-   * Coins come from journaling: 1 coin for every 2 XP you ever earned, minus what you spent.
+   * Coins and diamonds come from LU.Economy (js/economy.js): journaling, logins, level-ups and
+   * 7-day streaks. A shop piece costs its coin price, or coin price / 15 in diamonds.
    * Tap an item you own to wear it (tap it again to take it off); tap one you don't own to
    * try it on, then buy it with the button under Buddy. Closing puts back what he wears. */
   const ward = $('#wardrobe'), wardBtn = $('#openWardrobe');
@@ -814,14 +815,14 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     if (!dot.src) dot.src = ICON['bag-dot'];
     dot.hidden = !R.unseen(wardrobe()).length;
   }
-  function coins() {
-    const earned = state.entries.reduce((s, e) => s + Math.max(0, e.total || 0), 0);
-    const spent = wardrobe().owned.reduce((s, id) => s + ((ITEM[id] && ITEM[id].price) || 0), 0);
-    return Math.max(0, Math.floor(earned / 2) - spent);
-  }
+  const E = LU.Economy;
+  E.setPrices(id => (ITEM[id] && ITEM[id].price) || 0);
+  const coins = () => E.balance(state).coins;
+  const diamonds = () => E.balance(state).diamonds;
   function drawStage(t) { LU.Sprite.renderOutfit($('#wardStage'), tryOn, { closet: true, t }); }
   function renderWardrobe() {
     $('#wardCoins').textContent = coins();
+    $('#wardDiamonds').textContent = diamonds();
     document.querySelectorAll('.ward-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.slot === wardSlot)));
     const grid = $('#wardGrid'), wear = wardrobe().wear;
     grid.innerHTML = '';
@@ -833,7 +834,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
       b.className = 'ward-item'; b.setAttribute('role', 'option'); b.dataset.id = it.id;
       b.setAttribute('aria-selected', String((tryOn[wardSlot] || '') === it.id));
       const w = wardrobe(), isNew = won(it.id) && !(w.seen || []).includes(it.id);
-      b.setAttribute('aria-label', `${it.name}${locked(it.id) ? ', win it at a level-up' : won(it.id) ? `, won at level ${w.won[it.id]}` : owns(it.id) ? '' : `, ${it.price} coins`}${isNew ? ', new' : ''}${(wear[wardSlot] || '') === it.id ? ', wearing' : ''}`);
+      b.setAttribute('aria-label', `${it.name}${locked(it.id) ? ', win it at a level-up' : won(it.id) ? `, won at level ${w.won[it.id]}` : owns(it.id) ? '' : `, ${it.price} coins or ${E.diamondPrice(it.price)} diamonds`}${isNew ? ', new' : ''}${(wear[wardSlot] || '') === it.id ? ', wearing' : ''}`);
       if (it.id) {
         const cv = document.createElement('canvas'); cv.width = 96; cv.height = 160;
         LU.Sprite.renderOutfit(cv, Object.assign({}, tryOn, { [wardSlot]: it.id }));
@@ -843,22 +844,26 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
         ? `<span>${esc(it.name)}</span><span class="ward-lock"><img src="${ICON.lock}" alt="">Win at a level-up</span>`
         : won(it.id) ? `<span>${esc(it.name)}</span><span class="ward-won">Lv ${w.won[it.id]}</span>`
         : owns(it.id) ? `<span>${esc(it.name)}</span>`
-        : `<span>${esc(it.name)}</span><span class="ward-price"><span class="coin"></span>${it.price}</span>`);
+        : `<span>${esc(it.name)}</span><span class="ward-price"><span class="coin"></span>${it.price}<span class="diamond"></span><span class="dia-price">${E.diamondPrice(it.price)}</span></span>`);
       if (isNew) b.insertAdjacentHTML('beforeend', `<img class="ward-new" src="${ICON['new-label']}" alt="">`);
       if ((wear[wardSlot] || '') === it.id) b.insertAdjacentHTML('beforeend', '<span class="ward-check" aria-hidden="true">✓</span>');
       grid.appendChild(b);
     }
     if (shop && !list.length) grid.insertAdjacentHTML('beforeend', '<p class="ward-hint">You have everything here! Look in another tab.</p>');
     grid.insertAdjacentHTML('beforeend', shop
-      ? '<p class="ward-hint">Earn coins by writing in your journal: 1 coin for every 2 XP.</p>'
+      ? '<p class="ward-hint">Coins: 1 for every 10 XP you journal (up to 20 a day), 5 for opening the app each day, 2 to 5 per level-up and 50 for 7 days in a row. Diamonds: 1 for 7 days in a row.</p>'
       : '<p class="ward-hint">Want more clothes? Buy them in the shop (bag button at the bottom).</p>');
     // The button under Buddy: buy what he's trying on.
-    const act = $('#wardAction'), pick = wardPick && ITEM[wardPick];
-    act.hidden = !pick || owns(pick.id) || locked(pick.id);
+    // Two buttons: pay in coins, or pay less in diamonds.
+    const act = $('#wardAction'), dia = $('#wardActionDia'), pick = wardPick && ITEM[wardPick];
+    act.hidden = dia.hidden = !pick || owns(pick.id) || locked(pick.id);
     if (pick && !owns(pick.id) && !locked(pick.id)) {
-      const short = pick.price - coins();
+      const short = pick.price - coins(), dp = E.diamondPrice(pick.price), dshort = dp - diamonds();
       act.disabled = short > 0;
       act.innerHTML = short > 0 ? `Need ${short} more <span class="coin"></span>` : `Buy <span class="coin"></span> ${pick.price}`;
+      dia.disabled = dshort > 0;
+      dia.innerHTML = dshort > 0 ? `Need ${dshort} more <span class="diamond"></span>` : `Buy <span class="diamond"></span> ${dp}`;
+      dia.setAttribute('aria-label', dshort > 0 ? `Need ${dshort} more diamonds` : `Buy for ${dp} diamonds`);
     }
     drawStage(performance.now());
   }
@@ -906,11 +911,11 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     } else { tryOn[wardSlot] = id; wardPick = id; }
     renderWardrobe();
   });
-  $('#wardAction').addEventListener('click', () => {
-    const it = ITEM[wardPick]; if (!it || owns(it.id) || locked(it.id) || coins() < it.price) return;
+  function buyPick(currency) {
+    const it = ITEM[wardPick]; if (!it || owns(it.id) || locked(it.id)) return;
     fresh();
+    if (!E.buy(state, it.id, it.price, currency)) return;
     const w = wardrobe();
-    w.owned = [...w.owned, it.id];
     w.wear = Object.assign({}, w.wear, { [it.slot]: it.id });
     w.at = Date.now();
     save(); renderCharacter();
@@ -918,7 +923,19 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     LU.Sfx.play('coin'); buzz(30);
     renderWardrobe();                                     // it leaves the shop: now it's in the wardrobe
     $('#wardGrid').insertAdjacentHTML('afterbegin', `<p class="ward-hint ward-bought">${esc(it.name)} is in your wardrobe now!</p>`);
-  });
+  }
+  $('#wardAction').addEventListener('click', () => buyPick('coins'));
+  $('#wardActionDia').addEventListener('click', () => buyPick('diamonds'));
+
+  /* Coins that arrive on their own: the first opening of the day, and new levels (each pays 2 to 5). */
+  function payDaily() {
+    const day = G.today(state), paidLogin = E.login(state, day), levels = E.notePeak(state);
+    const got = (paidLogin ? E.RULES.free.login : 0) + levels.reduce((t, l) => t + E.levelCoins(l), 0);
+    if (!got) return false;
+    save();
+    setTimeout(() => { floatText(`+${got} coins`, 'coins'); LU.Sfx.play('coin'); }, 900);
+    return true;
+  }
   /* ---------------- Level rewards ----------------
    * After a random 2 to 5 levels the player wins a clothes piece (LU.Rewards). It goes straight
    * into the wardrobe, free; the "New clothes!" pop-up shows Buddy already wearing it, one piece
@@ -930,6 +947,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     const level = G.overallLevel(state).level;
     const got = R.check(wardrobe(), level);
     save();
+    payDaily();
     if (!got.length) return;
     renderWardDot();
     prizeQueue.push(...got);
@@ -1244,6 +1262,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   const penalties = G.applyPenalties(state);
   save();
   renderAll();
+  payDaily();
   if (penalties.length) setTimeout(() => showPenalty(penalties), 400);
 
   restoreDraft();
@@ -1302,5 +1321,6 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   setInterval(() => {
     const p = G.applyPenalties(state);
     if (p.length) { save(); renderAll(); showPenalty(p); } else renderDate();
+    payDaily();
   }, 60000);
 })();

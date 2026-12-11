@@ -42,7 +42,7 @@ LU.Store = (function () {
       const raw = localStorage.getItem(C.STORAGE_KEY);
       if (raw) return upgrade(Object.assign(fresh(), JSON.parse(raw)));
     } catch (e) { /* storage blocked or corrupt: start fresh */ }
-    return fresh();
+    return wallet(fresh());
   }
 
   // Skill pack 1 (sports & hobbies): journals made before it get the new default skills once.
@@ -66,7 +66,14 @@ LU.Store = (function () {
       if (t.id === 'leisure' && Array.isArray(t.keywords)) for (const k of TIKTOK) if (!t.keywords.includes(k)) t.keywords.push(k);
     }
   }
+  // Coins and diamonds (LU.Economy, loaded after this file): every journal gets its wallet on load,
+  // so entries written from now on earn by the new rules and older ones keep the coins they gave.
+  function wallet(state) {
+    if (state && Array.isArray(state.entries) && LU.Economy && LU.Game) LU.Economy.ensure(state);
+    return state;
+  }
   function upgrade(state) {
+    wallet(state);
     if (state && Array.isArray(state.topics)) alwaysBad(state);
     if (!state || (state.skillPack || 0) >= SKILL_PACK || !Array.isArray(state.topics)) return state;
     const ids = new Set(state.topics.map(t => t.id));

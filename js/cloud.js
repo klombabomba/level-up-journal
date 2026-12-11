@@ -249,6 +249,10 @@ LU.Cloud = (function () {
       nextReward: Math.max(wa.nextReward || 0, wb.nextReward || 0) || undefined,
     };
 
+    // Coins and diamonds: the earliest switch to the new rules wins; logins and purchases from both stay.
+    const wallet = LU.Economy.merge(local.wallet, remote.wallet);
+    if (wallet) out.wallet = wallet;
+
     out.dayOffset = local.dayOffset || 0;
     LU.Store.applyTuning(out);
     return LU.Game.rebuildTotals(out);

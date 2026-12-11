@@ -208,7 +208,7 @@
   <div class="ward" id="wardrobe" role="dialog" aria-modal="true" aria-labelledby="wardTitle" hidden>
     <div class="ward-top">
       <h2 class="ward-title" id="wardTitle">Wardrobe</h2>
-      <div class="ward-coins" title="Coins: you earn 1 for every 2 XP"><span class="coin" aria-hidden="true"></span><b id="wardCoins">0</b><span class="sr-only"> coins</span></div>
+      <div class="ward-coins" title="Coins: 1 for every 10 XP you journal (up to 20 a day), plus logins, level-ups and 7-day streaks. Diamonds: 1 for every 7-day streak."><span class="coin" aria-hidden="true"></span><b id="wardCoins">0</b><span class="sr-only"> coins</span><span class="diamond" aria-hidden="true"></span><b id="wardDiamonds">0</b><span class="sr-only"> diamonds</span></div>
       <button class="ward-close" id="closeWardrobe" aria-label="Close wardrobe">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v1h1v1h1v1h2V4h1V3h1V2h3v3h-1v1h-1v1h-1v2h1v1h1v1h1v3h-3v-1h-1v-1h-1v-1H7v1H6v1H5v1H2v-3h1v-1h1V9h1V7H4V6H3V5H2z"/></svg>
       </button>
@@ -223,7 +223,10 @@
         <button class="ward-tab" role="tab" data-slot="pants" aria-label="Shorts"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v2l1 7h-5L8 8l-1 4H2l1-7z"/></svg></button>
         <button class="ward-tab" role="tab" data-slot="shoes" aria-label="Shoes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h4v1h2v1h2v1h3v1h2v3H1V6h1z"/></svg></button>
       </div>
-      <button class="ward-action" id="wardAction" hidden></button>
+      <div class="ward-actions">
+        <button class="ward-action" id="wardAction" hidden></button>
+        <button class="ward-action ward-action-dia" id="wardActionDia" hidden></button>
+      </div>
     </div>
     <div class="ward-grid" id="wardGrid" role="listbox" aria-label="Items"></div>
   </div>
@@ -303,6 +306,7 @@
   <script src="js/wear-fix.js"></script>
   <script src="js/sprite.js"></script>
   <script src="js/rewards.js"></script>
+  <script src="js/economy.js"></script>
   <script src="js/skills-pack.js"></script>
   <script src="js/hd-art.js"></script>
   <script src="js/hd-scenes.js"></script>
