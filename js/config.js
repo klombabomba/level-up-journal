@@ -7,6 +7,28 @@
  * ===================================================================== */
 window.LU = window.LU || {};
 
+// If the app's code crashes, show it in a red bar at the bottom of the screen instead of
+// leaving a blank page, so a problem on a phone (no developer console there) can be read
+// and reported. Only the first error is shown.
+(function () {
+  if (typeof window.addEventListener !== 'function') return;   // tests run this file outside a browser
+  let shown = false;
+  function show(msg) {
+    if (shown || !document.body) return; shown = true;
+    const bar = document.createElement('div');
+    bar.setAttribute('role', 'alert');
+    bar.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;padding:8px 10px;background:#c62828;color:#fff;font:12px/1.4 monospace;border:3px solid #3b2a1a;white-space:pre-wrap;word-break:break-word';
+    bar.textContent = 'Something broke. Close and reopen the app. If it stays, send a screenshot of this:\n' + msg;
+    bar.addEventListener('click', () => bar.remove());
+    document.body.appendChild(bar);
+  }
+  window.addEventListener('error', e => {
+    if (!e.message) return;                                   // a picture or script that failed to load: not a crash
+    show(`${e.message} (${String(e.filename || '').split('/').pop()}:${e.lineno || 0})`);
+  });
+  window.addEventListener('unhandledrejection', e => { const r = e.reason; if (r && r.stack && !/fetch|network|load/i.test(r.message || '')) show(String(r.message || r)); });
+})();
+
 LU.CONFIG = {
   STORAGE_KEY: 'levelup.journal.v1',
 

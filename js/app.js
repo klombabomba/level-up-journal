@@ -2,6 +2,14 @@
  * UI wiring: renders state, handles the journal, tables and settings.
  * ===================================================================== */
 (function () {
+  // A page from an older version with this newer code (the offline copy was updated halfway through
+  // loading): a script this code needs is missing. Load the page again, once, to get one whole version.
+  if (!LU.Rewards || !LU.Sprite) {
+    let tried = false;
+    try { tried = sessionStorage.getItem('levelup.reloaded') === '1'; sessionStorage.setItem('levelup.reloaded', '1'); } catch (e) { tried = true; }
+    if (!tried) { location.reload(); return; }
+  }
+  try { sessionStorage.removeItem('levelup.reloaded'); } catch (e) { /* ignore */ }
   const C = LU.CONFIG, G = LU.Game;
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
