@@ -727,23 +727,54 @@ LU.Sprite.extend(K => {
 
   Object.assign(ANIMS, {
     rockclimbing: A('Rock climbing', 'cliff', 'effort', (c, t, face) => {
-      // Reach with one hand while the opposite foot steps up; the wall slides down underneath.
-      const k = phase(t, 1400), side = k < 0.5, s = arc(side ? k * 2 : (k - 0.5) * 2);
-      const oy = STAND_Y - 4 + snap(s), tx = TX, ty = oy + 14;
-      line(c, tx + 6, -20, tx + 6, ty + 6, '#ff7043');                        // rope from above
-      // Holds under his hands and feet, so he grips the wall instead of hanging in front of it.
-      const dl = side ? -snap(2 * s) : 2, dr = side ? 2 : -snap(2 * s), fl = side ? 0 : -snap(3 * s), fr = side ? -snap(3 * s) : 0;
-      for (const [hx, hy, col] of [[tx - 1, ty - 7 + dl, '#e53935'], [tx + 13, ty - 7 + dr, '#fdd835'], [tx + 1, oy + 25 + fl, '#43a047'], [tx + 9, oy + 25 + fr, '#1e88e5']])
-        box(c, hx - 1.5, hy - 0.5, 5, 3, col);
-      drawCharacter(c, STAND_X, oy, {
-        face, blink: blinkAt(t),
-        armL: upL(tx, ty, side ? -snap(2 * s) : 2), armR: upR(tx, ty, side ? 2 : -snap(2 * s)),
-        legL: { dy: side ? 0 : -snap(3 * s) }, legR: { dy: side ? -snap(3 * s) : 0 },
-      });
+      // A loop: two reaches up, then a foot slips and he slides back down with a scared face,
+      // dangles from one hand shaking, grabs the wall again and gets his breath back, then climbs on.
+      const k = phase(t, 4200);
+      let lift, mode, q = 0;
+      if (k < 0.45) { q = k / 0.45; mode = 'climb'; }
+      else if (k < 0.53) { q = (k - 0.45) / 0.08; mode = 'slip'; }
+      else if (k < 0.75) { q = (k - 0.53) / 0.22; mode = 'hang'; }
+      else if (k < 0.88) { q = (k - 0.75) / 0.13; mode = 'regrip'; }
+      else mode = 'rest';
+      const r = q * 2, kk = r % 1, side = kk < 0.5, s = arc(side ? kk * 2 : (kk - 0.5) * 2);
+      if (mode === 'climb') lift = -4 * Math.floor(r) - 4 * smooth(kk);
+      else if (mode === 'slip') lift = -8 + 11 * q * q;               // speeds up as he falls
+      else if (mode === 'hang') lift = 3;
+      else if (mode === 'regrip') lift = 3 - 3 * smooth(q);
+      else lift = 0;
+      const scared = mode === 'slip' || mode === 'hang';
+      const jx = mode === 'hang' ? snap(Math.sin(t / 32) * 0.8) : 0;    // shaking while he dangles
+      const oy = STAND_Y - 4 + snap(lift + (mode === 'climb' ? s : 0)), tx = TX + jx, ty = oy + 14;
+      line(c, TX + 6, -20, tx + 6, ty + 6, '#ff7043');                   // rope from above
+      // Holds: under his hands and feet while he climbs; while he slips they stay up where he left them.
+      const hold = (hx, hy, col) => box(c, hx - 1.5, hy - 0.5, 5, 3, col);
+      if (mode === 'climb') {
+        const dl = side ? -snap(2 * s) : 2, dr = side ? 2 : -snap(2 * s), fl = side ? 0 : -snap(3 * s), fr = side ? -snap(3 * s) : 0;
+        for (const [hx, hy, col] of [[tx - 1, ty - 7 + dl, '#e53935'], [tx + 13, ty - 7 + dr, '#fdd835'], [tx + 1, oy + 25 + fl, '#43a047'], [tx + 9, oy + 25 + fr, '#1e88e5']]) hold(hx, hy, col);
+        drawCharacter(c, STAND_X + jx, oy, {
+          face, blink: blinkAt(t),
+          armL: upL(tx, ty, dl), armR: upR(tx, ty, dr), legL: { dy: fl }, legR: { dy: fr },
+        });
+      } else {
+        const top = STAND_Y - 4 - 8 + 14;                                 // where his hands were when he slipped
+        if (mode === 'slip') { hold(TX - 1, top - 7, '#e53935'); hold(TX + 13, top - 5, '#fdd835'); }
+        hold(tx - 1, ty - 7, '#e53935');                                  // the one he catches
+        if (mode !== 'hang') hold(tx + 13, ty - 7, '#fdd835');
+        hold(TX + 1, STAND_Y + 21, '#43a047'); hold(TX + 9, STAND_Y + 21, '#1e88e5');
+        const flail = mode === 'slip' ? snap(Math.sin(t / 25) * 2) : 0;
+        drawCharacter(c, STAND_X + jx, oy, {
+          face: scared ? 'shock' : 'effort', blink: false,
+          armL: upL(tx, ty, 0),
+          armR: mode === 'hang' ? { x: tx + 13, y: ty + 2 + flail, rot: 120 } : upR(tx, ty, mode === 'slip' ? -2 + flail : 0),
+          legL: { dy: scared ? 2 + flail : 0 }, legR: { dy: scared ? 1 - flail : 0 },
+        });
+        if (scared) for (let i = 0; i < 2; i++) fine(c, tx + 15 + i * 2, oy + 2 + wrap(t / 60 + i * 4, 6), 1, 1.5, '#4fc3f7');   // sweat
+        if (mode === 'slip') for (let i = 0; i < 4; i++) fine(c, tx + 2 + i * 3, oy + 28 - q * 6 - i, 1, 1, 'rgba(176,150,120,.8)');   // grit
+      }
       harness(c, tx, ty);
       fine(c, tx + 11, ty + 6, 3, 3, '#5d4037');                              // chalk bag
-      if (k > 0.45 && k < 0.6) for (let i = 0; i < 4; i++) fine(c, tx + 12 + i, ty + 4 - i * 1.5 - (k - 0.45) * 30, 1, 1, 'rgba(255,255,255,.6)');
-    }, { speed: 0.008 }),
+      if (mode === 'rest') for (let i = 0; i < 4; i++) fine(c, tx + 12 + i, ty + 4 - i * 1.5 - (k - 0.88) * 30, 1, 1, 'rgba(255,255,255,.6)');   // chalk puff
+    }, { speed: 0 }),
 
     skydiving: A('Skydiving', 'skyfall', 'shock', (c, t, face) => {
       // Free fall in an arch for a few seconds, then the canopy opens and he drifts.
@@ -925,7 +956,7 @@ LU.Sprite.extend(K => {
       }
       line(c, x - 4, by + 0.5 - tilt, x + 20, by + 0.5 + tilt, '#e53935');
       fine(c, X0, by + 2, VW, H - by - 2, 'rgba(0,131,143,.55)');
-    }, { speed: 0.04 }),
+    }, { speed: 0.04, noGrab: true }),               // out on the wave: he can't be picked up
 
     skiing: A('Skiing', 'snow', 'focus', (c, t, face) => {
       // Tucked low, carving left and right; poles behind, snow spraying off the edges.

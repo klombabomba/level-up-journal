@@ -126,13 +126,14 @@ LU.Sprite.extend(K => {
     bowling: { feet: 0.70, ceil: [{ dark: '#120a1e', trim: '#1e1230' }, { dark: '#120a1e', trim: '#1e1230' }] },
     pool: { feet: 0.63, ceil: [{ dark: '#2b3a4a', trim: '#3d5166' }, { dark: '#141c2e', trim: '#1e2940' }] },
     range: { feet: 0.66 },                           // outdoors
-    snow: { feet: 0.80 }, road: { feet: 0.84 }, trail: { feet: 0.82 },   // outdoors, made in 9:16 (SpriteCook)
-    surf: { feet: 0.74 }, cliff: { feet: 0.86 }, outdoor: { feet: 0.80 },
+    // Outdoors, made in 9:16 (SpriteCook). cover: always as wide as the screen (the sky runs off the top).
+    snow: { feet: 0.80, cover: true }, road: { feet: 0.84, cover: true }, trail: { feet: 0.82, cover: true },
+    surf: { feet: 0.74, cover: true }, cliff: { feet: 0.86, cover: true }, outdoor: { feet: 0.80, cover: true },
     bakery: { feet: 0.74, ceil: [{ dark: '#532a14', trim: '#643419' }, { dark: '#1a1a2e', trim: '#232338' }] },
   };
   // Rows a band of the tall picture covers (from fy0 to fy1 of its height), or the wide picture's rows.
   const rows = (fy0, fy1, y0, y1) => { const a = K.tallAt(0, fy0), b = K.tallAt(0, fy1); return a ? [a.y, b.y] : [y0, y1]; };
-  const tallInfo = (name, night) => TALL[name] && { feet: TALL[name].feet, ceil: TALL[name].ceil && TALL[name].ceil[night ? 1 : 0] };
+  const tallInfo = (name, night) => TALL[name] && { feet: TALL[name].feet, cover: !!TALL[name].cover, ceil: TALL[name].ceil && TALL[name].ceil[night ? 1 : 0] };
   const phase = (t, ms) => (t % ms) / ms;
 
   // Camera flashes in the stands: a few always (more at night), a burst when the crowd cheers.
@@ -240,8 +241,13 @@ LU.Sprite.extend(K => {
   // Scenes whose painted version draws only its moving parts when given e.front
   // (pool: flags, ropes, waves; range: bale and target); they go on top of the picture.
   const FRONT = new Set(['pool', 'range']);
-  // Scenes Buddy travels through: their picture slides left at this share of the animation's speed.
-  const SLIDE = { outdoor: 0.6, road: 0.6, snow: 0.6, trail: 0.6, surf: 0.5 };
+  // Scenes Buddy travels through: the ground of their picture slides left at the animation's speed
+  // (k = share of it), from row day / tall (fraction of the wide / tall picture's height) down.
+  const SLIDE = {
+    snow: { k: 1, day: 0.62, tall: 0.68 }, road: { k: 1, day: 0.312, tall: 0.68 },
+    trail: { k: 1, day: 0.428, tall: 0.70 }, surf: { k: 0.8, day: 0.744, tall: 0.72 },
+    outdoor: { k: 1, day: 0.648, tall: 0.75 },
+  };
   // Every scene that has a day picture uses it; OVERLAY adds its moving parts, if it has any.
   const scenes = Object.keys(ART).filter(k => k.endsWith('-day')).map(k => k.slice(0, -4)).filter(n => SCENES[n]);
   for (const name of scenes) {
@@ -251,7 +257,7 @@ LU.Sprite.extend(K => {
       if (!p) return painted(c, t, e);
       // On the live room the picture goes to the full-size layer under it (K.backdrop);
       // anywhere else (art export, previews) it is drawn in place at the room's grid.
-      const slide = SLIDE[name] ? t * (e.speed || 0) * SLIDE[name] : 0;
+      const sl = SLIDE[name], slide = sl && e.speed ? { off: t * e.speed * sl.k, day: sl.day, tall: sl.tall } : null;
       if (!K.backdrop(c, p, tallPicture(name, e.night), tallInfo(name, e.night), slide)) c.drawImage(p, X0, 0, VW, H);
       if (OVERLAY[name]) OVERLAY[name](c, t, e);
       if (FRONT.has(name)) painted(c, t, Object.assign({}, e, { front: true }));

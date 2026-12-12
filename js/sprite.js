@@ -2093,6 +2093,7 @@ LU.Sprite = (function () {
       const [x, y] = toLogical(e);
       if (!rag) {
         if (x < STAND_X - 8 || x > STAND_X + 24 || y < STAND_Y - 8 || y > FLOOR + 2) return;   // only when clicking on Buddy
+        if (ANIMS[showing] && ANIMS[showing].noGrab) return;                                       // e.g. out on a wave
         startRagdoll();
       }
       let best = null, bd = Infinity;
@@ -2158,10 +2159,11 @@ LU.Sprite = (function () {
   // colours of its ceiling, for the hole Buddy can break in it }.
   let hdTall = null, tallInfo = null, craters = [];
   const TALL_MIN = 30;
-  // scroll: how far the picture has slid left, in room pixels (scenes Buddy moves through: road, slope,
-  // trail). It repeats as the picture and its mirror image side by side, so the loop has no seam.
-  let hdScroll = 0;
-  const backdrop = (c, img, tall, info, scroll) => { if (c !== rctx) return false; hdPic = img; hdTall = tall || null; tallInfo = info || null; hdScroll = scroll || 0; return true; };
+  // slide: { off, day, tall } for scenes Buddy moves through (road, slope, trail): only the ground
+  // slides, off room pixels to the left, from row day / tall (fraction of that picture's height) down;
+  // sky and hills stay put. The ground repeats as itself and its mirror image, so the loop has no seam.
+  let hdSlide = null;
+  const backdrop = (c, img, tall, info, slide) => { if (c !== rctx) return false; hdPic = img; hdTall = tall || null; tallInfo = info || null; hdSlide = slide || null; return true; };
   const mirrors = new WeakMap();
   function mirrored(p) {                                     // the picture, then itself flipped: a strip that tiles
     if (mirrors.has(p)) return mirrors.get(p);
@@ -2170,11 +2172,13 @@ LU.Sprite = (function () {
     mirrors.set(p, m);
     return m;
   }
-  // Draw picture p over x, y, w, h on the page, slid left by off page pixels (wrapping round).
-  function drawSliding(g, p, x, y, w, h, off) {
-    if (!off) return g.drawImage(p, x, y, w, h);
-    const m = mirrored(p), o = ((off % (2 * w)) + 2 * w) % (2 * w);
-    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+  // Draw picture p over x, y, w, h on the page; below row gf (fraction of its height) it is slid
+  // left by off page pixels, wrapping round.
+  function drawSliding(g, p, x, y, w, h, off, gf) {
+    g.drawImage(p, x, y, w, h);
+    if (!off || gf == null) return;
+    const m = mirrored(p), o = ((off % (2 * w)) + 2 * w) % (2 * w), gy = Math.round(y + h * gf);
+    g.save(); g.beginPath(); g.rect(x, gy, w, y + h - gy); g.clip();
     g.drawImage(m, x - o, y, 2 * w, h); g.drawImage(m, x - o + 2 * w, y, 2 * w, h);
     g.restore();
   }
@@ -2183,6 +2187,8 @@ LU.Sprite = (function () {
     // Its ceiling always meets the top of the screen (where Buddy breaks through), so on a
     // shorter band it is scaled down; the frame then stretches its edge columns over the sides.
     const ph = VW * hdTall.height / hdTall.width, feet = tallInfo.feet * ph, s = (TOP + FLOOR) / feet;
+    // cover (outdoor scenes): never narrower than the room; its top (sky) goes off screen instead.
+    if (tallInfo.cover && s < 1) return { x: 0, y: TOP + FLOOR - feet, w: VW, h: ph };
     return { x: (VW - VW * s) / 2, y: 0, w: VW * s, h: ph * s };
   }
   // A spot in the tall picture (fx, fy = fractions of its width and height) in room coordinates,
@@ -2871,7 +2877,7 @@ LU.Sprite = (function () {
         const x = sx * k, y = (sy - cam + TOP) * k, w = VW * k, h = H * k;   // the room's place on the page
         if (tallOn()) {                                        // phone: the tall picture, floor to ceiling
           const r = tallRect(), tp = hdTall, ty = (r.y + sy - cam) * k, th = r.h * k;
-          drawSliding(vctx, tp, (r.x + sx) * k, ty, r.w * k, th, hdScroll * k);
+          drawSliding(vctx, tp, (r.x + sx) * k, ty, r.w * k, th, hdSlide && hdSlide.off * k, hdSlide && hdSlide.tall);
           if (r.x > 0) {                                       // narrower than the room: stretch its edge columns over the sides
             const gw = Math.ceil(r.x * k) + 1;
             vctx.drawImage(tp, 0, 0, 1, tp.height, sx * k, ty, gw, th);
@@ -2886,7 +2892,7 @@ LU.Sprite = (function () {
           }
         } else {
           if (BOT) vctx.drawImage(p, 0, ph - 1, pw, 1, x, y + h, w, BOT * k);
-          drawSliding(vctx, p, x, y, w, h, hdScroll * k);
+          drawSliding(vctx, p, x, y, w, h, hdSlide && hdSlide.off * k, hdSlide && hdSlide.day);
         }
       }
       vctx.drawImage(cvs, 0, 0, view.width, view.height);
