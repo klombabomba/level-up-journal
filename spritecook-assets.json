@@ -1614,5 +1614,50 @@
   "asset_id": "d054ff36-9ff4-406d-80d4-ef1e42853705",
   "sha12": "edf3cbf175fd",
   "label": "q-braidcrown, cut from prop sheet hair20h"
+ },
+ "snow-day": {
+  "asset_id": "c501522b-9db1-4bf7-8048-ba9277518ff9",
+  "sha12": "d507b00f410b",
+  "label": "snow background"
+ },
+ "road-day": {
+  "asset_id": "0f532333-4eb7-4cea-b99b-3c5638f103c5",
+  "sha12": "82dfd4041732",
+  "label": "road background"
+ },
+ "trail-day": {
+  "asset_id": "c033bd42-1184-4745-9064-8e59449287e4",
+  "sha12": "6479dffcdec3",
+  "label": "trail background"
+ },
+ "snow-tall": {
+  "asset_id": "6f99edb6-c0ef-4cff-b807-aa11a76dab63",
+  "sha12": "165dbc87f8d1",
+  "label": "snow tall 9:16"
+ },
+ "road-tall": {
+  "asset_id": "0b2f57d8-010d-4030-8bb8-b5303edfc8d2",
+  "sha12": "f8de5dbe3939",
+  "label": "road tall 9:16"
+ },
+ "trail-tall": {
+  "asset_id": "bc0e102f-ef03-46c2-9443-64e1ae8b9e17",
+  "sha12": "7fc109032817",
+  "label": "trail tall 9:16"
+ },
+ "surf-tall": {
+  "asset_id": "33be46c7-7423-4f53-9f3d-883f65545949",
+  "sha12": "af935e21052b",
+  "label": "surf tall 9:16"
+ },
+ "cliff-tall": {
+  "asset_id": "ae4af773-f119-446f-96a6-d42d98db5a3d",
+  "sha12": "f128da8f8995",
+  "label": "cliff tall 9:16"
+ },
+ "outdoor-tall": {
+  "asset_id": "09bdce2b-2cbb-4a77-b565-2e367f48f83a",
+  "sha12": "c15c39db6cd6",
+  "label": "outdoor tall 9:16"
  }
 }

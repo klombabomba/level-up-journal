@@ -2158,7 +2158,26 @@ LU.Sprite = (function () {
   // colours of its ceiling, for the hole Buddy can break in it }.
   let hdTall = null, tallInfo = null, craters = [];
   const TALL_MIN = 30;
-  const backdrop = (c, img, tall, info) => { if (c !== rctx) return false; hdPic = img; hdTall = tall || null; tallInfo = info || null; return true; };
+  // scroll: how far the picture has slid left, in room pixels (scenes Buddy moves through: road, slope,
+  // trail). It repeats as the picture and its mirror image side by side, so the loop has no seam.
+  let hdScroll = 0;
+  const backdrop = (c, img, tall, info, scroll) => { if (c !== rctx) return false; hdPic = img; hdTall = tall || null; tallInfo = info || null; hdScroll = scroll || 0; return true; };
+  const mirrors = new WeakMap();
+  function mirrored(p) {                                     // the picture, then itself flipped: a strip that tiles
+    if (mirrors.has(p)) return mirrors.get(p);
+    const m = Object.assign(document.createElement('canvas'), { width: p.width * 2, height: p.height }), g = m.getContext('2d');
+    g.drawImage(p, 0, 0); g.translate(p.width * 2, 0); g.scale(-1, 1); g.drawImage(p, 0, 0);
+    mirrors.set(p, m);
+    return m;
+  }
+  // Draw picture p over x, y, w, h on the page, slid left by off page pixels (wrapping round).
+  function drawSliding(g, p, x, y, w, h, off) {
+    if (!off) return g.drawImage(p, x, y, w, h);
+    const m = mirrored(p), o = ((off % (2 * w)) + 2 * w) % (2 * w);
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+    g.drawImage(m, x - o, y, 2 * w, h); g.drawImage(m, x - o + 2 * w, y, 2 * w, h);
+    g.restore();
+  }
   const tallOn = () => !!(hdTall && tallInfo && TOP >= TALL_MIN);
   function tallRect() {                                      // where it goes, in logical rows from the top of the screen
     // Its ceiling always meets the top of the screen (where Buddy breaks through), so on a
@@ -2852,7 +2871,7 @@ LU.Sprite = (function () {
         const x = sx * k, y = (sy - cam + TOP) * k, w = VW * k, h = H * k;   // the room's place on the page
         if (tallOn()) {                                        // phone: the tall picture, floor to ceiling
           const r = tallRect(), tp = hdTall, ty = (r.y + sy - cam) * k, th = r.h * k;
-          vctx.drawImage(tp, (r.x + sx) * k, ty, r.w * k, th);
+          drawSliding(vctx, tp, (r.x + sx) * k, ty, r.w * k, th, hdScroll * k);
           if (r.x > 0) {                                       // narrower than the room: stretch its edge columns over the sides
             const gw = Math.ceil(r.x * k) + 1;
             vctx.drawImage(tp, 0, 0, 1, tp.height, sx * k, ty, gw, th);
@@ -2867,7 +2886,7 @@ LU.Sprite = (function () {
           }
         } else {
           if (BOT) vctx.drawImage(p, 0, ph - 1, pw, 1, x, y + h, w, BOT * k);
-          vctx.drawImage(p, x, y, w, h);
+          drawSliding(vctx, p, x, y, w, h, hdScroll * k);
         }
       }
       vctx.drawImage(cvs, 0, 0, view.width, view.height);
