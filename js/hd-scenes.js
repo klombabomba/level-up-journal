@@ -127,8 +127,7 @@ LU.Sprite.extend(K => {
     pool: { feet: 0.63, ceil: [{ dark: '#2b3a4a', trim: '#3d5166' }, { dark: '#141c2e', trim: '#1e2940' }] },
     range: { feet: 0.66 },                           // outdoors
     // Outdoors, made in 9:16 (SpriteCook). cover: always as wide as the screen (the sky runs off the top).
-    snow: { feet: 0.80, cover: true }, road: { feet: 0.84, cover: true }, trail: { feet: 0.82, cover: true },
-    surf: { feet: 0.74, cover: true }, cliff: { feet: 0.86, cover: true }, outdoor: { feet: 0.80, cover: true },
+    cliff: { feet: 0.86, cover: true },   // snow, road, trail, surf, outdoor: panoramas, see SLIDE
     bakery: { feet: 0.74, ceil: [{ dark: '#532a14', trim: '#643419' }, { dark: '#1a1a2e', trim: '#232338' }] },
   };
   // Rows a band of the tall picture covers (from fy0 to fy1 of its height), or the wide picture's rows.
@@ -241,13 +240,14 @@ LU.Sprite.extend(K => {
   // Scenes whose painted version draws only its moving parts when given e.front
   // (pool: flags, ropes, waves; range: bale and target); they go on top of the picture.
   const FRONT = new Set(['pool', 'range']);
-  // Scenes Buddy travels through: the ground of their picture slides left at the animation's speed
-  // (k = share of it), from row day / tall (fraction of the wide / tall picture's height) down.
+  // Scenes Buddy travels through: their picture is a seamless SpriteCook panorama that fills the screen's
+  // height (feet = the row he stands on, as a fraction of its height) and slides left at the animation's
+  // speed (k = share of it), repeating end to end.
   const SLIDE = {
-    snow: { k: 1, day: 0.62, tall: 0.68 }, road: { k: 1, day: 0.312, tall: 0.68 },
-    trail: { k: 1, day: 0.428, tall: 0.70 }, surf: { k: 0.8, day: 0.744, tall: 0.72 },
-    outdoor: { k: 1, day: 0.648, tall: 0.75 },
+    snow: { k: 1, feet: 0.92 }, road: { k: 1, feet: 0.82 }, trail: { k: 1, feet: 0.84 },
+    surf: { k: 0.8, feet: 0.74 }, outdoor: { k: 1, feet: 0.89 },
   };
+
   // Every scene that has a day picture uses it; OVERLAY adds its moving parts, if it has any.
   const scenes = Object.keys(ART).filter(k => k.endsWith('-day')).map(k => k.slice(0, -4)).filter(n => SCENES[n]);
   for (const name of scenes) {
@@ -257,7 +257,7 @@ LU.Sprite.extend(K => {
       if (!p) return painted(c, t, e);
       // On the live room the picture goes to the full-size layer under it (K.backdrop);
       // anywhere else (art export, previews) it is drawn in place at the room's grid.
-      const sl = SLIDE[name], slide = sl && e.speed ? { off: t * e.speed * sl.k, day: sl.day, tall: sl.tall } : null;
+      const sl = SLIDE[name], slide = sl ? { pano: true, feet: sl.feet, off: t * (e.speed || 0) * sl.k } : null;
       if (!K.backdrop(c, p, tallPicture(name, e.night), tallInfo(name, e.night), slide)) c.drawImage(p, X0, 0, VW, H);
       if (OVERLAY[name]) OVERLAY[name](c, t, e);
       if (FRONT.has(name)) painted(c, t, Object.assign({}, e, { front: true }));

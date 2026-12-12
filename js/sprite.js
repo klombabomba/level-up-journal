@@ -2159,9 +2159,10 @@ LU.Sprite = (function () {
   // colours of its ceiling, for the hole Buddy can break in it }.
   let hdTall = null, tallInfo = null, craters = [];
   const TALL_MIN = 30;
-  // slide: { off, day, tall } for scenes Buddy moves through (road, slope, trail): only the ground
-  // slides, off room pixels to the left, from row day / tall (fraction of that picture's height) down;
-  // sky and hills stay put. The ground repeats as itself and its mirror image, so the loop has no seam.
+  // slide: { off, pano, feet } for scenes Buddy moves through (road, slope, trail...). Their picture is a
+  // seamless panorama (its left edge continues its right edge): it is scaled so its feet row (fraction of
+  // its height) meets the floor and the top of the screen is covered, then the whole of it slides off room
+  // pixels to the left and repeats end to end.
   let hdSlide = null;
   const backdrop = (c, img, tall, info, slide) => { if (c !== rctx) return false; hdPic = img; hdTall = tall || null; tallInfo = info || null; hdSlide = slide || null; return true; };
   const mirrors = new WeakMap();
@@ -2171,6 +2172,14 @@ LU.Sprite = (function () {
     g.drawImage(p, 0, 0); g.translate(p.width * 2, 0); g.scale(-1, 1); g.drawImage(p, 0, 0);
     mirrors.set(p, m);
     return m;
+  }
+  // A panorama p, w x h page pixels per copy with its top at y, slid left by off, repeated to cover
+  // the strip from x0, cw wide.
+  function drawPano(g, p, x0, cw, y, w, h, off) {
+    const o = ((off % w) + w) % w;
+    g.save(); g.beginPath(); g.rect(x0, y, cw, h); g.clip();
+    for (let x = x0 - o; x < x0 + cw; x += w) g.drawImage(p, Math.floor(x), y, Math.ceil(w) + 1, h);
+    g.restore();
   }
   // Draw picture p over x, y, w, h on the page; below row gf (fraction of its height) it is slid
   // left by off page pixels, wrapping round.
@@ -2260,7 +2269,7 @@ LU.Sprite = (function () {
   function extendUp(scene, night) {
     if (!TOP) return;
     if (hdPic) {                                   // a scene picture: continue it upward on the room canvas,
-      if (tallOn()) return;                        // (its tall version already fills the band)
+      if (tallOn() || (hdSlide && hdSlide.pano)) return;   // (its tall version / a panorama already fills the band)
       rctx.save(); rctx.setTransform(1, 0, 0, 1, 0, 0);   // so a broken ceiling still shows the sky
       if (CEIL_MAT[scene]) rctx.drawImage(hdPic, 0, 0, hdPic.width, 1, 0, 0, VW * SCALE, TOP * SCALE);   // walls: its top row
       else { rctx.fillStyle = skyOf(hdPic); rctx.fillRect(0, 0, VW * SCALE, TOP * SCALE); }   // outside: plain sky (a stretched
@@ -2834,7 +2843,7 @@ LU.Sprite = (function () {
       extendDown();
       nowT = t; ceilCols = null; ceilScene = anim.scene;
       if (tallOn()) ceilCols = tallInfo.ceil || null;          // the tall picture replaces the drawn decorations
-      else if (TOP && SCENE_DECO[anim.scene]) SCENE_DECO[anim.scene](rctx, t, env);
+      else if (TOP && SCENE_DECO[anim.scene] && !(hdSlide && hdSlide.pano)) SCENE_DECO[anim.scene](rctx, t, env);
       if (night && anim.scene !== 'bedroom') { rctx.fillStyle = 'rgba(20,10,50,.15)'; rctx.fillRect(X0, -TOP, VW, H + TOP + BOT); }
       carveCeiling(rctx, t);
       // Hand the floor's last row to the page, which continues it down behind the rest of Home.
@@ -2875,7 +2884,15 @@ LU.Sprite = (function () {
       if (hdPic) {
         const p = hdPic, pw = p.width, ph = p.height, k = SCALE * D;
         const x = sx * k, y = (sy - cam + TOP) * k, w = VW * k, h = H * k;   // the room's place on the page
-        if (tallOn()) {                                        // phone: the tall picture, floor to ceiling
+        if (hdSlide && hdSlide.pano) {                         // a panorama: fills the height, slides, repeats
+          const rh = VW * ph / pw, room = TOP + FLOOR;         // its height in room pixels at the room's width
+          const sc = Math.max(1, room / (hdSlide.feet * rh));  // feet on the floor, never narrower than the room
+          const dw = VW * sc * k, dh = rh * sc * k, y0 = (sy - cam) * k, top = y0 + (room - hdSlide.feet * rh * sc) * k;
+          const end = (TOP + H + BOT - cam + sy) * k;
+          if (top > y0) { vctx.fillStyle = skyOf(p); vctx.fillRect(sx * k, y0, w, top - y0 + 1); }   // sky above it
+          drawPano(vctx, p, sx * k, w, top, dw, dh, hdSlide.off * k);
+          if (top + dh < end) vctx.drawImage(p, 0, ph - 1, pw, 1, sx * k, top + dh - 1, w, end - top - dh + 1);   // its last row, down
+        } else if (tallOn()) {                                 // phone: the tall picture, floor to ceiling
           const r = tallRect(), tp = hdTall, ty = (r.y + sy - cam) * k, th = r.h * k;
           drawSliding(vctx, tp, (r.x + sx) * k, ty, r.w * k, th, hdSlide && hdSlide.off * k, hdSlide && hdSlide.tall);
           if (r.x > 0) {                                       // narrower than the room: stretch its edge columns over the sides
