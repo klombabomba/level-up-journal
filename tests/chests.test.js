@@ -47,9 +47,9 @@ test('every chest\'s odds add up to 100%', () => {
 });
 
 test('cannot open a chest without enough coins', () => {
-  const s = rich(799);
+  const s = rich(399);
   assert.equal(Chests.open(s, 'silver', ITEMS), null);
-  assert.equal(Economy.balance(s).coins, 799);
+  assert.equal(Economy.balance(s).coins, 399);
 });
 
 test('opening costs the chest price and puts the piece in the wardrobe', () => {
@@ -57,15 +57,15 @@ test('opening costs the chest price and puts the piece in the wardrobe', () => {
   const rec = Chests.open(s, 'silver', ITEMS, seq(0, 0));      // roll 0 = Common, first common piece
   assert.equal(rec.tier, 'common'); assert.equal(rec.id, 'c1'); assert.equal(rec.dup, false);
   assert.ok(s.wardrobe.owned.includes('c1'));
-  assert.equal(Economy.balance(s).coins, 200);
+  assert.equal(Economy.balance(s).coins, 600);
 });
 
 test('a duplicate refunds 25% of the chest price', () => {
   const s = rich(2000);
   s.wardrobe.owned.push('c1'); s.wallet.paid.c1 = { coins: 0, diamonds: 0 };    // already won from a chest
   const rec = Chests.open(s, 'silver', ITEMS, seq(0, 0));
-  assert.equal(rec.dup, true); assert.equal(rec.refund, 200);
-  assert.equal(Economy.balance(s).coins, 2000 - 800 + 200);
+  assert.equal(rec.dup, true); assert.equal(rec.refund, 100);
+  assert.equal(Economy.balance(s).coins, 2000 - 400 + 100);
 });
 
 test('a tier with no pieces falls to the next lower one', () => {
@@ -91,4 +91,12 @@ test('sync keeps chests opened on both devices once', () => {
   const a = [{ ts: 1, id: 'c1', kind: 'silver' }, { ts: 2, id: 'r1', kind: 'gold' }];
   const b = [{ ts: 2, id: 'r1', kind: 'gold' }, { ts: 3, id: 'e1', kind: 'gold' }];
   assert.deepEqual([...Chests.merge(a, b).map(c => c.ts)], [1, 2, 3]);
+});
+
+test('old chests keep the price they were opened for', () => {
+  const s = rich(5000);
+  s.wallet.chests = [{ ts: 1, kind: 'gold', id: 'c1', tier: 'common', dup: false, refund: 0 }];   // before prices were stored
+  assert.equal(Chests.spent(s.wallet), 2000);
+  Chests.open(s, 'silver', ITEMS, seq(0, 0));
+  assert.equal(Chests.spent(s.wallet), 2000 + 400);
 });

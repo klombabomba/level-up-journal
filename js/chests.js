@@ -17,10 +17,12 @@ LU.Chests = (function () {
   const RANK = Object.fromEntries(TIERS.map((t, i) => [t.id, i]));
   // Odds in percent, in tier order. `pity`: a Legendary or better is sure by this many opens.
   const CHESTS = [
-    { id: 'silver', name: 'Silver chest', price: 800, odds: [70, 25, 4.5, 0.5, 0] },
-    { id: 'gold', name: 'Gold chest', price: 2000, odds: [40, 40, 15, 4.5, 0.5], pity: 10 },
-    { id: 'diamond', name: 'Diamond chest', price: 5000, odds: [10, 40, 35, 12, 3], pity: 4 },
+    { id: 'silver', name: 'Silver chest', price: 400, odds: [70, 25, 4.5, 0.5, 0] },
+    { id: 'gold', name: 'Gold chest', price: 1000, odds: [40, 40, 15, 4.5, 0.5], pity: 10 },
+    { id: 'diamond', name: 'Diamond chest', price: 2500, odds: [5, 40, 40, 12, 3], pity: 4 },
   ];
+  // Prices before 2026-12-12: chests opened then did not store what they cost.
+  const OLD_PRICE = { silver: 800, gold: 2000, diamond: 5000 };
   const CHEST = Object.fromEntries(CHESTS.map(c => [c.id, c]));
   const REFUND = 0.25;
   // Chest pictures, closed and open: SpriteCook pixel art (one sheet, cut in six), 40x47 each with the
@@ -78,7 +80,7 @@ LU.Chests = (function () {
     const tier = rollTier(chest, rng, log, t => inTier(t).length > 0);
     const list = inTier(tier), it = list[Math.floor(rng() * list.length)];
     const owned = state.wardrobe.owned.includes(it.id) || !!(state.wardrobe.won && state.wardrobe.won[it.id]);
-    const rec = { ts: now, kind, id: it.id, tier, dup: owned, refund: owned ? Math.floor(chest.price * REFUND) : 0 };
+    const rec = { ts: now, kind, id: it.id, tier, price: chest.price, dup: owned, refund: owned ? Math.floor(chest.price * REFUND) : 0 };
     log.push(rec);
     if (!owned) {
       w.paid[it.id] = { coins: 0, diamonds: 0 };       // from a chest: costs no coins beyond the chest
@@ -88,7 +90,8 @@ LU.Chests = (function () {
   }
 
   // Coins spent on chests, minus duplicate refunds (LU.Economy adds this to what was spent).
-  const spent = w => ((w && w.chests) || []).reduce((t, c) => t + ((CHEST[c.kind] && CHEST[c.kind].price) || 0) - (c.refund || 0), 0);
+  // Each chest counts at the price it was opened for, so a price change never rewrites old spending.
+  const spent = w => ((w && w.chests) || []).reduce((t, c) => t + (c.price != null ? c.price : OLD_PRICE[c.kind] || 0) - (c.refund || 0), 0);
 
   // Cloud sync: chests opened on either device (same time and piece = the same open).
   function merge(a, b) {

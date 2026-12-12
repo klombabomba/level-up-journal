@@ -1046,7 +1046,9 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
       tierEl.hidden = true;
     }
     $('#prizeName').textContent = it.name;
-    LU.Sprite.renderOutfit($('#prizeStage'), Object.assign({}, wardrobe().wear, { [it.slot]: id }));
+    // A chest prize shows Buddy in that piece only (his skin, no other clothes), so it is easy to see.
+    const base = chest ? { skin: wardrobe().wear.skin || 'peach' } : wardrobe().wear;
+    LU.Sprite.renderOutfit($('#prizeStage'), Object.assign({}, base, { [it.slot]: id }));
     let f = 0; const spark = $('#prizeSpark');
     clearInterval(sparkTimer); sparkTimer = setInterval(() => { spark.src = ICON['sparkle' + (f++ % 3 + 1)]; }, 180);
     spark.src = ICON.sparkle1;
