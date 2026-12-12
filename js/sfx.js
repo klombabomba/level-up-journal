@@ -82,6 +82,19 @@ LU.Sfx = (function () {
       for (let i = 0; i < 6; i++) tone({ type: 'sine', f0: 2500 + Math.random() * 2000, dur: 0.08, vol: 0.06, delay: 0.5 + i * 0.06 });
     },
     penalty: () => arp([523, 466, 392, 311, 233], 0.11, { type: 'square', vol: 0.16 }),
+    // Chest opening (shop): wooden rattles while it shakes, then a pop, a rising chime and sparkles.
+    // `big` (Epic or better) adds a second, higher fanfare.
+    chestShake: () => [0, 0.14, 0.28, 0.42, 0.56].forEach((d, i) => {
+      noise({ dur: 0.06, vol: 0.1 + i * 0.03, f0: 700, f1: 250, type: 'lowpass', delay: d });
+      tone({ type: 'square', f0: 120 + i * 18, f1: 70, dur: 0.06, vol: 0.08, delay: d });
+    }),
+    chestOpen: big => {
+      noise({ dur: 0.18, vol: 0.22, f0: 300, f1: 4000, q: 1.5 });
+      tone({ type: 'triangle', f0: 200, f1: 900, dur: 0.16, vol: 0.2 });
+      arp([523, 659, 784, 1047, 1319], 0.06, { vol: 0.16 });
+      if (big) arp([1047, 1319, 1568, 2093], 0.08, { type: 'triangle', vol: 0.14 });
+      for (let i = 0; i < 8; i++) tone({ type: 'sine', f0: 2400 + Math.random() * 2200, dur: 0.07, vol: 0.05, delay: 0.25 + i * 0.05 });
+    },
 
     // Ragdoll
     grab: () => { tone({ type: 'triangle', f0: 250, f1: 800, dur: 0.14, vol: 0.28 }); tone({ type: 'square', f0: 1200, f1: 1600, dur: 0.05, vol: 0.06, delay: 0.1 }); },

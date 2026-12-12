@@ -918,7 +918,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   });
   /* Chests (shop only): bought with coins, each gives one clothes piece. The odds are on the card.
    * Opening shakes the chest, then the "New clothes!" pop-up shows the piece and its tier. */
-  const CHEST_ART = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12v1h1v9H1V5h1zM2 8v5h12V8zM7 7h2v3H7z"/></svg>';
+  const chestArt = kind => CH.ART[kind];                   // SpriteCook pixel art, 2px dark outline (js/chests.js)
   function renderChests(grid) {
     $('#wardAction').hidden = $('#wardActionDia').hidden = true;
     tryOn = Object.assign({}, wardrobe().wear); wardPick = null;
@@ -928,9 +928,9 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
       card.className = 'ward-chest'; card.dataset.kind = c.id;
       const odds = CH.TIERS.map((t, i) => c.odds[i] ? `<li style="--t:${t.color}">${t.name} ${c.odds[i]}%</li>` : '').join('');
       const short = c.price - have;
-      card.innerHTML = `<div class="ward-chest-art">${CHEST_ART}</div><h3>${esc(c.name)}</h3>
+      card.innerHTML = `<div class="ward-chest-art"><img src="${chestArt(c.id)}" alt=""></div><h3>${esc(c.name)} <span class="ward-price"><span class="coin"></span>${c.price}</span></h3>
         <ul class="ward-odds" aria-label="Odds">${odds}</ul>
-        <button class="ward-action" data-open="${c.id}" ${short > 0 ? 'disabled' : ''}>${short > 0 ? `Need ${short} more` : 'Open'} <span class="coin"></span> ${c.price}</button>`;
+        <button class="ward-action" data-open="${c.id}" ${short > 0 ? 'disabled' : ''}>${short > 0 ? `Need ${short} more <span class="coin"></span>` : 'Open'}</button>`;
       grid.appendChild(card);
     }
     grid.insertAdjacentHTML('beforeend', `<p class="ward-hint">Each chest gives one clothes piece. A piece you already have gives back ${CH.REFUND * 100}% of the price. A Legendary or better is sure within ${CH.CHEST.gold.pity} gold or ${CH.CHEST.diamond.pity} diamond chests.</p>`);
@@ -944,13 +944,36 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     if (!rec) return;
     save();
     document.querySelectorAll('[data-open]').forEach(b => { b.disabled = true; });
-    card.classList.add('shake'); LU.Sfx.play('open'); buzz(40);
-    setTimeout(() => {
+    playChestOpen(rec, () => {
       renderWardrobe(); renderWardDot();
       prizeQueue.push({ id: rec.id, chest: rec });
       if (!prizeShown) showPrize();
-    }, 750);
+    });
   });
+  // Full-screen opening: shake (0.8 s), lid pops open with a glow and sparkles in the tier colour, then the prize.
+  function playChestOpen(rec, then) {
+    const box = $('#chestOpen'), t = CH.TIERS[CH.RANK[rec.tier]], big = CH.RANK[rec.tier] >= CH.RANK.epic;
+    const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.querySelector('.co-body').src = box.querySelector('.co-lid').src = chestArt(rec.kind);
+    box.style.setProperty('--t', t.color);
+    const sparks = box.querySelector('.co-sparks'); sparks.innerHTML = '';
+    box.className = 'chest-open'; box.hidden = false;
+    void box.offsetWidth;                                         // restart the CSS animations
+    box.classList.add('shaking'); LU.Sfx.play('chestShake'); buzz(60);
+    setTimeout(() => {
+      box.classList.remove('shaking'); box.classList.add('opened');
+      LU.Sfx.play('chestOpen', big); buzz(big ? [40, 60, 80] : 50);
+      const n = big ? 44 : 28, colors = [t.color, t.color, '#ffffff', '#ffe680'];
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5, r = 70 + Math.random() * (big ? 150 : 110);
+        const sp = document.createElement('span');
+        sp.className = 'co-spark';
+        sp.style.cssText = `--c:${colors[i % 4]};--x:${Math.cos(a) * r}px;--y:${Math.sin(a) * r + 30}px;--d:${0.6 + Math.random() * 0.6}s;animation-delay:${Math.random() * 0.12}s`;
+        sparks.appendChild(sp);
+      }
+    }, reduced ? 100 : 800);
+    setTimeout(() => { box.hidden = true; box.className = 'chest-open'; sparks.innerHTML = ''; then(); }, reduced ? 500 : 2000);
+  }
 
   function buyPick(currency) {
     const it = ITEM[wardPick]; if (!it || owns(it.id) || locked(it.id)) return;
