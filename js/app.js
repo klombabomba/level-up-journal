@@ -19,6 +19,7 @@
   const skillColor = i => i < SKILL_COLORS.length ? SKILL_COLORS[i] : `hsl(${Math.round((i * 137.5) % 360)} 55% 52%)`;
 
   let state = LU.Store.load();
+  let syncTimer = null, syncing = null, syncAgain = false, syncError = '', acctName = null;   // cloud sync (see syncNow)
   LU.Store.applyTuning(state);
   let lastResult = null;
 
@@ -1040,7 +1041,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   const stable = v => Array.isArray(v) ? '[' + v.map(stable).join(',') + ']'
     : v && typeof v === 'object' ? '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}'
     : JSON.stringify(v);
-  let syncTimer = null, syncing = null, syncAgain = false, syncError = '', acctName = null;
+  // (sync state is declared at the top: save() can schedule a sync while the app is still starting)
   let lastSync = 0;
   try { lastSync = +localStorage.getItem('levelup.lastSync') || 0; } catch (e) { /* ignore */ }
 
