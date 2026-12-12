@@ -8,6 +8,7 @@
  *   peak       the highest overall level reached (levelling up again after a penalty pays nothing)
  *   logins     days the app was opened (5 coins each)
  *   paid       what each shop piece cost: { id: { coins, diamonds } }
+ *   grants     coins and diamonds given by hand (the owner's gifts): [{ ts, coins, diamonds, note }]
  *   chests     chests opened (LU.Chests): their price is spent, duplicate refunds come back
  * Every number is in RULES, so the economy can be retuned without changing the code. */
 window.LU = window.LU || {};
@@ -62,7 +63,7 @@ LU.Economy = (function () {
   /* Everything that adds or takes coins and diamonds, from the journal. */
   function breakdown(state) {
     const w = ensure(state), R = rules(state), sinceDay = dayOf(w.since);
-    const out = { legacy: 0, journal: 0, levels: 0, logins: 0, streaks: 0, streakDiamonds: 0, spentCoins: 0, spentDiamonds: 0 };
+    const out = { grants: 0, grantDiamonds: 0, legacy: 0, journal: 0, levels: 0, logins: 0, streaks: 0, streakDiamonds: 0, spentCoins: 0, spentDiamonds: 0 };
 
     let legacyXp = 0;
     const dayXp = new Map();
@@ -72,6 +73,7 @@ LU.Economy = (function () {
       else dayXp.set(e.day, (dayXp.get(e.day) || 0) + xp);
     }
     out.legacy = Math.floor(legacyXp / RULES.LEGACY_PER_XP);
+    for (const g of w.grants || []) { out.grants += g.coins || 0; out.grantDiamonds += g.diamonds || 0; }
     for (const [day, xp] of dayXp) {
       const x = day < state.createdDay + RULES.NEW_PLAYER_DAYS ? 2 : 1;
       out.journal += Math.min(R.dayCap * x, Math.floor((xp * x) / R.perXp));
@@ -104,8 +106,8 @@ LU.Economy = (function () {
 
   function balance(state) {
     const b = breakdown(state);
-    const earned = b.legacy + b.journal + b.levels + b.logins + b.streaks;
-    return { coins: Math.max(0, earned - b.spentCoins), diamonds: Math.max(0, b.streakDiamonds - b.spentDiamonds) };
+    const earned = b.grants + b.legacy + b.journal + b.levels + b.logins + b.streaks;
+    return { coins: Math.max(0, earned - b.spentCoins), diamonds: Math.max(0, b.grantDiamonds + b.streakDiamonds - b.spentDiamonds) };
   }
 
   // Buy a shop piece with 'coins' or 'diamonds'. Returns false if the player can't afford it.
@@ -128,6 +130,7 @@ LU.Economy = (function () {
       peak: Math.max(a.peak || 0, b.peak || 0),
       logins: [...new Set([...(a.logins || []), ...(b.logins || [])])],
       paid: Object.assign({}, b.paid || {}, a.paid || {}),
+      grants: [...new Map([...(a.grants || []), ...(b.grants || [])].map(g => [g.ts + ':' + g.coins + ':' + (g.diamonds || 0), g])).values()],
       chests: LU.Chests ? LU.Chests.merge(a.chests, b.chests) : [...(a.chests || [])],
     };
   }

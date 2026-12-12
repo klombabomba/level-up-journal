@@ -114,3 +114,10 @@ test('sync merge: earliest switch wins, logins and purchases are kept from both'
   assert.deepEqual(Object.keys(m.paid).sort(), ['hat', 'tee']);
   assert.equal(Economy.merge(undefined, b).since, T0);
 });
+
+test('grants add coins and diamonds, and sync keeps each grant once', () => {
+  const s = journal([], { grants: [{ ts: 5, coins: 10000, note: 'owner' }, { ts: 6, coins: 0, diamonds: 3 }] });
+  assert.deepEqual({ ...Economy.balance(s) }, { coins: 10000, diamonds: 3 });
+  const m = Economy.merge({ since: T0, sinceLevel: 1, peak: 1, grants: [{ ts: 5, coins: 10000 }] }, { since: T0, sinceLevel: 1, peak: 1, grants: [{ ts: 5, coins: 10000 }, { ts: 9, coins: 50 }] });
+  assert.equal(m.grants.length, 2);
+});
