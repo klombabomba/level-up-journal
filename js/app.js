@@ -918,7 +918,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   });
   /* Chests (shop only): bought with coins, each gives one clothes piece. The odds are on the card.
    * Opening shakes the chest, then the "New clothes!" pop-up shows the piece and its tier. */
-  const chestArt = kind => CH.ART[kind];                   // SpriteCook pixel art, 2px dark outline (js/chests.js)
+  const chestArt = (kind, open) => CH.ART[kind][open ? 'open' : 'closed'];   // SpriteCook pixel art (js/chests.js)
   function renderChests(grid) {
     $('#wardAction').hidden = $('#wardActionDia').hidden = true;
     tryOn = Object.assign({}, wardrobe().wear); wardPick = null;
@@ -951,17 +951,31 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     });
   });
   // Full-screen opening: shake (0.8 s), lid pops open with a glow and sparkles in the tier colour, then the prize.
+  /* Opening a chest, full screen: it rattles, the lid opens (SpriteCook animation where there is one,
+   * else the closed picture swaps to the open one with a bounce), then glow and sparkles in the tier colour. */
   function playChestOpen(rec, then) {
     const box = $('#chestOpen'), t = CH.TIERS[CH.RANK[rec.tier]], big = CH.RANK[rec.tier] >= CH.RANK.epic;
     const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    box.querySelector('.co-body').src = box.querySelector('.co-lid').src = chestArt(rec.kind);
+    const art = CH.ART[rec.kind], anim = !reduced && art.anim, sprite = box.querySelector('.co-sprite');
+    const show = (src, frames, i, w, h) => {
+      Object.assign(sprite.style, { backgroundImage: `url("${src}")`, backgroundSize: `${frames * 100}% 100%`,
+        backgroundPosition: `${frames > 1 ? i / (frames - 1) * 100 : 0}% 0`, width: `${w * 4}px`, height: `${h * 4}px` });
+    };
+    const STEP = 115, openAt = anim ? anim.open * STEP : reduced ? 100 : 800;
+    if (anim) show(anim.src, anim.frames, 0, anim.w, anim.h); else show(art.closed, 1, 0, 40, 47);
     box.style.setProperty('--t', t.color);
     const sparks = box.querySelector('.co-sparks'); sparks.innerHTML = '';
     box.className = 'chest-open'; box.hidden = false;
     void box.offsetWidth;                                         // restart the CSS animations
-    box.classList.add('shaking'); LU.Sfx.play('chestShake'); buzz(60);
+    box.classList.add(anim ? 'playing' : 'shaking'); LU.Sfx.play('chestShake'); buzz(60);
+    let frame = 0;
+    const tick = anim && setInterval(() => {
+      if (++frame >= anim.frames) return clearInterval(tick);
+      show(anim.src, anim.frames, frame, anim.w, anim.h);
+    }, STEP);
     setTimeout(() => {
       box.classList.remove('shaking'); box.classList.add('opened');
+      if (!anim) show(art.open, 1, 0, 40, 47);
       LU.Sfx.play('chestOpen', big); buzz(big ? [40, 60, 80] : 50);
       const n = big ? 44 : 28, colors = [t.color, t.color, '#ffffff', '#ffe680'];
       for (let i = 0; i < n; i++) {
@@ -971,8 +985,9 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
         sp.style.cssText = `--c:${colors[i % 4]};--x:${Math.cos(a) * r}px;--y:${Math.sin(a) * r + 30}px;--d:${0.6 + Math.random() * 0.6}s;animation-delay:${Math.random() * 0.12}s`;
         sparks.appendChild(sp);
       }
-    }, reduced ? 100 : 800);
-    setTimeout(() => { box.hidden = true; box.className = 'chest-open'; sparks.innerHTML = ''; then(); }, reduced ? 500 : 2000);
+    }, openAt);
+    setTimeout(() => { clearInterval(tick); box.hidden = true; box.className = 'chest-open'; sparks.innerHTML = ''; then(); },
+      reduced ? 500 : openAt + 1300);
   }
 
   function buyPick(currency) {
