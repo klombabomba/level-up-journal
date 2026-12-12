@@ -2403,6 +2403,30 @@ LU.Sprite = (function () {
     try { drawSky(canvas.getContext("2d"), t, night); } finally { [camY, TOP, BOT] = keep; }
   }
   // night: the low sky is dark navy with stars, matching the room's night look.
+  // The scene picture's top edge as the page shows it, one softened colour per room column.
+  // The sky above fades out of it, so every scene (tall, sliding, cover, night) joins without a line.
+  let edgeC = null, edgeScene = '';
+  function sampleEdge(top, night) {
+    const k = SCALE * D, y = Math.round(top * k) + 1;
+    if (y < 0 || y >= view.height) return;
+    const d = vctx.getImageData(0, y, view.width, 1).data, col = [];
+    for (let i = 0; i < VW; i++) {
+      const a = Math.floor(i * k), b = Math.max(a + 1, Math.floor((i + 1) * k)), s = [0, 0, 0];
+      for (let x = a; x < b; x++) for (let j = 0; j < 3; j++) s[j] += d[x * 4 + j];
+      col.push(s.map(v => v / (b - a)));
+    }
+    if (!edgeC) edgeC = Object.assign(document.createElement('canvas'), { width: VW, height: 1 });
+    const g = edgeC.getContext('2d'), img = g.createImageData(VW, 1), R = 6;
+    const tint = night && ceilScene !== 'bedroom';          // the room's night shade, laid on later
+    for (let i = 0; i < VW; i++) {
+      const s = [0, 0, 0]; let n = 0;
+      for (let j = Math.max(0, i - R); j <= Math.min(VW - 1, i + R); j++) { for (let q = 0; q < 3; q++) s[q] += col[j][q]; n++; }
+      for (let q = 0; q < 3; q++) { const v = s[q] / n; img.data[i * 4 + q] = tint ? v + ([20, 10, 50][q] - v) * 0.15 : v; }
+      img.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    edgeScene = ceilScene;
+  }
   function drawSky(c, t, night) {
     const VH = H + TOP + BOT, up = -camY, ppm = FLIGHT.PX_PER_M;
     const rowAlt = y => Math.max(0, (up - y) / ppm);
@@ -2413,11 +2437,15 @@ LU.Sprite = (function () {
     c.imageSmoothingEnabled = false;
     // 1. The air: one colour per logical row, from its own altitude.
     const NIGHT = [18, 24, 62];
-    const base = hdPic && skyOf(hdPic).match(/\d+/g).map(Number);   // a scene picture: start from its own sky
+    // Outdoor scene picture: start from its own sky (as the room shows it, night tint included) and fade
+    // into the open sky above. Indoors the roof is the edge, so the sky starts plain.
+    const pic = tallOn() ? hdTall : hdPic, outdoor = pic && !CEIL_MAT[ceilScene];
+    const base = outdoor && skyOf(pic).match(/\d+/g).map(Number).map((v, i) => night && ceilScene !== 'bedroom' ? v + ([20, 10, 50][i] - v) * 0.15 : v);
     for (let y = 0; y < VH; y++) {
       const m = rowAlt(y), k = night ? 0.88 * (1 - smooth(320, 520, m)) : 0, b0 = base ? 1 - smooth(0, 90, m) : 0;
-      const [r, g, b] = skyRGB(m).map((v, i) => b0 ? v + (base[i] - v) * b0 : v).map((v, i) => Math.round(v + (NIGHT[i] - v) * k));
+      const [r, g, b] = skyRGB(m).map((v, i) => v + (NIGHT[i] - v) * k).map((v, i) => Math.round(b0 ? v + (base[i] - v) * b0 : v));
       c.fillStyle = `rgb(${r},${g},${b})`; c.fillRect(X0, y, VW, 1);
+      if (b0 > 0 && edgeC && edgeScene === ceilScene) { c.globalAlpha = b0; c.drawImage(edgeC, X0, y, VW, 1); c.globalAlpha = 1; }
     }
     // 2. Stars come out as the air thins, three depths, and go out again at the edge of the void.
     const starA = m => (night ? Math.max(0.75, smooth(290, 450, m)) : smooth(290, 450, m)) * (1 - smooth(830, 900, m));
@@ -2913,6 +2941,7 @@ LU.Sprite = (function () {
           drawSliding(vctx, p, x, y, w, h, hdSlide && hdSlide.off * k, hdSlide && hdSlide.day);
         }
       }
+      if (hdPic && sky) sampleEdge(sy - cam, night);           // what the sky has to continue from
       vctx.drawImage(cvs, 0, 0, view.width, view.height);
       trackHead(cam);
       // The altitude counter (shown by the page) changes once per whole meter.
