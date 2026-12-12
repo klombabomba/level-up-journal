@@ -8,6 +8,7 @@
  *   peak       the highest overall level reached (levelling up again after a penalty pays nothing)
  *   logins     days the app was opened (5 coins each)
  *   paid       what each shop piece cost: { id: { coins, diamonds } }
+ *   chests     chests opened (LU.Chests): their price is spent, duplicate refunds come back
  * Every number is in RULES, so the economy can be retuned without changing the code. */
 window.LU = window.LU || {};
 LU.Economy = (function () {
@@ -93,6 +94,8 @@ LU.Economy = (function () {
       if (p) { out.spentCoins += p.coins || 0; out.spentDiamonds += p.diamonds || 0; }
       else out.spentCoins += priceOf(id);           // bought before diamonds existed: paid in coins
     }
+    out.chests = LU.Chests ? LU.Chests.spent(w) : 0;   // chests opened, minus duplicate refunds
+    out.spentCoins += out.chests;
     return out;
   }
 
@@ -125,6 +128,7 @@ LU.Economy = (function () {
       peak: Math.max(a.peak || 0, b.peak || 0),
       logins: [...new Set([...(a.logins || []), ...(b.logins || [])])],
       paid: Object.assign({}, b.paid || {}, a.paid || {}),
+      chests: LU.Chests ? LU.Chests.merge(a.chests, b.chests) : [...(a.chests || [])],
     };
   }
 

@@ -817,6 +817,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   }
   const E = LU.Economy;
   E.setPrices(id => (ITEM[id] && ITEM[id].price) || 0);
+  const CH = LU.Chests;
   const coins = () => E.balance(state).coins;
   const diamonds = () => E.balance(state).diamonds;
   function drawStage(t) { LU.Sprite.renderOutfit($('#wardStage'), tryOn, { closet: true, t }); }
@@ -827,11 +828,14 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     const grid = $('#wardGrid'), wear = wardrobe().wear;
     grid.innerHTML = '';
     const shop = wardMode === 'shop';
+    if (wardSlot === 'chests' && !shop) wardSlot = 'hat';
+    if (wardSlot === 'chests') { renderChests(grid); return; }
     const list = ITEMS.filter(i => i.slot === wardSlot && (shop ? !owns(i.id) : owns(i.id)));
     if (!shop && OPTIONAL.includes(wardSlot)) list.unshift({ id: '', slot: wardSlot, name: 'None', price: 0 });
     for (const it of list) {
       const b = document.createElement('button');
       b.className = 'ward-item'; b.setAttribute('role', 'option'); b.dataset.id = it.id;
+      if (it.id && (it.price > 0 || it.tier)) b.dataset.tier = CH.tierOf(it);
       b.setAttribute('aria-selected', String((tryOn[wardSlot] || '') === it.id));
       const w = wardrobe(), isNew = won(it.id) && !(w.seen || []).includes(it.id);
       b.setAttribute('aria-label', `${it.name}${locked(it.id) ? ', win it at a level-up' : won(it.id) ? `, won at level ${w.won[it.id]}` : owns(it.id) ? '' : `, ${it.price} coins or ${E.diamondPrice(it.price)} diamonds`}${isNew ? ', new' : ''}${(wear[wardSlot] || '') === it.id ? ', wearing' : ''}`);
@@ -911,6 +915,42 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     } else { tryOn[wardSlot] = id; wardPick = id; }
     renderWardrobe();
   });
+  /* Chests (shop only): bought with coins, each gives one clothes piece. The odds are on the card.
+   * Opening shakes the chest, then the "New clothes!" pop-up shows the piece and its tier. */
+  const CHEST_ART = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12v1h1v9H1V5h1zM2 8v5h12V8zM7 7h2v3H7z"/></svg>';
+  function renderChests(grid) {
+    $('#wardAction').hidden = $('#wardActionDia').hidden = true;
+    tryOn = Object.assign({}, wardrobe().wear); wardPick = null;
+    const have = coins();
+    for (const c of CH.CHESTS) {
+      const card = document.createElement('div');
+      card.className = 'ward-chest'; card.dataset.kind = c.id;
+      const odds = CH.TIERS.map((t, i) => c.odds[i] ? `<li style="--t:${t.color}">${t.name} ${c.odds[i]}%</li>` : '').join('');
+      const short = c.price - have;
+      card.innerHTML = `<div class="ward-chest-art">${CHEST_ART}</div><h3>${esc(c.name)}</h3>
+        <ul class="ward-odds" aria-label="Odds">${odds}</ul>
+        <button class="ward-action" data-open="${c.id}" ${short > 0 ? 'disabled' : ''}>${short > 0 ? `Need ${short} more` : 'Open'} <span class="coin"></span> ${c.price}</button>`;
+      grid.appendChild(card);
+    }
+    grid.insertAdjacentHTML('beforeend', `<p class="ward-hint">Each chest gives one clothes piece. A piece you already have gives back ${CH.REFUND * 100}% of the price. A Legendary or better is sure within ${CH.CHEST.gold.pity} gold or ${CH.CHEST.diamond.pity} diamond chests.</p>`);
+    drawStage(performance.now());
+  }
+  $('#wardGrid').addEventListener('click', e => {
+    const btn = e.target.closest('[data-open]'); if (!btn || btn.disabled) return;
+    const kind = btn.dataset.open, card = btn.closest('.ward-chest');
+    fresh();
+    const rec = CH.open(state, kind, ITEMS);
+    if (!rec) return;
+    save();
+    document.querySelectorAll('[data-open]').forEach(b => { b.disabled = true; });
+    card.classList.add('shake'); LU.Sfx.play('open'); buzz(40);
+    setTimeout(() => {
+      renderWardrobe(); renderWardDot();
+      prizeQueue.push({ id: rec.id, chest: rec });
+      if (!prizeShown) showPrize();
+    }, 750);
+  });
+
   function buyPick(currency) {
     const it = ITEM[wardPick]; if (!it || owns(it.id) || locked(it.id)) return;
     fresh();
@@ -954,10 +994,18 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     if (!prizeShown) setTimeout(showPrize, 1400);         // after the LEVEL UP text
   }
   function showPrize() {
-    const id = prizeQueue.shift(), it = ITEM[id];
+    const next = prizeQueue.shift(), chest = next && next.chest, id = chest ? next.id : next, it = ITEM[id];
     if (!it) { prizeShown = null; return; }
     prizeShown = id;
-    $('#prizeLevel').textContent = `You reached level ${wardrobe().won[id]}.`;
+    const tierEl = $('#prizeTier');
+    if (chest) {
+      const t = CH.TIERS[CH.RANK[chest.tier]];
+      $('#prizeLevel').textContent = chest.dup ? `You already had it: ${chest.refund} coins back.` : `From your ${CH.CHEST[chest.kind].name.toLowerCase()}.`;
+      tierEl.textContent = t.name; tierEl.style.setProperty('--t', t.color); tierEl.hidden = false;
+    } else {
+      $('#prizeLevel').textContent = `You reached level ${wardrobe().won[id]}.`;
+      tierEl.hidden = true;
+    }
     $('#prizeName').textContent = it.name;
     LU.Sprite.renderOutfit($('#prizeStage'), Object.assign({}, wardrobe().wear, { [it.slot]: id }));
     let f = 0; const spark = $('#prizeSpark');
@@ -972,6 +1020,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     const id = prizeShown, it = ITEM[id];
     prize.hidden = true; clearInterval(sparkTimer); sparkTimer = null;
     if (wearIt && it) { wear(it.slot, id); fresh(); R.markSeen(wardrobe(), id); save(); renderWardDot(); }
+    if (!ward.hidden) { tryOn = Object.assign({}, wardrobe().wear); renderWardrobe(); }
     prizeShown = null;
     if (prizeQueue.length) setTimeout(showPrize, 300);
   }
