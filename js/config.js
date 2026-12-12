@@ -24,6 +24,7 @@ window.LU = window.LU || {};
   }
   window.addEventListener('error', e => {
     if (!e.message) return;                                   // a picture or script that failed to load: not a crash
+    if (/ResizeObserver loop/.test(e.message)) return;        // browser warning (layout settled a frame later): harmless
     show(`${e.message} (${String(e.filename || '').split('/').pop()}:${e.lineno || 0})`);
   });
   window.addEventListener('unhandledrejection', e => { const r = e.reason; if (r && r.stack && !/fetch|network|load/i.test(r.message || '')) show(String(r.message || r)); });
