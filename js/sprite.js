@@ -2413,9 +2413,10 @@ LU.Sprite = (function () {
     c.imageSmoothingEnabled = false;
     // 1. The air: one colour per logical row, from its own altitude.
     const NIGHT = [18, 24, 62];
+    const base = hdPic && skyOf(hdPic).match(/\d+/g).map(Number);   // a scene picture: start from its own sky
     for (let y = 0; y < VH; y++) {
-      const m = rowAlt(y), k = night ? 0.88 * (1 - smooth(320, 520, m)) : 0;
-      const [r, g, b] = skyRGB(m).map((v, i) => Math.round(v + (NIGHT[i] - v) * k));
+      const m = rowAlt(y), k = night ? 0.88 * (1 - smooth(320, 520, m)) : 0, b0 = base ? 1 - smooth(0, 90, m) : 0;
+      const [r, g, b] = skyRGB(m).map((v, i) => b0 ? v + (base[i] - v) * b0 : v).map((v, i) => Math.round(v + (NIGHT[i] - v) * k));
       c.fillStyle = `rgb(${r},${g},${b})`; c.fillRect(X0, y, VW, 1);
     }
     // 2. Stars come out as the air thins, three depths, and go out again at the edge of the void.
