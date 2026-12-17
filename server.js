@@ -1,7 +1,7 @@
 /* =====================================================================
  * Level Up server — zero dependencies (Node 20.12+).
  *
- *  GET  /             -> the app (index.html, css, js, icons)
+ *  GET  /             -> the app (index.html, css, js, icons, scenes)
  *  GET  /api/health   -> is the AI configured? how many replies are left today?
  *  POST /api/entry    -> { text, name, topics } -> AI reads the journal entry
  *
@@ -35,6 +35,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const ROOT = __dirname;
 try { process.loadEnvFile(path.join(ROOT, '.env')); } catch (e) { /* no .env file: use real env vars */ }
@@ -76,23 +77,32 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 // Only these files/folders are ever served.
-const PUBLIC_FILES = /^(index\.html|privacy\.html|manifest\.webmanifest|sw\.js|(css|js|icons)\/[\w.-]+)$/;
+const PUBLIC_FILES = /^(index\.html|privacy\.html|manifest\.webmanifest|sw\.js|(css|js|icons|scenes)\/[\w.-]+)$/;
+const APP_DIRS = ['css', 'js', 'icons', 'scenes'];
 
 // The offline app cache (sw.js) gets the list of app files plus a hash of their
 // contents, so every change to the app ships as a new, complete offline copy.
 function appFiles() {
   const list = ['index.html', 'privacy.html', 'manifest.webmanifest'];
-  for (const dir of ['css', 'js', 'icons']) {
+  for (const dir of APP_DIRS) {
+    if (!fs.existsSync(path.join(ROOT, dir))) continue;
     for (const f of fs.readdirSync(path.join(ROOT, dir)).sort()) if (PUBLIC_FILES.test(dir + '/' + f)) list.push(dir + '/' + f);
   }
   return list;
 }
+// Browsers ask for sw.js on every page load. Hashing every app file (about 9 MB) each time made
+// each load wait on the disk, so the hash is reused until a file's size or time changes.
+let swCache = null;
 function serviceWorker() {
   const files = appFiles();
+  const stamp = files.map(f => { const st = fs.statSync(path.join(ROOT, f)); return f + ':' + st.size + ':' + st.mtimeMs; }).join('|');
+  if (swCache && swCache.stamp === stamp) return swCache.body;
   const hash = crypto.createHash('sha256');
   for (const f of files) hash.update(f).update(fs.readFileSync(path.join(ROOT, f)));
   const build = JSON.stringify({ id: hash.digest('hex').slice(0, 12), files });
-  return fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').replace(/\/\*BUILD\*\/[\s\S]*?\/\*END\*\//, build);
+  const body = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').replace(/\/\*BUILD\*\/[\s\S]*?\/\*END\*\//, build);
+  swCache = { stamp, body };
+  return body;
 }
 
 const APP_ORIGINS = new Set(['https://localhost', 'capacitor://localhost']);
@@ -245,6 +255,15 @@ async function entryRoute(req, res) {
   }
 }
 
+const gzCache = new Map();                       // file -> { size, mtime, gz }: compress each version once
+function gzipped(file, data) {
+  const st = fs.statSync(file), hit = gzCache.get(file);
+  if (hit && hit.size === st.size && hit.mtime === st.mtimeMs) return hit.gz;
+  const gz = zlib.gzipSync(data, { level: 9 });
+  gzCache.set(file, { size: st.size, mtime: st.mtimeMs, gz });
+  return gz;
+}
+
 function serveStatic(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname).replace(/^\/+/, '') || 'index.html'; } catch (e) { return send(res, 400, 'Bad path', 'text/plain'); }
@@ -257,8 +276,14 @@ function serveStatic(req, res, pathname) {
   const file = path.join(ROOT, rel);
   fs.readFile(file, (err, data) => {
     if (err) return send(res, 404, 'Not found', 'text/plain');
-    send(res, 200, data, TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
-      { 'Cache-Control': rel === 'index.html' ? 'no-cache' : 'public, max-age=300' });
+    const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    const extra = { 'Cache-Control': rel === 'index.html' ? 'no-cache' : 'public, max-age=300', 'Vary': 'Accept-Encoding' };
+    // Text files (the game's scripts are about 1 MB) go out gzipped when the browser accepts it:
+    // about 4 times less to download on a phone. PNGs are already compressed.
+    if (/^text\/|json/.test(type) && data.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      return send(res, 200, gzipped(file, data), type, Object.assign(extra, { 'Content-Encoding': 'gzip' }));
+    }
+    send(res, 200, data, type, extra);
   });
 }
 

@@ -554,6 +554,7 @@ kbd { font-family: var(--body); border: 2px solid var(--brown); border-bottom-wi
 .history li.miss { border-color: var(--red); background: #fff1f0; color: #b23a33; }
 .h-date { color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
 .h-xp { margin-left: auto; color: #2e7d32; }
+.h-xp.neg { color: #c0392b; }
 .h-text { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .h-reply { margin: 6px 0 0; color: #6247ea; }
 .h-pending { margin: 6px 0 0; color: var(--muted); font-style: italic; }

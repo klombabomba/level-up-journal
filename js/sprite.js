@@ -2876,7 +2876,7 @@ LU.Sprite = (function () {
       if (night && anim.scene !== 'bedroom') { rctx.fillStyle = 'rgba(20,10,50,.15)'; rctx.fillRect(X0, -TOP, VW, H + TOP + BOT); }
       carveCeiling(rctx, t);
       // Hand the floor's last row to the page, which continues it down behind the rest of Home.
-      const fk = anim.scene + night + tallOn();
+      const fk = anim.scene + night + tallOn() + !!hdPic;            // again once its picture has loaded
       if (fk !== floorKey) {
         floorKey = fk;
         const f = document.createElement('canvas'); f.width = VW; f.height = 1;

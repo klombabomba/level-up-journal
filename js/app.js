@@ -177,9 +177,9 @@
       const chips = e.activities.map(a => {
         const t = G.topicById(state, a.topicId);
         return `<span class="chip">${esc(t ? t.name : a.topicId)} · ${G.fmtMinutes(a.minutes)} · ${signed(a.xp)}</span>`;
-      }).join('');
+      }).join('') + (e.bonus ? `<span class="chip">Daily bonus · ${signed(e.bonus)}</span>` : '');   // so the chips add up to the total
       return `<li><div class="h-date">${LU.Days.label(e.day)} · ${new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          <span class="h-xp">+${e.total} XP</span></div>
+          <span class="h-xp${e.total < 0 ? ' neg' : ''}">${signed(e.total)} XP</span></div>
         <p class="h-text">${esc(e.text)}</p>
         <div class="chips">${chips}</div>
         ${e.reply ? `<p class="h-reply">${esc(state.name)}: “${esc(e.reply)}”</p>` : ''}
@@ -529,7 +529,7 @@
     }).join('');
     $('#result').hidden = false;
     $('#result').innerHTML = `
-      <div class="result-head">+${e.total} XP <span class="muted">via ${e.source === 'qwen' ? 'AI' : 'offline reader'} · mood ${e.mood}${e.pendingAi ? ' · reply comes when you reconnect' : ''}</span></div>
+      <div class="result-head">${signed(e.total)} XP <span class="muted">via ${e.source === 'qwen' ? 'AI' : 'offline reader'} · mood ${e.mood}${e.pendingAi ? ' · reply comes when you reconnect' : ''}</span></div>
       ${rows ? `<table class="breakdown"><thead><tr><th>Skill</th><th>Time</th><th>XP</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
       ${e.bonus ? `<p class="muted">+${e.bonus} daily journal bonus</p>` : ''}`;
   }

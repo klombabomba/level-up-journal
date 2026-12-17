@@ -4,7 +4,9 @@
  * the finest grid the game draws, so it lines up with Buddy's own pixels.
  * The picture replaces the scene's painted background; whatever moves (clouds,
  * the hoop's net, camera flashes, confetti) is still drawn on top here.
- * Pictures live in js/hd-art.js (made by scripts/embed-hd-art.js from art/hd).
+ * Pictures are files in scenes/ (copied from art/hd by scripts/embed-hd-art.js, which also
+ * writes their list to js/hd-art.js). Each one loads the first time its scene is shown, and the
+ * rest load quietly once the app is idle, so starting the app does not wait for 75 pictures.
  * A scene whose picture has not loaded yet falls back to the painted one.
  * Only day pictures are needed: a scene without a <scene>-night picture gets its
  * night made here from the day one (nightFrom), so PixelLab is spent on days only.
@@ -13,7 +15,17 @@ LU.Sprite.extend(K => {
   const { SCENES, SCENE_DECO, CEIL_MAT, X0, VW, H, HALF, rect, fine, line, stamp, sprite, glow, wrap, every, CLOUD } = K;
   const ART = LU.HD_ART || {};
   const img = {}, made = {};
-  for (const [key, src] of Object.entries(ART)) { const i = new Image(); i.src = src; img[key] = i; }
+  const pic = key => {                                     // the picture, loading it on first use
+    if (!ART[key]) return undefined;
+    if (!img[key]) { const i = new Image(); i.decoding = 'async'; i.src = ART[key]; img[key] = i; }
+    return img[key];
+  };
+  // Warm up the other pictures a few at a time once the app is idle, so a new scene rarely
+  // shows its painted fallback first.
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
+  const later = Object.keys(ART);
+  const warm = () => { for (let n = 0; n < 3 && later.length; n++) pic(later.shift()); if (later.length) idle(warm); };
+  window.addEventListener('load', () => setTimeout(() => idle(warm), 1500), { once: true });
   const ready = i => i && i.complete && i.naturalWidth > 0;
   const noise = (x, y = 0) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -82,16 +94,16 @@ LU.Sprite.extend(K => {
     return cv;
   }
   const picture = (name, night) => {
-    const day = img[name + '-day'];
+    const day = pic(name + '-day');
     if (!ready(day)) return null;
     if (!night) return day;
-    const n = img[name + '-night'];
+    const n = pic(name + '-night');
     if (n) return ready(n) ? n : day;
     return made[name] || (made[name] = nightFrom(day, !CEIL_MAT[name]));
   };
   // The 9:16 version of a scene for phone screens (art/hd/<scene>-tall.png); its night is made the same way.
   const tallPicture = (name, night) => {
-    const p = img[name + '-tall'];
+    const p = pic(name + '-tall');
     if (!ready(p)) return null;
     return night ? made[name + '-tall'] || (made[name + '-tall'] = nightFrom(p, !CEIL_MAT[name])) : p;
   };
