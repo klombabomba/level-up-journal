@@ -810,7 +810,8 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   const OPTIONAL = ['hat', 'glasses', 'shirt', 'pants', 'shoes'];       // can be taken off (skin can't)
   // One screen, two modes: the wardrobe shows only clothes Buddy has; the shop (bag button in the
   // bottom bar) shows only the ones he doesn't have yet, to try on and buy.
-  let wardSlot = 'hat', tryOn = {}, wardPick = null, wardTimer = null, wardMode = 'wardrobe', wardOpener = null;
+  // standId: the piece last tapped; the block Buddy stands on takes its rarity colour.
+  let standId = '', wardSlot = 'hat', tryOn = {}, wardPick = null, wardTimer = null, wardMode = 'wardrobe', wardOpener = null;
   const wardrobe = () => (state.wardrobe = state.wardrobe || { owned: [], wear: { skin: 'peach' } });
   // Owned: free, the starter outfit, bought, or won at a level-up (LU.Rewards). Won pieces are not in
   // `owned`, so they never count as coins spent.
@@ -828,7 +829,9 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   const CH = LU.Chests;
   const coins = () => E.balance(state).coins;
   const diamonds = () => E.balance(state).diamonds;
-  function drawStage(t) { LU.Sprite.renderOutfit($('#wardStage'), tryOn, { closet: true, t }); }
+  // Rarity colour of a piece (the same colours as the chest odds), or null for free pieces and skins.
+  const tierColor = id => { const it = ITEM[id]; return it && it.slot !== 'skin' && (it.price > 0 || it.tier) ? CH.TIERS[CH.RANK[CH.tierOf(it)]].color : null; };
+  function drawStage(t) { LU.Sprite.renderOutfit($('#wardStage'), tryOn, { closet: true, t, stand: tierColor(standId) }); }
   function renderWardrobe() {
     $('#wardCoins').textContent = coins();
     $('#wardDiamonds').textContent = diamonds();
@@ -895,7 +898,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   function takeOffTried() {
     const real = wardrobe().wear;
     for (const s of Object.keys(tryOn)) if (tryOn[s] && !owns(tryOn[s])) tryOn[s] = real[s] || undefined;
-    wardPick = null;
+    wardPick = null; standId = '';
     LU.Sfx.play('toggleOff');
     renderWardrobe();
   }
@@ -913,7 +916,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     ward.classList.toggle('is-shop', wardMode === 'shop');
     $('#wardTitle').textContent = wardMode === 'shop' ? 'Shop' : 'Wardrobe';
     $('#closeWardrobe').setAttribute('aria-label', wardMode === 'shop' ? 'Close shop' : 'Close wardrobe');
-    tryOn = Object.assign({}, wardrobe().wear); wardPick = null;
+    tryOn = Object.assign({}, wardrobe().wear); wardPick = null; standId = '';
     ward.hidden = false; wardBtn.setAttribute('aria-expanded', 'true');
     renderWardrobe();
     clearInterval(wardTimer); wardTimer = setInterval(() => drawStage(performance.now()), 120);   // he blinks
@@ -939,9 +942,9 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     if (owns(id)) {
       // Owned: wear it at once. Tapping what he already wears takes it off (not the skin).
       const next = id === cur && OPTIONAL.includes(wardSlot) ? '' : id;
-      wear(wardSlot, next); tryOn[wardSlot] = next || undefined; wardPick = null;
+      wear(wardSlot, next); tryOn[wardSlot] = next || undefined; wardPick = null; standId = next;
       LU.Sfx.play(next ? 'chip' : 'toggleOff');
-    } else { tryOn[wardSlot] = id; wardPick = id; }
+    } else { tryOn[wardSlot] = id; wardPick = id; standId = id; }
     renderWardrobe();
   });
   /* Chests (shop only): bought with coins, each gives one clothes piece. The odds are on the card.
@@ -949,7 +952,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   const chestArt = (kind, open) => CH.ART[kind][open ? 'open' : 'closed'];   // SpriteCook pixel art (js/chests.js)
   function renderChests(grid) {
     $('#wardAction').hidden = $('#wardActionDia').hidden = $('#wardTotal').hidden = true;
-    tryOn = Object.assign({}, wardrobe().wear); wardPick = null;
+    tryOn = Object.assign({}, wardrobe().wear); wardPick = null; standId = '';
     const have = coins();
     for (const c of CH.CHESTS) {
       const card = document.createElement('div');
@@ -1076,7 +1079,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     $('#prizeName').textContent = it.name;
     // A chest prize shows Buddy in that piece only (his skin, no other clothes), so it is easy to see.
     const base = chest ? { skin: wardrobe().wear.skin || 'peach' } : wardrobe().wear;
-    LU.Sprite.renderOutfit($('#prizeStage'), Object.assign({}, base, { [it.slot]: id }));
+    LU.Sprite.renderOutfit($('#prizeStage'), Object.assign({}, base, { [it.slot]: id }), { stand: tierColor(id) });
     let f = 0; const spark = $('#prizeSpark');
     clearInterval(sparkTimer); sparkTimer = setInterval(() => { spark.src = ICON['sparkle' + (f++ % 3 + 1)]; }, 180);
     spark.src = ICON.sparkle1;

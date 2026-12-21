@@ -859,7 +859,13 @@ LU.Sprite = (function () {
   }
 
   /* Draw Buddy in outfit `o` on a canvas. closet: true paints a little wardrobe room behind
-   * him (48x52 logical pixels); otherwise just him on a clear background (24x40). */
+   * him (48x52 logical pixels); otherwise just him on a clear background (24x40).
+   * stand: a colour (an item's rarity) for the block he stands on: flat, lighter top edge,
+   * darker shade under it. Without it the closet keeps its cyan rug and the plain one has none. */
+  function drawStand(c, x, y, w, col) {
+    const r = ramp(col);
+    R(c, x, y, w, 4, r.b); R(c, x, y, w, 1, r.l); R(c, x + 2, y + 4, w - 4, 1, r.d);
+  }
   function renderOutfit(canvas, o, opts = {}) {
     const keep = outfit, closet = !!opts.closet, t = opts.t || 0;
     const lw = closet ? 48 : 24, lh = closet ? 52 : 40, k = Math.max(1, Math.floor(canvas.width / lw));
@@ -878,8 +884,9 @@ LU.Sprite = (function () {
       for (const [x, col] of [[6, '#ef5350'], [10, '#42a5f5'], [36, '#ffca28'], [40, '#66bb6a']]) R(c, x, 1, 3, 3, col);   // boxes on the shelf
       R(c, 0, 38, lw, 14, '#a0673f');                                       // floor
       for (let x = 0; x < lw; x += 12) R(c, x, 38, 1, 14, '#8a5532');
-      R(c, 10, 37, 28, 4, '#4dd0e1'); R(c, 12, 41, 24, 1, '#26a6b8');        // round rug under his feet
-    }
+      if (opts.stand) drawStand(c, 10, 37, 28, opts.stand);
+      else { R(c, 10, 37, 28, 4, '#4dd0e1'); R(c, 12, 41, 24, 1, '#26a6b8'); }   // round rug under his feet
+    } else if (opts.stand) drawStand(c, 1, 34, 22, opts.stand);
     setOutfit(o);
     const ox = closet ? 16 : 4, oy = closet ? 12 : 9;
     drawCharacter(c, ox, oy, { face: opts.face || 'smile', blink: closet && blinkAt(t) });
