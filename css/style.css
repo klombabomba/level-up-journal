@@ -116,6 +116,9 @@ code { font-family: var(--body); background: #f3e3c6; padding: 0 4px; }
 body.home .app { position: relative; min-height: calc(100svh - var(--nav-h) - env(safe-area-inset-bottom)); }
 /* Home is one screen (the skills live in the profile now): no scrolling, so the nav stays put. */
 body.home { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); min-height: 0; }
+/* Past the end of the page too (iPhone's taller screen when its bars hide, the home bar, the
+   result box): the floor's last row repeats down the whole screen instead of plain paper. */
+body.home { background: var(--floor-img, none) center top / min(100%, var(--app-w)) 1px repeat-y, var(--bg); }
 /* The room's floor continues down behind the diary and the rest of Home (image set by app.js). */
 body.home .app::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
