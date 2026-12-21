@@ -108,17 +108,20 @@ px = pen.load()
 tip = next((x, y) for y in range(pen.height) for x in range(pen.width) if px[x, y][3])   # top-most pixel = pen tip
 info['pen'] = {'w': pen.width, 'h': pen.height, 'tip': list(tip), 'arm': arm(pen)}
 
-# Klomba's own drawing (book-hand-klomba.png), polished by SpriteCook. The book slides in between thumb and fingers: above
-# HAND_CUT only the thumb (x >= THUMB_X) is kept, the knuckles go behind the book, and the palm
-# starts sharply at the book's bottom edge.
-# Now: SpriteCook's polish of that drawing (book-hand5b), shrunk to game size.
-HAND_CUT, THUMB_X = 10, 24
-bk = snap_skin(shrink(Image.open(os.path.join(SRC, 'book-hand5b-raw.png')).convert('RGBA')))
-hp = bk.load()
-for y in range(HAND_CUT):
-    for x in range(THUMB_X):
-        hp[x, y] = (0, 0, 0, 0)
+# Klomba's cut of the SpriteCook book-hold hand (book-hand-klomba2.png): the hand layer of
+# book-hold-edit-me.psd with the palm cut flat where the book's bottom edge is, only the thumb above it.
+# Its shape is his picture; its colours come from the full-quality layer. Shrunk to game size.
+mask = Image.open(os.path.join(SRC, 'book-hand-klomba2.png')).convert('RGB')
+bk = Image.open(os.path.join(SRC, 'book-hold-layer-hand.png')).convert('RGBA').crop((54, 51, 97, 157))
+mp, hp = mask.load(), bk.load()
+for y in range(bk.height):
+    for x in range(bk.width):
+        if sum(mp[x, y]) < 40: hp[x, y] = (0, 0, 0, 0)          # his black = empty
+bk = snap_skin(shrink(bk))
 bk = bk.crop(bk.getbbox())
+hp = bk.load()
+# The cut: the first row where the palm (its left edge) starts; above it there is only the thumb.
+HAND_CUT = next(y for y in range(bk.height) if any(hp[x, y][3] for x in range(bk.width // 3)))
 bk.save(os.path.join(OUT, 'nb-hand.png'))
 info['hand'] = {'w': bk.width, 'h': bk.height, 'arm': arm(bk), 'cut': HAND_CUT}
 
