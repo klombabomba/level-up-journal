@@ -909,7 +909,9 @@ LU.Sprite.extend(K => {
     }),
   });
   // The net swings when the ball drops through; the crowd cheers after a goal.
-  const sceneFx = (scene, fx) => { const draw = SCENES[scene]; SCENES[scene] = (c, t, e) => draw(c, t, Object.assign({}, e, fx(t))); };
+  // What the room does in answer to Buddy (the target shakes, pins fall, the crowd cheers). While he is
+  // being thrown around (e.rag) he isn't doing it, so the room waits as it is at the start of the loop.
+  const sceneFx = (scene, fx) => { const draw = SCENES[scene]; SCENES[scene] = (c, t, e) => draw(c, t, Object.assign({}, e, fx(e.rag ? 0 : t))); };
   sceneFx('court', t => { const k = phase(t, 2800); return { swish: k > 0.86 && k < 0.95 ? 2 : 0, cheer: k > 0.88 }; });
   sceneFx('pitch', t => ({ cheer: phase(t, 2400) > 0.75 }));
   Object.assign(ANIMS, {
@@ -1120,25 +1122,52 @@ LU.Sprite.extend(K => {
       fine(c, tx + 11.5, FLOOR - HALF, 2, HALF, '#fafafa');                  // the tee
     }),
   });
-  sceneFx('range', t => { const k = phase(t, 2600); return { wobble: k > 0.75 && k < 0.85 ? every(t, 60) - 0.5 : 0 }; });
+  const ARCHERY_MS = 3400, ARROW_HIT = 0.74, ARCHER_X = 0;   // one shot; when its arrow lands; where he stands
+  const targetShake = t => { const k = phase(t, ARCHERY_MS); return k > ARROW_HIT && k < ARROW_HIT + 0.1 ? every(t, 60) - 0.5 : 0; };
+  sceneFx('range', t => ({ wobble: targetShake(t) }));
   const notes = (c, t, x, y) => {
     for (let i = 0; i < 3; i++) { const p = ((t / 1800) + i / 3) % 1; blit(c, 'note', x + i * 3 + Math.sin(p * 6) * 2, y - p * 20, { color: ['#ff4081', '#40c4ff', '#ffd740'][i] }); }
   };
   Object.assign(ANIMS, {
     archery: A('Archery', 'range', 'focus', (c, t, face) => {
-      // Bow arm out toward the target, draw the string back to the cheek, hold, release.
-      const k = phase(t, 2600), tx = TX, ty = TY, draw = smooth(seg(k, 0.1, 0.4)), loose = k > 0.55;
-      const bowX = tx + 21, pull = loose ? 0 : draw;
-      drawCharacter(c, STAND_X, STAND_Y, { face, blink: blinkAt(t), legL: { dx: -2 }, legR: { dx: 2 },
-        armR: outR(tx, ty, -1), armL: { x: tx + 4 + 6 * (1 - pull), y: ty + 0.5, rot: 270 } });
-      for (let y = -8; y <= 8; y += HALF) fine(c, bowX + Math.cos(y / 8 * Math.PI / 2) * 3, ty + 2 + y, 1, HALF, '#6d4c41');
-      const sx = lerp(bowX, tx + 6, pull);
-      line(c, bowX, ty - 6, sx, ty + 2, 'rgba(255,255,255,.8)'); line(c, sx, ty + 2, bowX, ty + 10, 'rgba(255,255,255,.8)');
-      const arrow = (x, y) => { line(c, x, y, x + 12, y, '#5d4037'); fine(c, x + 12, y - 0.5, 1.5, 1.5, '#9e9e9e'); fine(c, x - 1, y - 1, 2, 2, '#e53935'); };
-      if (!loose && k > 0.05) arrow(sx, ty + 2);
-      else if (loose && k < 0.72) { const f = (k - 0.55) / 0.17; arrow(lerp(bowX - 2, 58, f), lerp(ty + 2, 25.5, f) - Math.sin(f * Math.PI) * 2); }
-      else if (loose) arrow(58, 25.5);
-    }),
+      // He stands at the far left, across the meadow from the target, like a real archer: bow arm
+      // straight out at shoulder height with the grip in his fist, string drawn to the jaw with the
+      // elbow out behind him, one eye closed to aim. The limbs bend with the pull. After the release
+      // his hand follows through past the jaw, and the eye opens when the arrow hits.
+      const LOOSE = 0.6, x0 = ARCHER_X, k = phase(t, ARCHERY_MS), tx = x0 + 2, ty = TY, loose = k > LOOSE;
+      const aiming = k > 0.2 && k < ARROW_HIT, pull = loose ? 0 : smooth(seg(k, 0.1, 0.35));
+      const gripX = tx + 21, gripY = ty - 0.5, LEN = 16;       // the fist on the bow; the arrow's length
+      const rest = gripX - 4, jaw = tx + 6, nockX = lerp(rest, jaw, pull), nockY = ty - 1.5;
+      const hand = loose ? lerp(jaw - 1.5 * smooth(seg(k, LOOSE, LOOSE + 0.04)), rest, smooth(seg(k, 0.82, 0.97))) : nockX;
+      const hum = loose && k < LOOSE + 0.08 ? (every(t, 40) - 0.5) : 0;   // the string still shaking
+      const bow = cc => {
+        const half = 10.5 - pull, bend = 4 + pull * 2;          // pulled: the tips come closer together and further back
+        const at = u => snap(gripX - bend * Math.pow(Math.abs(u), 1.7) + (Math.abs(u) > 0.88 ? HALF : 0));
+        const tipX = at(0.88), top = gripY - half, low = gripY + half;
+        const sx = pull ? nockX : tipX + hum;
+        line(cc, tipX, top + 1, sx, nockY, '#f5f5f5'); line(cc, sx, nockY, tipX, low - 1, '#f5f5f5');
+        for (let y = -half; y <= half; y += HALF) {
+          const x = at(y / half), grip = Math.abs(y) < 2.5;
+          fine(cc, x, gripY + y, 1.5, HALF, grip ? '#3e2723' : '#5d3a1f');
+          if (!grip) fine(cc, x + HALF, gripY + y, HALF, HALF, '#b9773f');
+        }
+      };
+      drawCharacter(c, x0, STAND_Y, { face: aiming ? 'aim' : face, blink: !aiming && blinkAt(t), legL: { dx: -2 }, legR: { dx: 2 },
+        mid: bow, armL: { x: tx + 12.5, y: ty - 2.5, rot: 270 }, armR: { x: snap(hand - 7), y: ty - 3, rot: 270 } });   // armR is drawn last: the near arm pulls, over the far arm that holds the bow
+      const arrow = (x, y, rise) => {                            // x, y = its nock; rise = how much higher its point is
+        line(c, x, y, x + LEN, y - rise, '#4e342e');
+        fine(c, snap(x + LEN), snap(y - rise) - HALF, 1.5, 1.5, '#cfd8dc'); fine(c, snap(x), snap(y) - 1, 2, 1, '#e53935'); fine(c, snap(x), snap(y) + HALF, 2, HALF, '#e53935');
+      };
+      const endX = 70 - LEN, endY = 26;
+      if (!loose && k > 0.05) arrow(nockX, nockY, 1.5);
+      else if (loose && k < ARROW_HIT) { const f = (k - LOOSE) / (ARROW_HIT - LOOSE); arrow(lerp(jaw, endX, f), lerp(nockY, endY, f) - Math.sin(f * Math.PI), lerp(1.5, 0.5, f)); }
+      else if (loose) {                                          // in the target: the head goes in, the rest sticks out and shakes with it
+        const deep = 3.5 * seg(k, ARROW_HIT, ARROW_HIT + 0.015), hit = 70 + targetShake(t), x = hit - LEN + deep;
+        fine(c, hit - HALF, endY - 1, 1, 2, '#3e2723');          // the hole around the shaft
+        line(c, x, endY, hit - HALF, endY - 0.5, '#4e342e');
+        fine(c, snap(x), endY - 1, 2, 1, '#e53935'); fine(c, snap(x), endY + HALF, 2, HALF, '#e53935');
+      }
+    }, { standX: ARCHER_X }),
 
     iceskating: A('Ice skating', 'rink', 'calm', (c, t, face) => {
       // Long glides from side to side with one leg trailing, then a quick spin with arms up.

@@ -230,6 +230,8 @@ LU.Sprite = (function () {
       [5, 4, 2, 1, 'O'], [7, 5, 2, 1, 'O'], [5, 6, 2, 1, 'O'], [13, 4, 2, 1, 'O'], [11, 5, 2, 1, 'O'], [13, 6, 2, 1, 'O'],
       ...NOSE, [7, 9, 5, 1, 'M'], [7, 10, 5, 1, 'W'], [7, 11, 5, 1, 'M'], [3, 2, 1, 2, 'T']],
     focus: [...BROWS, ...EYES_OPEN, [7, 5, 2, 2, 'K'], [12, 5, 2, 2, 'K'], ...NOSE, [8, 10, 3, 1, 'M']],
+    // One eye shut to aim (archery): its brow pressed down on it, the eye nearer the target open.
+    aim: [[5, 3, 4, 1, 'O'], [5, 5, 4, 1, 'O'], [11, 2, 4, 1, 'O'], [11, 4, 3, 3, 'W'], [12, 4, 2, 2, 'K'], ...NOSE, [8, 10, 3, 1, 'M']],
     talk: [...BROWS, ...EYES_OPEN, [7, 4, 2, 2, 'K'], [12, 4, 2, 2, 'K'], ...NOSE, [8, 9, 3, 3, 'm'], [8, 9, 3, 1, 'M']],
     shock: [[5, 1, 4, 1, 'O'], [11, 1, 4, 1, 'O'], ...EYES_OPEN, [7, 5, 1, 1, 'K'], [12, 5, 1, 1, 'K'], ...NOSE,
       [8, 9, 3, 3, 'm'], [9, 10, 1, 1, 'K'], [3, 2, 1, 2, 'T']],
@@ -1974,8 +1976,10 @@ LU.Sprite = (function () {
     return c;
   }
 
+  // Where Buddy stands in the animation on screen: the middle, unless it has its own place (standX).
+  const standX = () => (ANIMS[showing] && ANIMS[showing].standX) ?? STAND_X;
   function standingPoints() {
-    const ox = STAND_X, oy = STAND_Y;
+    const ox = standX(), oy = STAND_Y;
     return {
       head: [ox + 8, oy + 7, 7], neck: [ox + 8, oy + 14, 2], pelvis: [ox + 8, oy + 21, 2],
       handL: [ox + 1, oy + 21, 1.5], handR: [ox + 15, oy + 21, 1.5], footL: [ox + 5, oy + 26, 1.5], footR: [ox + 11, oy + 26, 1.5],
@@ -2092,7 +2096,7 @@ LU.Sprite = (function () {
     canvas.addEventListener('pointerdown', e => {
       const [x, y] = toLogical(e);
       if (!rag) {
-        if (x < STAND_X - 8 || x > STAND_X + 24 || y < STAND_Y - 8 || y > FLOOR + 2) return;   // only when clicking on Buddy
+        if (x < standX() - 8 || x > standX() + 24 || y < STAND_Y - 8 || y > FLOOR + 2) return;   // only when clicking on Buddy
         if (ANIMS[showing] && ANIMS[showing].noGrab) return;                                       // e.g. out on a wave
         startRagdoll();
       }
@@ -2114,7 +2118,7 @@ LU.Sprite = (function () {
         rag.mx = x; rag.my = y; last = { x, y, t: now };
       } else {
         const over = rag ? Object.values(rag.pts).some(p => Math.hypot(p.x - x, p.y - y) < p.r + 4)
-          : x > STAND_X - 8 && x < STAND_X + 24 && y > STAND_Y - 8 && y < FLOOR + 2;
+          : x > standX() - 8 && x < standX() + 24 && y > STAND_Y - 8 && y < FLOOR + 2;
         canvas.style.cursor = over ? 'grab' : '';
       }
     });
@@ -2865,7 +2869,7 @@ LU.Sprite = (function () {
       // 1. The room, on its own canvas.
       rctx.setTransform(SCALE, 0, 0, SCALE, SIDE * SCALE, TOP * SCALE);   // logical pixels; the band above is y < 0
       rctx.clearRect(X0, -TOP, VW, H + TOP + BOT);
-      const env = { night, alert: s.alert, speed: rag ? 0 : anim.speed || 0 };
+      const env = { night, alert: s.alert, rag: !!rag, speed: rag ? 0 : anim.speed || 0 };
       hdPic = null; hdTall = null; tallInfo = null; craters = [];
       SCENES[anim.scene](rctx, t, env);
       extendUp(anim.scene, night);

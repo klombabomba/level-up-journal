@@ -577,6 +577,11 @@
   };
   if ('ResizeObserver' in window) new ResizeObserver(setDiaryH).observe(diary); else setDiaryH();
   document.body.classList.add('home');
+  // body.typing while a text box has the focus (style.css hides the nav then, on phones).
+  const typingIn = el => el && el.matches && el.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), [contenteditable]');
+  const syncTyping = () => document.body.classList.toggle('typing', typingIn(document.activeElement));
+  document.addEventListener('focusin', syncTyping);
+  document.addEventListener('focusout', () => setTimeout(syncTyping, 0));   // after the focus has moved on
   // Tap the avatar or the level box to open the profile: name, level and the skills you have done.
   const profilePane = $('#profile');
   let profileOpener = null;

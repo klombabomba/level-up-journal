@@ -625,6 +625,9 @@ kbd { font-family: var(--body); border: 2px solid var(--brown); border-bottom-wi
 
 /* ---------- Sign-in screen (shown first when signed out) ---------- */
 body.gate .hud, body.gate .bottom-nav { display: none; }
+/* Phones: the on-screen keyboard lifts fixed bars above itself, so the nav would cover the diary.
+   It stays down behind the keyboard while you type, and comes back when the keyboard closes. */
+@media (pointer: coarse) { body.typing .bottom-nav { display: none; } }
 body.gate { padding-bottom: env(safe-area-inset-bottom); }
 #view-auth { max-width: 420px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 0 28px; }
 .auth-hero { text-align: center; margin-bottom: 18px; }
