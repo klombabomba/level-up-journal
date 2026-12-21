@@ -717,3 +717,10 @@ body.gate { padding-bottom: env(safe-area-inset-bottom); }
   .loader-buddy, .loader-bar div { animation: none; }
   .loader-bar div { width: 60%; }
 }
+/* The profile's header: Buddy's head (the same picture as the header avatar) left of the name and level. */
+.profile .gallery-top > .profile-avatar {
+  flex: none; align-self: center; width: 48px; height: 48px; margin-right: 8px; image-rendering: pixelated;
+  background: var(--paper); border: 3px solid var(--brown); box-shadow: 3px 3px 0 var(--brown);
+}
+.profile .gallery-top > .profile-info { flex: 1; min-width: 0; }
+.profile .profile-level { white-space: nowrap; }

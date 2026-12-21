@@ -83,7 +83,7 @@
     const out = document.createElement('canvas'); out.width = out.height = side;
     const oc = out.getContext('2d'); oc.imageSmoothingEnabled = false;
     oc.drawImage(cv, Math.round((left + right - side) / 2), top - k, side, side, 0, 0, side, side);
-    img.src = out.toDataURL();
+    img.src = $('#profileAvatar').src = out.toDataURL();              // the profile shows it too
   }
   // The avatar is as tall as the level box beside it, and square.
   if ('ResizeObserver' in window) new ResizeObserver(() => {
