@@ -3027,6 +3027,7 @@ LU.Sprite = (function () {
     burst,
     on: fn => { listeners.push(fn); floorKey = ''; },     // a new listener gets the current floor next frame
     isRagdoll: () => !!rag,
+    skin: () => ({ O: PAL.O, s: PAL.s, h: PAL.h, S: PAL.S, L: PAL.L, H: PAL.H }),   // the notebook hands match it
     has: name => !!ANIMS[name],
     resolve,
     label: name => name === 'showcase' ? 'Showing off'

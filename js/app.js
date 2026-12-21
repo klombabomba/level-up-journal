@@ -244,6 +244,7 @@
     const t = G.today(state);
     $('#todayLabel').textContent = LU.Days.label(t) + (state.dayOffset ? ` (+${state.dayOffset}d test)` : '');
     $('#entryDate').textContent = 'Dear diary — ' + LU.Days.label(t, { weekday: 'long', month: 'long' });
+    $('#nbDate').textContent = LU.Days.label(t, { weekday: 'short', month: 'short' });
   }
 
   function renderAll() {
@@ -377,6 +378,7 @@
     LU.Native.schedule(true);                 // journaled today: no reminder tonight
     box.value = ''; $('#preview').innerHTML = ''; LU.Sprite.preview(null); clearDraft();
     btn.disabled = false; btn.textContent = 'Write entry';
+    LU.Notebook.tick();                       // the pen draws a tick on the notebook
     if (late) late.then(p => applyUpgrade(res.entry.id, p), e => outboxFailed(res.entry.id, e));
     else if (queue) drainOutbox();
 
@@ -563,7 +565,7 @@
   const setHudH = () => document.documentElement.style.setProperty('--hud-h', hud.offsetHeight + 'px');
   if ('ResizeObserver' in window) new ResizeObserver(setHudH).observe(hud); else setHudH();
   // The room fills the screen down to the diary box. Measure the box in its resting state
-  // (without the preview / result parts), so the room doesn't jump while typing.
+  // (without the result part), so the room doesn't jump. The preview sits inside the notebook.
   const diary = document.querySelector('.diary');
   const outer = el => {
     if (el.hidden || !el.offsetHeight) return 0;
@@ -572,7 +574,7 @@
   };
   const setDiaryH = () => {
     if (!diary.offsetHeight) return;
-    const h = diary.offsetHeight - outer($('#preview')) - outer($('#result'));
+    const h = diary.offsetHeight - outer($('#result'));
     document.documentElement.style.setProperty('--diary-h', Math.round(h) + 'px');
   };
   if ('ResizeObserver' in window) new ResizeObserver(setDiaryH).observe(diary); else setDiaryH();

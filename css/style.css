@@ -138,7 +138,6 @@ body.home .hud-icons .icon-btn { background: var(--paper); border-color: var(--b
 body.home .hud-level { background: var(--paper); border: 3px solid var(--brown); box-shadow: 3px 3px 0 var(--brown); padding: 6px 8px; }
 .diary {
   position: relative; z-index: 1; margin-top: calc(-1 * var(--diary-h, 230px));
-  background: var(--paper); border: 4px solid var(--brown); box-shadow: var(--shadow); padding: 10px;
 }
 .bubble {
   pointer-events: none;
@@ -515,12 +514,44 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 /* Read by screen readers only (labels the diary box without taking space). */
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .page-date { display: block; font-family: var(--pixel); font-size: 10px; margin-bottom: 8px; color: var(--brown); }
-#entry {
-  width: 100%; resize: vertical; border: 3px solid var(--brown); padding: 4px 12px; font-size: 22px;
-  line-height: 28px; background: #fffdf7;
-  background-image: repeating-linear-gradient(transparent 0 27px, #e6d3b3 27px 28px);
-  background-attachment: local; background-position: 0 4px;
+/* ---------- Diary notebook (js/notebook.js) ----------
+   The book is 141 x 78 art pixels; --nb-u is one art pixel in CSS px. Pages are placed in
+   art pixels so they sit on the drawn pages. The book and hands are canvases around them. */
+.nb {
+  --nb-u: 2.5px; --ink: #1e3a8a;
+  position: relative; width: calc(100% - 16px); max-width: 520px; margin: 0 auto; aspect-ratio: 141 / 78;
 }
+.nb-back, .nb-front { position: absolute; left: 0; pointer-events: none; image-rendering: pixelated; }
+.nb-back { z-index: 0; }
+.nb-front { z-index: 2; }
+.nb-page { position: absolute; z-index: 1; top: calc(var(--nb-u) * 5); height: calc(var(--nb-u) * 58); overflow: hidden; }
+.nb-left { left: calc(var(--nb-u) * 9); width: calc(var(--nb-u) * 57); }
+.nb-right {
+  left: calc(var(--nb-u) * 78); width: calc(var(--nb-u) * 54);
+  display: flex; flex-direction: column; gap: calc(var(--nb-u) * 1.5);
+  font-size: calc(var(--nb-u) * 6.4); line-height: 1.05;
+}
+.nb-date { display: block; height: calc(var(--nb-u) * 6); font-size: calc(var(--nb-u) * 5.4); line-height: 1; color: var(--muted); font-style: italic; padding-left: calc(var(--nb-u) * 5); }
+#entry {
+  display: block; width: 100%; resize: none; overflow: hidden; border: 0; outline: 0; margin: 0;
+  padding: 0 calc(var(--nb-u) * 1) 0 calc(var(--nb-u) * 5);
+  font-family: var(--body); font-style: italic; color: var(--ink); caret-color: var(--ink);
+  background-color: transparent;
+  /* Blue lines (one per text line) and the red margin line; they scroll with the pages. */
+  background-image:
+    linear-gradient(90deg, transparent calc(var(--nb-u) * 3.5), rgba(214, 69, 65, .55) calc(var(--nb-u) * 3.5) calc(var(--nb-u) * 4), transparent calc(var(--nb-u) * 4)),
+    repeating-linear-gradient(transparent 0 calc(var(--nb-line, 22px) - 1px), rgba(79, 140, 214, .45) calc(var(--nb-line, 22px) - 1px) var(--nb-line, 22px));
+  background-attachment: local;
+}
+#entry::placeholder { color: #a9b4c8; opacity: 1; }
+.nb-right .actions { margin: 0; gap: calc(var(--nb-u) * 1.5); }
+.nb-right .btn { font-size: calc(var(--nb-u) * 3.2); padding: calc(var(--nb-u) * 2) calc(var(--nb-u) * 2.5); border-width: 2px; }
+.nb-right .kbd-hint { font-size: calc(var(--nb-u) * 5); }
+.nb-right .status { margin: 0; font-size: inherit; color: var(--ink); font-style: italic; }
+.nb-right .preview { margin: 0; min-height: 0; overflow: hidden; }
+.nb-right .preview .chip { font-size: calc(var(--nb-u) * 5.2); padding: 0 3px; margin: 0 2px 2px 0; }
+.nb-right:has(.preview:not(:empty)) .status { display: none; }
+.nb-right .qwen-badge { margin-top: auto; align-self: flex-start; font-size: calc(var(--nb-u) * 2.8); padding: calc(var(--nb-u) * 1) calc(var(--nb-u) * 1.5); border-width: 2px; transform: rotate(-4deg); }
 #entry.shake { animation: shake .3s steps(3) 1; }
 @keyframes shake { 33% { transform: translateX(-6px); } 66% { transform: translateX(6px); } }
 /* Pop-up notification: drops in at the top, closes itself after a few seconds or on tap. */
