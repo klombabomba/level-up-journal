@@ -108,11 +108,12 @@ px = pen.load()
 tip = next((x, y) for y in range(pen.height) for x in range(pen.width) if px[x, y][3])   # top-most pixel = pen tip
 info['pen'] = {'w': pen.width, 'h': pen.height, 'tip': list(tip), 'arm': arm(pen)}
 
-# Klomba's own drawing (game size already). The book slides in between thumb and fingers: above
+# Klomba's own drawing (book-hand-klomba.png), polished by SpriteCook. The book slides in between thumb and fingers: above
 # HAND_CUT only the thumb (x >= THUMB_X) is kept, the knuckles go behind the book, and the palm
 # starts sharply at the book's bottom edge.
-HAND_CUT, THUMB_X = 14, 18
-bk = snap_skin(Image.open(os.path.join(SRC, 'book-hand-klomba.png')).convert('RGBA'))
+# Now: SpriteCook's polish of that drawing (book-hand5b), shrunk to game size.
+HAND_CUT, THUMB_X = 10, 24
+bk = snap_skin(shrink(Image.open(os.path.join(SRC, 'book-hand5b-raw.png')).convert('RGBA')))
 hp = bk.load()
 for y in range(HAND_CUT):
     for x in range(THUMB_X):
