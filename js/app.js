@@ -63,9 +63,38 @@
   let tumble = null;                     // Buddy thrown around: see say() under Ragdoll reactions
   const REPLY_MS = 20000;
   let bubbleText = null, bubbleGone = false, bubbleTimer;
+  /* The header's avatar is Buddy's own head, in what he wears now (skin, hair, hat, glasses):
+   * drawn on his game pixels, cropped to the head, and redrawn when the outfit changes. */
+  let avatarKey = '';
+  function renderAvatar() {
+    const img = $('.hud .avatar'), wear = (state.wardrobe && state.wardrobe.wear) || {};
+    const key = JSON.stringify(wear);
+    if (!img || key === avatarKey) return;
+    avatarKey = key;
+    const k = 4, cv = document.createElement('canvas'); cv.width = 24 * k; cv.height = 40 * k;
+    LU.Sprite.renderOutfit(cv, wear, {});
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, neck = 23 * k;
+    let top = neck, left = cv.width, right = 0;
+    for (let y = 0; y < neck; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3]) {
+      top = Math.min(top, y); left = Math.min(left, x); right = Math.max(right, x + 1);
+    }
+    if (right <= left) return;
+    const side = Math.max(right - left, neck + 2 * k - top) + 2 * k;          // square, a pixel of room around
+    const out = document.createElement('canvas'); out.width = out.height = side;
+    const oc = out.getContext('2d'); oc.imageSmoothingEnabled = false;
+    oc.drawImage(cv, Math.round((left + right - side) / 2), top - k, side, side, 0, 0, side, side);
+    img.src = out.toDataURL();
+  }
+  // The avatar is as tall as the level box beside it, and square.
+  if ('ResizeObserver' in window) new ResizeObserver(() => {
+    const lv = $('.hud .hud-level'), img = $('.hud .avatar');
+    if (lv && img && lv.offsetHeight) img.style.width = img.style.height = lv.offsetHeight + 'px';
+  }).observe($('.hud .hud-level'));
+
   function renderCharacter() {
     const cs = G.characterState(state);
     LU.Sprite.setOutfit(state.wardrobe && state.wardrobe.wear);
+    renderAvatar();
     LU.Sprite.set(cs.pose, cs.face, cs.alert);
     $('#status').textContent = cs.pose === 'showcase'
       ? `Showing off every move — ${cs.caption}`
