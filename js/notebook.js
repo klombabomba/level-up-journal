@@ -61,12 +61,12 @@
   const ART = {                                       // numbers printed by scripts/notebook-art.py
     turn: { w: 141, h: 101, n: 6, at: [0, 23] },
     pen: { w: 47, h: 59, tip: [0, 0], arm: [25, 22, 0.458] },   // arm: [x, width, sideways step per row] of its bottom row
-    hand: { w: 34, h: 43, arm: [4, 17, -0.125], cut: 10 },   // cut: the hand's row that sits on the book's bottom edge
+    hand: { w: 34, h: 43, arm: [4, 17, -0.125], cut: 10, thumbX: 19 },   // cut: first row below the knuckles; thumbX: where the thumb starts
     twirl: { w: 51, h: 59, n: 6, at: [2, 0] },
   };
   const ABOVE = 23, BELOW = 120, RIGHT = 9, LEFT = 14;   // front canvas reaches above (page turn), below and to the sides (arms) of the book
   const PEN_REST = [109, 52];                         // pen tip resting on the right page, bottom right
-  const HAND_AT = [6, BOOK.h - ART.hand.cut];        // Klomba's hand: thumb on the page, palm out from under the book's bottom-left
+  const HAND_AT = [6, BOOK.h - ART.hand.cut - 8];    // Klomba's hand, pulled up onto the book: thumb on the page, palm out from under its bottom-left
   const INK = '#1e3a8a';
   const REST_MS = 3000, TURN_MS = 420;
 
@@ -224,8 +224,15 @@
     }
     // The hand holding the book (it keeps holding it through a page turn).
     if (skinned.hand) {
-      fctx.drawImage(skinned.hand, HAND_AT[0], HAND_AT[1] + bob);
-      drawArm(fctx, skinned.hand, ART.hand, HAND_AT[0], HAND_AT[1] + bob);
+      // Over the book only the thumb shows; the rest of the hand is behind it and comes out below its edge.
+      const hx = HAND_AT[0], hy = HAND_AT[1] + bob, edge = BOOK.h + bob;
+      fctx.save(); fctx.beginPath();
+      fctx.rect(hx + ART.hand.thumbX, hy, ART.hand.w, ART.hand.h);              // the thumb, in front
+      fctx.rect(hx - 50, edge, ART.hand.w + 100, BOOK.h + BELOW);                // below the book: all of it
+      fctx.clip();
+      fctx.drawImage(skinned.hand, hx, hy);
+      drawArm(fctx, skinned.hand, ART.hand, hx, hy);
+      fctx.restore();
     }
     if (turning) return;
 
