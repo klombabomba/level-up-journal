@@ -550,7 +550,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .nb-back, .nb-front { position: absolute; left: 0; pointer-events: none; image-rendering: pixelated; }
 .nb-back { z-index: 0; }
 .nb-front { z-index: 2; }
-.nb-page { position: absolute; z-index: 1; top: calc(var(--nb-u) * 5); height: calc(var(--nb-u) * 58); overflow: hidden; }
+.nb-page { position: absolute; z-index: 1; top: calc(var(--nb-u) * 5); height: calc(var(--nb-u) * 58); overflow: hidden; transform: translateY(calc(var(--nb-u) * var(--nb-bob, 0))); }
 .nb-left { left: calc(var(--nb-u) * 9); width: calc(var(--nb-u) * 57); }
 .nb-right {
   left: calc(var(--nb-u) * 78); width: calc(var(--nb-u) * 54);

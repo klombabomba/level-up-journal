@@ -197,6 +197,7 @@
   }
 
   let last = 0, checks = 0;
+  let lastBob = null;
   function frame(now) {
     requestAnimationFrame(frame);
     if (!nb.offsetParent || !back._dpr) return;            // Home is not showing
@@ -207,6 +208,7 @@
 
     // The book and the hand that holds it bob together, one art pixel, every ~3 s.
     const bob = !reduced && now % 3000 > 1500 ? -1 : 0;
+    if (bob !== lastBob) { lastBob = bob; nb.style.setProperty('--nb-bob', bob); }   // the pages' text moves with it
     begin(back, bctx, 1);
     if (ready('book')) bctx.drawImage(img.book, 0, bob);
 
