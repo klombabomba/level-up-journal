@@ -100,7 +100,7 @@ s, w, h = strip(fr, u)
 s.save(os.path.join(OUT, 'nb-turn.png'))
 info['turn'] = {'w': w, 'h': h, 'n': 6, 'at': [b0[0] - u[0], b0[1] - u[1]], 'book': [b0[2] - b0[0], b0[3] - b0[1]]}
 
-# 3. Hands: pen hand at 3/4, book hand full size (it is a narrower picture).
+# 3. Hands at 3/4 size.
 pen = snap_skin(shrink(Image.open(os.path.join(SRC, 'pen-hand.png')).convert('RGBA')))
 pen = pen.crop(pen.getbbox())
 pen.save(os.path.join(OUT, 'nb-pen.png'))
@@ -108,7 +108,7 @@ px = pen.load()
 tip = next((x, y) for y in range(pen.height) for x in range(pen.width) if px[x, y][3])   # top-most pixel = pen tip
 info['pen'] = {'w': pen.width, 'h': pen.height, 'tip': list(tip), 'arm': arm(pen)}
 
-bk = snap_skin(shrink(Image.open(os.path.join(SRC, 'book-hand2a-raw.png')).convert('RGBA'), 1))   # 2nd try: thumb over the edge, long arm
+bk = snap_skin(shrink(Image.open(os.path.join(SRC, 'book-hand4-raw.png')).convert('RGBA')))   # 3rd try: held from below like Klomba's photo
 bk = bk.crop(bk.getbbox())
 bk.save(os.path.join(OUT, 'nb-hand.png'))
 info['hand'] = {'w': bk.width, 'h': bk.height, 'arm': arm(bk)}

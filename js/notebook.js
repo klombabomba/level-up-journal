@@ -61,12 +61,12 @@
   const ART = {                                       // numbers printed by scripts/notebook-art.py
     turn: { w: 141, h: 101, n: 6, at: [0, 23] },
     pen: { w: 47, h: 59, tip: [0, 0], arm: [25, 22, 0.458] },   // arm: [x, width, sideways step per row] of its bottom row
-    hand: { w: 37, h: 82, arm: [6, 23, 0] },
+    hand: { w: 41, h: 50, arm: [18, 20, 0.25] },
     twirl: { w: 51, h: 59, n: 6, at: [2, 0] },
   };
   const ABOVE = 23, BELOW = 120, RIGHT = 9;          // front canvas reaches above (page turn), below and right (arms) of the book
   const PEN_REST = [109, 52];                         // pen tip resting on the right page, bottom right
-  const HAND_AT = [3, 59];                            // book hand: thumb over the bottom edge of the left page
+  const HAND_AT = [56, 57];                          // book hand from below the middle: thumb on the page by the fold (Klomba's photo)
   const INK = '#1e3a8a';
   const REST_MS = 3000, TURN_MS = 420;
 

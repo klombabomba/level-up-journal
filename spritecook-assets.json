@@ -1666,8 +1666,8 @@
     "label": "pen fidget, 6 frames"
   },
   "book-hand": {
-    "asset_id": "f2d451e0-1b47-43fb-9047-cd1b58fd0b69",
-    "sha12": "8641113cf744",
-    "label": "book hand v2: thumb over the edge, long arm"
+    "asset_id": "8129431f-491a-4870-bf9e-8460b185fdd3",
+    "sha12": "d6e87b9d55f1",
+    "label": "book hand v3: held from below, thumb by the fold"
   }
 }
