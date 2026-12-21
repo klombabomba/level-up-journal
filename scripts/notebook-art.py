@@ -8,7 +8,7 @@ Run: python scripts/notebook-art.py   (prints the numbers js/notebook.js uses)
 """
 import json, os
 from collections import Counter
-from PIL import Image
+from PIL import Image, ImageOps
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'art', 'notebook')
@@ -108,7 +108,7 @@ px = pen.load()
 tip = next((x, y) for y in range(pen.height) for x in range(pen.width) if px[x, y][3])   # top-most pixel = pen tip
 info['pen'] = {'w': pen.width, 'h': pen.height, 'tip': list(tip), 'arm': arm(pen)}
 
-bk = snap_skin(shrink(Image.open(os.path.join(SRC, 'book-hand4-raw.png')).convert('RGBA')))   # 3rd try: held from below like Klomba's photo
+bk = snap_skin(shrink(ImageOps.mirror(Image.open(os.path.join(SRC, 'book-hand4-raw.png')).convert('RGBA'))))   # held from below; mirrored into a LEFT hand for the left side
 bk = bk.crop(bk.getbbox())
 bk.save(os.path.join(OUT, 'nb-hand.png'))
 info['hand'] = {'w': bk.width, 'h': bk.height, 'arm': arm(bk)}

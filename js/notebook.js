@@ -61,12 +61,12 @@
   const ART = {                                       // numbers printed by scripts/notebook-art.py
     turn: { w: 141, h: 101, n: 6, at: [0, 23] },
     pen: { w: 47, h: 59, tip: [0, 0], arm: [25, 22, 0.458] },   // arm: [x, width, sideways step per row] of its bottom row
-    hand: { w: 41, h: 50, arm: [18, 20, 0.25] },
+    hand: { w: 41, h: 50, arm: [3, 20, -0.208] },
     twirl: { w: 51, h: 59, n: 6, at: [2, 0] },
   };
-  const ABOVE = 23, BELOW = 120, RIGHT = 9;          // front canvas reaches above (page turn), below and right (arms) of the book
+  const ABOVE = 23, BELOW = 120, RIGHT = 9, LEFT = 14;   // front canvas reaches above (page turn), below and to the sides (arms) of the book
   const PEN_REST = [109, 52];                         // pen tip resting on the right page, bottom right
-  const HAND_AT = [56, 57];                          // book hand from below the middle: thumb on the page by the fold (Klomba's photo)
+  const HAND_AT = [-11, 58];                         // left hand under the bottom-left corner, thumb on the page, arm from the screen's left edge
   const INK = '#1e3a8a';
   const REST_MS = 3000, TURN_MS = 420;
 
@@ -97,7 +97,7 @@
   }
 
   /* ---------- Measuring: art pixel size, lines per page, letter width ---------- */
-  let u = 2, lineH = 22, perPage = 6, charW = 8, cols = 16, padL = 0, padT = 0, extra = 0, extraR = 0;
+  let u = 2, lineH = 22, perPage = 6, charW = 8, cols = 16, padL = 0, padT = 0, extra = 0, extraR = 0, extraL = 0;
   const measure = document.createElement('canvas').getContext('2d');
   function layout() {
     const w = nb.clientWidth; if (!w) return;
@@ -125,13 +125,15 @@
     const r = nb.getBoundingClientRect();
     const want = Math.round(Math.max(0, Math.min(BELOW * u, window.innerHeight - r.bottom)));
     const side = Math.round(Math.max(0, Math.min(RIGHT * u, document.documentElement.clientWidth - r.right)));
-    if (want === extra && side === extraR) return;
-    extra = want; extraR = side;
-    size(front, BOOK.w * u + side, (ABOVE + BOOK.h) * u + extra, -ABOVE * u);
+    const sideL = Math.round(Math.max(0, Math.min(LEFT * u, r.left)));
+    if (want === extra && side === extraR && sideL === extraL) return;
+    extra = want; extraR = side; extraL = sideL;
+    size(front, BOOK.w * u + side + sideL, (ABOVE + BOOK.h) * u + extra, -ABOVE * u, -sideL);
   }
-  function size(c, w, h, top) {
+  function size(c, w, h, top, left = 0) {
     const dpr = window.devicePixelRatio || 1;
-    c.style.width = w + 'px'; c.style.height = h + 'px'; c.style.top = top + 'px';
+    c.style.width = w + 'px'; c.style.height = h + 'px'; c.style.top = top + 'px'; c.style.left = left + 'px';
+    c._ox = -left / u;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     c._dpr = dpr;
   }
@@ -185,7 +187,7 @@
   function begin(c, ctx, oy) {
     const s = c._dpr * u;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height);
-    ctx.setTransform(s, 0, 0, s, 0, oy * s); ctx.imageSmoothingEnabled = false;
+    ctx.setTransform(s, 0, 0, s, (c._ox || 0) * s, oy * s); ctx.imageSmoothingEnabled = false;
   }
   const strip = (ctx, im, a, i, x, y) => ctx.drawImage(im, i * a.w, 0, a.w, im.height, x, y, a.w, im.height);
   // A long arm: the picture's bottom row repeated on down (and sideways along the arm) to the screen edge.

@@ -520,7 +520,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .nb {
   --nb-u: 2.5px; --ink: #1e3a8a;
   position: relative; width: calc(100% - 16px); max-width: 520px; margin: 0 auto; aspect-ratio: 141 / 78;
+  margin-bottom: calc(var(--nb-u) * 16);   /* room under the book for the hand holding it */
 }
+.diary:has(.nb) { display: flow-root; }    /* keep that room inside the diary, so the room above makes space for it */
 .nb-back, .nb-front { position: absolute; left: 0; pointer-events: none; image-rendering: pixelated; }
 .nb-back { z-index: 0; }
 .nb-front { z-index: 2; }
