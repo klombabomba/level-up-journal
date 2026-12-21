@@ -108,10 +108,18 @@ px = pen.load()
 tip = next((x, y) for y in range(pen.height) for x in range(pen.width) if px[x, y][3])   # top-most pixel = pen tip
 info['pen'] = {'w': pen.width, 'h': pen.height, 'tip': list(tip), 'arm': arm(pen)}
 
-bk = snap_skin(shrink(Image.open(os.path.join(SRC, 'book-hand-left.png')).convert('RGBA')))   # left hand under the book's left side (Klomba can edit this file)
+# Klomba's own drawing (game size already). The book slides in between thumb and fingers: above
+# HAND_CUT only the thumb (x >= THUMB_X) is kept, the knuckles go behind the book, and the palm
+# starts sharply at the book's bottom edge.
+HAND_CUT, THUMB_X = 14, 18
+bk = snap_skin(Image.open(os.path.join(SRC, 'book-hand-klomba.png')).convert('RGBA'))
+hp = bk.load()
+for y in range(HAND_CUT):
+    for x in range(THUMB_X):
+        hp[x, y] = (0, 0, 0, 0)
 bk = bk.crop(bk.getbbox())
 bk.save(os.path.join(OUT, 'nb-hand.png'))
-info['hand'] = {'w': bk.width, 'h': bk.height, 'arm': arm(bk)}
+info['hand'] = {'w': bk.width, 'h': bk.height, 'arm': arm(bk), 'cut': HAND_CUT}
 
 # 4. Pen fidget: frames shrunk like the pen hand on a shared canvas; `at` = where the still pen hand sits in it.
 fr = [snap_skin(shrink(f)) for f in frames(os.path.join(SRC, 'pen-twirl.png'), 6)]
