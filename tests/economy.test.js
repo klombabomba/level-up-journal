@@ -121,3 +121,12 @@ test('grants add coins and diamonds, and sync keeps each grant once', () => {
   const m = Economy.merge({ since: T0, sinceLevel: 1, peak: 1, grants: [{ ts: 5, coins: 10000 }] }, { since: T0, sinceLevel: 1, peak: 1, grants: [{ ts: 5, coins: 10000 }, { ts: 9, coins: 50 }] });
   assert.equal(m.grants.length, 2);
 });
+
+test('total adds up the pieces Buddy is trying on, coins and diamonds per piece', () => {
+  const t = Economy.total(['hat', 'tee']);
+  assert.equal(t.coins, 180);
+  assert.equal(t.diamonds, 10 + 2);                    // ceil(150/15) + ceil(30/15)
+  assert.equal(t.count, 2);
+  assert.deepEqual({ ...Economy.total([]) }, { coins: 0, diamonds: 0, count: 0 });
+  assert.equal(Economy.total(['hat', 'free-thing', undefined]).count, 1);   // free or empty slots don't count
+});

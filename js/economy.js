@@ -120,6 +120,18 @@ LU.Economy = (function () {
     return true;
   }
 
+  // Total for several shop pieces at once (what Buddy is trying on). Each piece is bought on its
+  // own, so the diamond total adds each piece's diamond price (not the coin total / 15).
+  function total(ids) {
+    const out = { coins: 0, diamonds: 0, count: 0 };
+    for (const id of ids || []) {
+      const p = priceOf(id);
+      if (!(p > 0)) continue;
+      out.coins += p; out.diamonds += diamondPrice(p); out.count++;
+    }
+    return out;
+  }
+
   // Cloud sync: the earliest switch wins (with its level), logins and purchases are unions.
   function merge(a, b) {
     if (!a || !a.since) return b ? JSON.parse(JSON.stringify(b)) : undefined;
@@ -135,5 +147,5 @@ LU.Economy = (function () {
     };
   }
 
-  return { RULES, levelCoins, diamondPrice, ensure, notePeak, login, breakdown, balance, buy, merge, setPrices };
+  return { RULES, levelCoins, diamondPrice, ensure, notePeak, login, breakdown, balance, buy, total, merge, setPrices };
 })();

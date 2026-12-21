@@ -234,6 +234,12 @@
         <button class="ward-tab" role="tab" data-slot="pants" aria-label="Shorts"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v2l1 7h-5L8 8l-1 4H2l1-7z"/></svg></button>
         <button class="ward-tab" role="tab" data-slot="shoes" aria-label="Shoes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h4v1h2v1h2v1h3v1h2v3H1V6h1z"/></svg></button>
       </div>
+      <!-- Shop: the total for everything Buddy is trying on, with an x in the middle that takes it all off. -->
+      <div class="ward-total" id="wardTotal" role="status" hidden>
+        <span class="ward-total-c"><span class="coin" aria-hidden="true"></span><b id="wardTotalCoins">0</b></span>
+        <button class="ward-total-x" id="wardTotalOff" aria-label="Take off everything he's trying on"><svg viewBox="0 0 8 8" aria-hidden="true"><path d="M0 0h2v1h1v1h2V1h1V0h2v2H7v1H6v2h1v1h1v2H6V7H5V6H3v1H2v1H0V6h1V5h1V3H1V2H0z"/></svg></button>
+        <span class="ward-total-d"><span class="diamond" aria-hidden="true"></span><b id="wardTotalDiamonds">0</b></span>
+      </div>
       <div class="ward-actions">
         <button class="ward-action" id="wardAction" hidden></button>
         <button class="ward-action ward-action-dia" id="wardActionDia" hidden></button>

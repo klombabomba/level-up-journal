@@ -865,6 +865,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     grid.insertAdjacentHTML('beforeend', shop
       ? '<p class="ward-hint">Coins: 1 for every 10 XP you journal (up to 20 a day), 5 for opening the app each day, 2 to 5 per level-up and 50 for 7 days in a row. Diamonds: 1 for 7 days in a row.</p>'
       : '<p class="ward-hint">Want more clothes? Buy them in the shop (bag button at the bottom).</p>');
+    renderWardTotal();
     // The button under Buddy: buy what he's trying on.
     // Two buttons: pay in coins, or pay less in diamonds.
     const act = $('#wardAction'), dia = $('#wardActionDia'), pick = wardPick && ITEM[wardPick];
@@ -879,6 +880,26 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     }
     drawStage(performance.now());
   }
+  // Shop pieces he's trying on but doesn't own (one per slot).
+  const triedOn = () => Object.keys(tryOn).filter(s => tryOn[s] && !owns(tryOn[s])).map(s => tryOn[s]);
+  // Two or more: show what they cost together, with an x in the middle that takes them all off.
+  function renderWardTotal() {
+    const box = $('#wardTotal'), ids = triedOn();
+    box.hidden = wardMode !== 'shop' || ids.length < 2;
+    if (box.hidden) return;
+    const t = E.total(ids.filter(id => !locked(id)));        // pieces that can only be won have no price
+    $('#wardTotalCoins').textContent = t.coins;
+    $('#wardTotalDiamonds').textContent = t.diamonds;
+    box.setAttribute('aria-label', `Trying on ${ids.length} pieces: ${t.coins} coins or ${t.diamonds} diamonds in all`);
+  }
+  function takeOffTried() {
+    const real = wardrobe().wear;
+    for (const s of Object.keys(tryOn)) if (tryOn[s] && !owns(tryOn[s])) tryOn[s] = real[s] || undefined;
+    wardPick = null;
+    LU.Sfx.play('toggleOff');
+    renderWardrobe();
+  }
+  $('#wardTotalOff').addEventListener('click', takeOffTried);
   function wear(slot, id) {
     fresh();
     wardrobe().wear = Object.assign({}, wardrobe().wear, { [slot]: id || undefined });
@@ -927,7 +948,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
    * Opening shakes the chest, then the "New clothes!" pop-up shows the piece and its tier. */
   const chestArt = (kind, open) => CH.ART[kind][open ? 'open' : 'closed'];   // SpriteCook pixel art (js/chests.js)
   function renderChests(grid) {
-    $('#wardAction').hidden = $('#wardActionDia').hidden = true;
+    $('#wardAction').hidden = $('#wardActionDia').hidden = $('#wardTotal').hidden = true;
     tryOn = Object.assign({}, wardrobe().wear); wardPick = null;
     const have = coins();
     for (const c of CH.CHESTS) {

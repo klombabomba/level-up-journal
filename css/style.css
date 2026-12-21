@@ -347,6 +347,27 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   background: #b388d9; border: 3px solid #5e3a85; box-shadow: 0 4px 0 #5e3a85;
 }
 .ward-action[hidden] { display: none; }
+/* Shop: total of everything he's trying on (coins | x | diamonds), just above the buy buttons. */
+.ward-total {
+  position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  padding: 3px 8px; white-space: nowrap; background: var(--paper); border: 3px solid var(--brown); box-shadow: 3px 3px 0 var(--brown);
+  font-family: var(--body); font-size: 24px; line-height: 1; color: var(--ink);
+}
+.ward-total[hidden] { display: none; }
+.ward-total-c, .ward-total-d { display: flex; align-items: center; gap: 5px; }
+.ward-total-c b { color: #8a5a00; }
+.ward-total-d b { color: #0277bd; }
+.ward-total .coin { width: 14px; height: 14px; border-width: 2px; box-shadow: none; }
+.ward-total .diamond { width: 10px; height: 10px; border-width: 2px; box-shadow: none; margin: 0 2px; }
+.ward-total-x {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; cursor: pointer;
+  background: #e57373; border: 3px solid var(--brown); box-shadow: 0 2px 0 var(--brown);
+}
+.ward-total-x svg { width: 10px; height: 10px; fill: #fff; shape-rendering: crispEdges; }
+.ward-total-x:active { transform: translateY(2px); box-shadow: none; }
+/* A bigger invisible tap area, so the small button is easy to hit on a phone. */
+.ward-total-x { position: relative; }
+.ward-total-x::after { content: ''; position: absolute; inset: -10px; }
 .ward-action:disabled { cursor: default; filter: grayscale(.6); opacity: .85; }
 .ward-action .coin { width: 16px; height: 16px; }
 .ward-action-dia { background: #4fc3f7; border-color: #01579b; box-shadow: 0 4px 0 #01579b; text-shadow: 2px 2px 0 #01579b; }
