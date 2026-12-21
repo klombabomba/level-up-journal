@@ -108,7 +108,7 @@ px = pen.load()
 tip = next((x, y) for y in range(pen.height) for x in range(pen.width) if px[x, y][3])   # top-most pixel = pen tip
 info['pen'] = {'w': pen.width, 'h': pen.height, 'tip': list(tip), 'arm': arm(pen)}
 
-bk = snap_skin(shrink(ImageOps.mirror(Image.open(os.path.join(SRC, 'book-hand4-raw.png')).convert('RGBA'))))   # held from below; mirrored into a LEFT hand for the left side
+bk = snap_skin(shrink(Image.open(os.path.join(SRC, 'book-hand-left.png')).convert('RGBA')))   # left hand under the book's left side (Klomba can edit this file)
 bk = bk.crop(bk.getbbox())
 bk.save(os.path.join(OUT, 'nb-hand.png'))
 info['hand'] = {'w': bk.width, 'h': bk.height, 'arm': arm(bk)}
