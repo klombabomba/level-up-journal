@@ -141,9 +141,9 @@
   }
 
   function renderTopics() {
-    // Only skills you have done: some XP, or named in an entry.
-    const done = new Set(state.entries.flatMap(e => (e.activities || []).map(a => a.topicId)));
-    const shown = state.topics.filter(t => !t.negative && ((state.topicXp[t.id] || 0) > 0 || done.has(t.id))).sort((a, b) => (state.topicXp[b.id] || 0) - (state.topicXp[a.id] || 0));
+    // Only skills you have really done, the ones with XP. A skill only named in an entry, or that
+    // earned nothing (0 minutes, a guess the AI took back), stays hidden until you do it.
+    const shown = state.topics.filter(t => !t.negative && (state.topicXp[t.id] || 0) > 0).sort((a, b) => (state.topicXp[b.id] || 0) - (state.topicXp[a.id] || 0));
     const recent = new Set(lastResult ? lastResult.entry.activities.map(a => a.topicId) : []);
     $('#topicList').innerHTML = shown.map((t) => {
       const L = G.topicLevel(state, t.id);
