@@ -1669,5 +1669,20 @@
     "asset_id": "1b132c4c-e5f5-451e-b6a9-fe5a044b171f",
     "sha12": "b92fb417140d",
     "label": "book hand v4: SpriteCook polish of Klomba drawing (account harddisk_colony_protract)"
+  },
+  "book-hold-reference": {
+    "asset_id": "99c53c8f-0db0-4b14-b633-c0c91ad0c6f1",
+    "sha12": "48ad0ef90bf6",
+    "label": "book hold reference (user picture, uploaded)"
+  },
+  "book-hold-a": {
+    "asset_id": "7695f2e7-3377-468d-acc3-94cde1a0194e",
+    "sha12": "2ddebaae0c40",
+    "label": "book held from below by left hand, variation A (picked)"
+  },
+  "book-hold-b": {
+    "asset_id": "3f8bbc56-af7a-424e-88af-a30e7b71ae05",
+    "sha12": "dc3bee7c2df8",
+    "label": "book held from below by left hand, variation B"
   }
 }
