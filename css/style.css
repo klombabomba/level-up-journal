@@ -320,8 +320,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   display: block; width: 100%; height: min(54svh, 480px); object-fit: contain;
   image-rendering: pixelated; image-rendering: crisp-edges;
 }
+/* Wallet: its own line, centred under the Shop / Wardrobe tag, so a big balance never runs under it. */
 .ward-coins {
-  position: absolute; top: 12px; left: 12px; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 6px;
+  position: absolute; top: 54px; left: 50%; transform: translateX(-50%); white-space: nowrap; display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px;
   font-family: var(--pixel); font-size: 12px; color: #fff; background: rgba(59, 42, 26, .75); border: 3px solid var(--brown);
 }
 .coin {
@@ -377,7 +378,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   width: 15px; height: 15px; flex: none; margin: 0 3px; transform: rotate(45deg); background: #4fc3f7; border: 3px solid #0277bd;
   box-shadow: inset 3px 3px 0 #b3e5fc, inset -3px -3px 0 #29b6f6;
 }
-.ward-coins .diamond { margin-left: 8px; }
+.ward-coins .diamond { margin-left: 6px; }
 .ward-price .diamond { width: 9px; height: 9px; border-width: 2px; box-shadow: none; margin: 0 2px 0 6px; }
 .ward-grid {
   flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
