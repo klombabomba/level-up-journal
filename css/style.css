@@ -320,17 +320,19 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   display: block; width: 100%; height: min(54svh, 480px); object-fit: contain;
   image-rendering: pixelated; image-rendering: crisp-edges;
 }
-/* Wallet: small, on its own line under the Shop / Wardrobe tag at the left, so a big balance never runs under it. */
+/* Wallet: small, top-left next to the Shop / Wardrobe tag, coins over diamonds so it stays clear of the tag. */
+.ward-coins .sr-only { position: absolute; }
 .ward-coins .coin, .ward-coins .diamond { transform: scale(.7); margin: 0 -1px; }
-.ward-coins .diamond { transform: rotate(45deg) scale(.7); }
 .ward-coins {
-  position: absolute; top: 50px; left: 10px; white-space: nowrap; display: flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px;
+  position: absolute; top: 10px; left: 10px; white-space: nowrap; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 3px; row-gap: 2px; padding: 3px 7px 3px 4px;
   font-family: var(--pixel); font-size: 9px; color: #fff; background: rgba(59, 42, 26, .75); border: 3px solid var(--brown);
 }
-.coin {
-  width: 20px; height: 20px; flex: none; background: #ffc928; border: 3px solid #c78a00;
-  box-shadow: inset -3px -3px 0 #f0a800, inset 3px 3px 0 #ffe680; image-rendering: pixelated;
+/* Coin and diamond: SpriteCook pixel icons (art/ui/coin-b.png, diamond-b.png). */
+.coin, .diamond {
+  flex: none; background: center / contain no-repeat; border: 0; box-shadow: none;
+  image-rendering: pixelated; image-rendering: crisp-edges;
 }
+.coin { width: 20px; height: 20px; background-image: url(../ui/coin.png); }
 .ward-close, .ward-tab {
   display: grid; place-items: center; width: 52px; height: 52px; padding: 0; cursor: pointer;
   background: #b388d9; border: 3px solid #5e3a85; box-shadow: 0 4px 0 #5e3a85;
@@ -361,7 +363,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ward-total-c b { color: #8a5a00; }
 .ward-total-d b { color: #0277bd; }
 .ward-total .coin { width: 14px; height: 14px; border-width: 2px; box-shadow: none; }
-.ward-total .diamond { width: 10px; height: 10px; border-width: 2px; box-shadow: none; margin: 0 2px; }
+.ward-total .diamond { width: 16px; height: 16px; margin: 0 1px; }
 .ward-total-x {
   display: grid; place-items: center; width: 24px; height: 24px; padding: 0; cursor: pointer;
   background: #e57373; border: 3px solid var(--brown); box-shadow: 0 2px 0 var(--brown);
@@ -374,14 +376,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ward-action:disabled { cursor: default; filter: grayscale(.6); opacity: .85; }
 .ward-action .coin { width: 16px; height: 16px; }
 .ward-action-dia { background: #4fc3f7; border-color: #01579b; box-shadow: 0 4px 0 #01579b; text-shadow: 2px 2px 0 #01579b; }
-.ward-action .diamond { width: 13px; height: 13px; margin: 0 2px; }
-/* Diamond: a pixel gem (a square on its corner), the rare money. */
-.diamond {
-  width: 15px; height: 15px; flex: none; margin: 0 3px; transform: rotate(45deg); background: #4fc3f7; border: 3px solid #0277bd;
-  box-shadow: inset 3px 3px 0 #b3e5fc, inset -3px -3px 0 #29b6f6;
-}
-.ward-coins .diamond { margin-left: 4px; }
-.ward-price .diamond { width: 9px; height: 9px; border-width: 2px; box-shadow: none; margin: 0 2px 0 6px; }
+.ward-action .diamond { width: 18px; height: 18px; margin: 0 1px; }
+/* Diamond: the rare money. */
+.diamond { width: 20px; height: 20px; margin: 0 2px; background-image: url(../ui/diamond.png); }
+.ward-coins .diamond { margin-left: 0; }
+.ward-price .diamond { width: 12px; height: 12px; margin: 0 1px 0 5px; }
 .ward-grid {
   flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: 10px; padding: 14px 12px calc(14px + env(safe-area-inset-bottom)); align-content: start;
@@ -573,14 +572,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   background-attachment: local;
 }
 #entry::placeholder { color: #a9b4c8; opacity: 1; }
-.nb-right .actions { margin: 0; gap: calc(var(--nb-u) * 1.5); }
+/* The mood and summary at the top of the page, Write entry lower down, then the AI badge. */
+.nb-right .status, .nb-right .preview { order: 1; }
+.nb-right .actions { order: 2; margin: auto 0 0; gap: calc(var(--nb-u) * 1.5); }
+.nb-right .qwen-badge { order: 3; }
 .nb-right .btn { font-size: calc(var(--nb-u) * 3.2); padding: calc(var(--nb-u) * 2) calc(var(--nb-u) * 2.5); border-width: 2px; }
 .nb-right .kbd-hint { font-size: calc(var(--nb-u) * 5); }
 .nb-right .status { margin: 0; font-size: inherit; color: var(--ink); font-style: italic; }
 .nb-right .preview { margin: 0; min-height: 0; overflow: hidden; }
 .nb-right .preview .chip { font-size: calc(var(--nb-u) * 5.2); padding: 0 3px; margin: 0 2px 2px 0; }
 .nb-right:has(.preview:not(:empty)) .status { display: none; }
-.nb-right .qwen-badge { margin-top: auto; align-self: flex-start; font-size: calc(var(--nb-u) * 2.8); padding: calc(var(--nb-u) * 1) calc(var(--nb-u) * 1.5); border-width: 2px; transform: rotate(-4deg); }
+.nb-right .qwen-badge { margin-top: calc(var(--nb-u) * 2); align-self: flex-start; font-size: calc(var(--nb-u) * 2.8); padding: calc(var(--nb-u) * 1) calc(var(--nb-u) * 1.5); border-width: 2px; }
 #entry.shake { animation: shake .3s steps(3) 1; }
 @keyframes shake { 33% { transform: translateX(-6px); } 66% { transform: translateX(6px); } }
 /* Pop-up notification: drops in at the top, closes itself after a few seconds or on tap. */

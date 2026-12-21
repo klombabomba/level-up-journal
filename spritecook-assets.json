@@ -1677,12 +1677,37 @@
   },
   "book-hold-a": {
     "asset_id": "7695f2e7-3377-468d-acc3-94cde1a0194e",
-    "sha12": "2ddebaae0c40",
-    "label": "book held from below by left hand, variation A (picked)"
+    "sha12": "81e2c711bbf1",
+    "label": "book held from below by left hand, variation A (picked; pink nail recoloured white locally)"
   },
   "book-hold-b": {
     "asset_id": "3f8bbc56-af7a-424e-88af-a30e7b71ae05",
     "sha12": "dc3bee7c2df8",
     "label": "book held from below by left hand, variation B"
+  },
+  "coin-a": {
+    "asset_id": "f7e97b2d-655d-47f6-bddd-d82610aeaeed",
+    "sha12": "896a614eaef3",
+    "label": "gold star coin icon, variation A"
+  },
+  "coin": {
+    "asset_id": "eee8b07c-9964-41ed-b95b-9c43c05b5020",
+    "sha12": "669f50e1d86e",
+    "label": "gold star coin icon, variation B (in game: ui/coin.png)"
+  },
+  "diamond-a": {
+    "asset_id": "a3cbabc0-caaa-4685-b2e1-327aad65583d",
+    "sha12": "a6edc44de053",
+    "label": "blue diamond icon, variation A"
+  },
+  "diamond": {
+    "asset_id": "d9dbe0ad-004b-4546-8e28-15e647cd3100",
+    "sha12": "94cacf89b6b5",
+    "label": "blue diamond icon, variation B (in game: ui/diamond.png)"
+  },
+  "stand": {
+    "asset_id": "d01b5b9c-abc3-4b2d-a1c7-d20391eaa908",
+    "sha12": "a18293489383",
+    "label": "rarity stand: display pedestal, redrawn by hand in js/sprite.js STAND (account dismount_spinning_divinity)"
   }
 }
