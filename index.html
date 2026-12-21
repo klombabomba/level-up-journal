@@ -115,14 +115,24 @@
             <div class="alt-meter" id="altMeter" hidden><span class="alt-m"><b id="altM">0</b> m</span><span class="alt-zone" id="altZone"></span></div>
           </div>
           <div class="diary">
-            <p class="status" id="status"></p>
-            <label for="entry" class="page-date sr-only" id="entryDate"></label>
-            <textarea id="entry" rows="4" placeholder="Dear diary… today I went for a run for 30 min and studied for 3 hours. Studying was hard but I feel proud."></textarea>
-            <div class="preview" id="preview"></div>
-            <div class="actions">
-              <button class="btn primary" id="submitEntry">Write entry</button>
-              <span class="hint kbd-hint">or tap <kbd>Right Shift</kbd></span>
-              <div class="qwen-badge" id="qwenBadge">Checking…</div>
+            <!-- The diary is an open notebook (js/notebook.js draws the book and the hands). -->
+            <div class="nb" id="notebook">
+              <canvas class="nb-back" id="nbBack" aria-hidden="true"></canvas>
+              <div class="nb-page nb-left">
+                <span class="nb-date" id="nbDate" aria-hidden="true"></span>
+                <label for="entry" class="page-date sr-only" id="entryDate"></label>
+                <textarea id="entry" spellcheck="false" placeholder="Dear diary… today I went for a run for 30 min and studied for 3 hours. Studying was hard but I feel proud."></textarea>
+              </div>
+              <div class="nb-page nb-right">
+                <div class="actions">
+                  <button class="btn primary" id="submitEntry">Write entry</button>
+                  <span class="hint kbd-hint">or tap <kbd>Right Shift</kbd></span>
+                </div>
+                <p class="status" id="status"></p>
+                <div class="preview" id="preview"></div>
+                <div class="qwen-badge" id="qwenBadge">Checking…</div>
+              </div>
+              <canvas class="nb-front" id="nbFront" aria-hidden="true"></canvas>
             </div>
             <div class="result" id="result" hidden></div>
           </div>
@@ -327,6 +337,7 @@
   <script src="js/native.js"></script>
   <script src="js/safety.js"></script>
   <script src="js/cloud.js"></script>
+  <script src="js/notebook.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -77,8 +77,8 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 // Only these files/folders are ever served.
-const PUBLIC_FILES = /^(index\.html|privacy\.html|manifest\.webmanifest|sw\.js|(css|js|icons|scenes)\/[\w.-]+)$/;
-const APP_DIRS = ['css', 'js', 'icons', 'scenes'];
+const PUBLIC_FILES = /^(index\.html|privacy\.html|manifest\.webmanifest|sw\.js|(css|js|icons|scenes|ui)\/[\w.-]+)$/;
+const APP_DIRS = ['css', 'js', 'icons', 'scenes', 'ui'];
 
 // The offline app cache (sw.js) gets the list of app files plus a hash of their
 // contents, so every change to the app ships as a new, complete offline copy.
