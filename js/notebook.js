@@ -61,12 +61,12 @@
   const ART = {                                       // numbers printed by scripts/notebook-art.py
     turn: { w: 141, h: 101, n: 6, at: [0, 23] },
     pen: { w: 47, h: 59, tip: [0, 0], arm: [25, 22, 0.458] },   // arm: [x, width, sideways step per row] of its bottom row
-    hand: { w: 32, h: 80, arm: [1, 20, -0.042], cut: 14, thumbX: 0 },   // cut: first row below the knuckles; thumbX: where the thumb starts
+    hand: { w: 39, h: 95, arm: [2, 23, -0.042], cut: 16, thumbX: 0 },   // cut: first row below the knuckles; thumbX: where the thumb starts
     twirl: { w: 51, h: 59, n: 6, at: [2, 0] },
   };
   const ABOVE = 23, BELOW = 120, RIGHT = 9, LEFT = 14;   // front canvas reaches above (page turn), below and to the sides (arms) of the book
   const PEN_REST = [109, 52];                         // pen tip resting on the right page, bottom right
-  const HAND_AT = [8, BOOK.h - ART.hand.cut];          // Klomba's hand, pulled up onto the book: thumb on the page, palm out from under its bottom-left
+  const HAND_AT = [6, BOOK.h - ART.hand.cut];          // Klomba's hand, pulled up onto the book: thumb on the page, palm out from under its bottom-left
   const INK = '#1e3a8a';
   const REST_MS = 3000, TURN_MS = 420;
 

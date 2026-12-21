@@ -117,7 +117,7 @@ mp, hp = mask.load(), bk.load()
 for y in range(bk.height):
     for x in range(bk.width):
         if sum(mp[x, y]) < 40: hp[x, y] = (0, 0, 0, 0)          # his black = empty
-bk = snap_skin(shrink(bk))
+bk = snap_skin(shrink(bk, 0.9))          # a little bigger than the pen hand (0.75)
 bk = bk.crop(bk.getbbox())
 hp = bk.load()
 # The cut: the first row where the palm (its left edge) starts; above it there is only the thumb.
