@@ -89,11 +89,46 @@ LU.Sfx = (function () {
       tone({ type: 'square', f0: 120 + i * 18, f1: 70, dur: 0.06, vol: 0.08, delay: d });
     }),
     chestOpen: big => {
+      tone({ type: 'square', f0: 1700, f1: 900, dur: 0.03, vol: 0.12 });                       // the latch clicks
+      tone({ type: 'sawtooth', f0: 140, f1: 260, dur: 0.22, vol: 0.07, delay: 0.03, slide: 'lin' });   // the lid creaks up
+      tone({ type: 'sawtooth', f0: 150, f1: 300, dur: 0.18, vol: 0.05, delay: 0.12, slide: 'lin' });
+      noise({ dur: 0.08, vol: 0.14, f0: 400, f1: 150, type: 'lowpass', delay: 0.24 });           // and knocks open
       noise({ dur: 0.18, vol: 0.22, f0: 300, f1: 4000, q: 1.5 });
       tone({ type: 'triangle', f0: 200, f1: 900, dur: 0.16, vol: 0.2 });
       arp([523, 659, 784, 1047, 1319], 0.06, { vol: 0.16 });
       if (big) arp([1047, 1319, 1568, 2093], 0.08, { type: 'triangle', vol: 0.14 });
       for (let i = 0; i < 8; i++) tone({ type: 'sine', f0: 2400 + Math.random() * 2200, dur: 0.07, vol: 0.05, delay: 0.25 + i * 0.05 });
+    },
+
+    // A piece's rarity, 0 Common .. 4 Unsellable: the prize reveal grows with it.
+    reveal: rank => {
+      rank = Math.max(0, Math.min(4, rank | 0));
+      if (rank === 0) { tone({ type: 'triangle', f0: 880, dur: 0.1, vol: 0.18 }); tone({ type: 'triangle', f0: 1175, dur: 0.18, vol: 0.16, delay: 0.09 }); return; }
+      if (rank === 1) { arp([784, 988, 1319], 0.07, { type: 'triangle', vol: 0.18 }); tone({ type: 'sine', f0: 2637, dur: 0.25, vol: 0.06, delay: 0.22 }); return; }
+      if (rank === 2) {                                             // Epic: a shimmering run up
+        arp([659, 831, 988, 1319, 1661], 0.06, { vol: 0.15 });
+        noise({ dur: 0.5, vol: 0.06, f0: 4000, f1: 9000, type: 'highpass', delay: 0.15 });
+        for (let i = 0; i < 6; i++) tone({ type: 'sine', f0: 2000 + i * 300, dur: 0.08, vol: 0.05, delay: 0.3 + i * 0.05 });
+        return;
+      }
+      if (rank === 3) {                                             // Legendary: a little fanfare and bells
+        arp([523, 659, 784, 1047], 0.08, { vol: 0.17 });
+        arp([784, 1047, 1319, 1568, 2093], 0.09, { type: 'triangle', vol: 0.15, delay: 0.35 });
+        arp([262, 392, 523], 0.2, { type: 'triangle', vol: 0.18 });
+        for (let i = 0; i < 10; i++) tone({ type: 'sine', f0: 2200 + Math.random() * 2500, dur: 0.09, vol: 0.05, delay: 0.5 + i * 0.06 });
+        return;
+      }
+      // Unsellable: something strange and rare: a low swell, a minor run and a glassy ring.
+      tone({ type: 'sawtooth', f0: 55, f1: 110, dur: 0.6, vol: 0.12, slide: 'lin' });
+      arp([440, 523, 622, 880, 1047, 1245], 0.09, { type: 'square', vol: 0.12, delay: 0.2 });
+      for (let i = 0; i < 4; i++) tone({ type: 'sine', f0: 1760 * (1 + i * 0.5), f1: 1760 * (1 + i * 0.5) * 0.98, dur: 0.6, vol: 0.05, delay: 0.75 + i * 0.04 });
+    },
+    // Trying a piece on in the shop or wardrobe: a short blip that rises with its rarity.
+    tierTap: rank => {
+      rank = Math.max(0, Math.min(4, rank | 0));
+      tone({ type: 'triangle', f0: 700 + rank * 160, f1: 1000 + rank * 260, dur: 0.06, vol: 0.14 });
+      if (rank >= 2) tone({ type: 'sine', f0: 1800 + rank * 300, dur: 0.08, vol: 0.06, delay: 0.05 });
+      if (rank >= 3) tone({ type: 'sine', f0: 2600 + rank * 300, dur: 0.1, vol: 0.05, delay: 0.1 });
     },
 
     // Ragdoll

@@ -862,9 +862,58 @@ LU.Sprite = (function () {
    * him (48x52 logical pixels); otherwise just him on a clear background (24x40).
    * stand: a colour (an item's rarity) for the block he stands on: flat, lighter top edge,
    * darker shade under it. Without it the closet keeps its cyan rug and the plain one has none. */
+  /* The stand: SpriteCook's display pedestal (art/ui/stand-a-raw.png) redrawn by hand at game size,
+   * in 4 shades (1 outline, 2 shade, 3 base, 4 light) so it takes any rarity colour. */
+  const STAND = {
+    28: ['....11111111111111111111....',
+         '..114444444444444444444411..',
+         '.14444444444444444444444441.',
+         '.14444444444444444444444441.',
+         '.13444444444444444444444431.',
+         '.13334444444444444444443331.',
+         '.12333333333333333333333321.',
+         '.12422222222222222222222421.',
+         '.12333333333333333333333321.',
+         '1123333333333333333333333211',
+         '1222222222222222222222222221',
+         '.11111111111111111111111111.'],
+    22: ['...1111111111111111...',
+         '.11444444444444444411.',
+         '1444444444444444444441',
+         '1344444444444444444431',
+         '1233344444444444433321',
+         '1242222222222222222421',
+         '1233333333333333333321',
+         '1222222222222222222221',
+         '.11111111111111111111.'],
+  };
+  const STAND_RANK = ['#9e9e9e', '#42a5f5', '#ab47bc', '#ffb300', '#e53935'];   // chest tier colours, rarest last
   function drawStand(c, x, y, w, col) {
-    const r = ramp(col);
-    R(c, x, y, w, 4, r.b); R(c, x, y, w, 1, r.l); R(c, x + 2, y + 4, w - 4, 1, r.d);
+    const r = ramp(col), shade = { 1: r.o, 2: r.d, 3: r.b, 4: r.l };
+    STAND[w].forEach((row, j) => { for (let i = 0; i < row.length; i++) if (shade[row[i]]) R(c, x + i, y + j, 1, 1, shade[row[i]]); });
+  }
+  /* The stand's effect: a soft glow rising off its top and sparkles floating up, more of them
+   * and faster the rarer the piece. Behind Buddy (glow) or in front (sparkles), by `front`. */
+  function standGlow(c, x, y, w, col, t, front) {
+    const r = ramp(col), rank = Math.max(0, STAND_RANK.indexOf(col));
+    if (!front) {
+      const pulse = 0.5 + 0.5 * Math.sin(t / 420);
+      const tall = 10 + rank * 4;
+      for (let j = 1; j <= tall; j++) {                          // a column of light as wide as the stand, fading upwards
+        const a = (0.3 + 0.08 * rank) * (1 - j / (tall + 1)) * (0.65 + 0.35 * pulse);
+        R(c, x + 1 + Math.floor(j / 6), y + 1 - j, w - 2 - 2 * Math.floor(j / 6), 1, `rgba(${parseInt(r.l.slice(1, 3), 16)},${parseInt(r.l.slice(3, 5), 16)},${parseInt(r.l.slice(5, 7), 16)},${a.toFixed(2)})`);
+      }
+      return;
+    }
+    const n = 5 + rank * 3, speed = 1700 - rank * 220, high = 18 + rank * 5;
+    for (let i = 0; i < n; i++) {
+      const ph = ((t / speed) + i / n) % 1, sx = x + 2 + ((i * 11 + Math.floor(t / speed + i / n) * 7) % (w - 4));
+      const sy = Math.round(y + 2 - ph * high);
+      const colr = i % 3 === 0 ? r.g : r.l;
+      if (ph > 0.85 && i % 2) continue;                            // twinkle out near the top
+      R(c, sx, sy, 1, 1, colr);
+      if (rank >= 3 && ph > 0.3 && ph < 0.6) { R(c, sx - 1, sy, 3, 1, colr); R(c, sx, sy - 1, 1, 3, colr); }   // Legendary+: little crosses
+    }
   }
   function renderOutfit(canvas, o, opts = {}) {
     const keep = outfit, closet = !!opts.closet, t = opts.t || 0;
@@ -884,12 +933,14 @@ LU.Sprite = (function () {
       for (const [x, col] of [[6, '#ef5350'], [10, '#42a5f5'], [36, '#ffca28'], [40, '#66bb6a']]) R(c, x, 1, 3, 3, col);   // boxes on the shelf
       R(c, 0, 38, lw, 14, '#a0673f');                                       // floor
       for (let x = 0; x < lw; x += 12) R(c, x, 38, 1, 14, '#8a5532');
-      if (opts.stand) drawStand(c, 10, 37, 28, opts.stand);
-      else { R(c, 10, 37, 28, 4, '#4dd0e1'); R(c, 12, 41, 24, 1, '#26a6b8'); }   // round rug under his feet
-    } else if (opts.stand) drawStand(c, 1, 34, 22, opts.stand);
+      if (!opts.stand) { R(c, 10, 37, 28, 4, '#4dd0e1'); R(c, 12, 41, 24, 1, '#26a6b8'); }   // round rug under his feet
+    }
+    const st = opts.stand && (closet ? [10, 34, 28] : [1, 31, 22]);
+    if (st) { drawStand(c, st[0], st[1], st[2], opts.stand); standGlow(c, st[0], st[1], st[2], opts.stand, t, false); }
     setOutfit(o);
     const ox = closet ? 16 : 4, oy = closet ? 12 : 9;
     drawCharacter(c, ox, oy, { face: opts.face || 'smile', blink: closet && blinkAt(t) });
+    if (st) standGlow(c, st[0], st[1], st[2], opts.stand, t, true);
     setOutfit(keep);
     headAt = null;
   }

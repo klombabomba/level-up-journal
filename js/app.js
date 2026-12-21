@@ -831,6 +831,8 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   const diamonds = () => E.balance(state).diamonds;
   // Rarity colour of a piece (the same colours as the chest odds), or null for free pieces and skins.
   const tierColor = id => { const it = ITEM[id]; return it && it.slot !== 'skin' && (it.price > 0 || it.tier) ? CH.TIERS[CH.RANK[CH.tierOf(it)]].color : null; };
+  // 0 Common .. 4 Unsellable, -1 for pieces with no rarity (free ones, skins, None).
+  const tierRank = id => ['#9e9e9e', '#42a5f5', '#ab47bc', '#ffb300', '#e53935'].indexOf(tierColor(id));
   function drawStage(t) { LU.Sprite.renderOutfit($('#wardStage'), tryOn, { closet: true, t, stand: tierColor(standId) }); }
   function renderWardrobe() {
     $('#wardCoins').textContent = coins();
@@ -943,8 +945,9 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
       // Owned: wear it at once. Tapping what he already wears takes it off (not the skin).
       const next = id === cur && OPTIONAL.includes(wardSlot) ? '' : id;
       wear(wardSlot, next); tryOn[wardSlot] = next || undefined; wardPick = null; standId = next;
-      LU.Sfx.play(next ? 'chip' : 'toggleOff');
+      if (!next || tierRank(next) < 0) LU.Sfx.play(next ? 'chip' : 'toggleOff');   // rarer pieces get their own blip below
     } else { tryOn[wardSlot] = id; wardPick = id; standId = id; }
+    if (tierRank(standId) >= 0) LU.Sfx.play('tierTap', tierRank(standId));
     renderWardrobe();
   });
   /* Chests (shop only): bought with coins, each gives one clothes piece. The odds are on the card.
@@ -1079,12 +1082,14 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     $('#prizeName').textContent = it.name;
     // A chest prize shows Buddy in that piece only (his skin, no other clothes), so it is easy to see.
     const base = chest ? { skin: wardrobe().wear.skin || 'peach' } : wardrobe().wear;
-    LU.Sprite.renderOutfit($('#prizeStage'), Object.assign({}, base, { [it.slot]: id }), { stand: tierColor(id) });
+    const look = Object.assign({}, base, { [it.slot]: id }), stand = tierColor(id);
+    const drawPrize = () => LU.Sprite.renderOutfit($('#prizeStage'), look, { stand, t: performance.now() });
+    drawPrize();
     let f = 0; const spark = $('#prizeSpark');
-    clearInterval(sparkTimer); sparkTimer = setInterval(() => { spark.src = ICON['sparkle' + (f++ % 3 + 1)]; }, 180);
+    clearInterval(sparkTimer); sparkTimer = setInterval(() => { spark.src = ICON['sparkle' + (f++ % 3 + 1)]; drawPrize(); }, 120);   // the stand glows
     spark.src = ICON.sparkle1;
     prize.hidden = false;
-    LU.Sfx.play('coin'); buzz(30);
+    LU.Sfx.play('reveal', tierRank(id)); buzz(30);
     $('#prizeWear').focus();
   }
   function closePrize(wearIt) {
