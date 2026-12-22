@@ -953,7 +953,11 @@ LU.Sprite = (function () {
     c.imageSmoothingEnabled = false;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
     c.setTransform(k, 0, 0, k, Math.floor((canvas.width - lw * k) / 2), Math.floor((canvas.height - lh * k) / 2));
-    if (closet) {
+    // bg: a SpriteCook room picture (ui/shop-bg.png, ui/wardrobe-bg.png) behind him instead of the
+    // drawn closet. Its rug sits 2 pixels lower, so he and the stand move down 2 to stand on it.
+    const bg = closet && opts.bg && opts.bg.complete && opts.bg.naturalWidth ? opts.bg : null, dy = bg ? 2 : 0;
+    if (bg) c.drawImage(bg, 0, 0, lw, lh);
+    else if (closet) {
       R(c, 0, 0, lw, 38, '#7a4a2e');                                        // back wall
       for (let x = 0; x < lw; x += 8) R(c, x, 0, 1, 38, '#6a3e25');
       R(c, 2, 4, 44, 2, '#5a3420');                                         // shelf + rail
@@ -966,10 +970,10 @@ LU.Sprite = (function () {
       for (let x = 0; x < lw; x += 12) R(c, x, 38, 1, 14, '#8a5532');
       if (!opts.stand) { R(c, 10, 37, 28, 4, '#4dd0e1'); R(c, 12, 41, 24, 1, '#26a6b8'); }   // round rug under his feet
     }
-    const st = opts.stand && (closet ? [10, 34, 28] : [1, 31, 22]);
+    const st = opts.stand && (closet ? [10, 34 + dy, 28] : [1, 31, 22]);
     if (st) { drawStand(c, st[0], st[1], st[2], opts.stand); standGlow(c, st[0], st[1], st[2], opts.stand, t, false); }
     setOutfit(o);
-    const ox = closet ? 16 : 4, oy = closet ? 12 : 9;
+    const ox = closet ? 16 : 4, oy = closet ? 12 + dy : 9;
     drawCharacter(c, ox, oy, { face: opts.face || 'smile', blink: closet && blinkAt(t) });
     if (st) standGlow(c, st[0], st[1], st[2], opts.stand, t, true);
     setOutfit(keep);
@@ -1755,17 +1759,17 @@ LU.Sprite = (function () {
         rect(ctx, 20, 34, 6, 12, '#1b5e20'); rect(ctx, 54, 34, 6, 12, '#1b5e20');
       }
       const oy = STAND_Y + 3, flip = (t % 3600) > 3300;
-      const info = drawCharacter(ctx, STAND_X, oy, {
+      drawCharacter(ctx, STAND_X, oy, {
         face, blink: blinkAt(t), headDy: wave(t, 3600, 1),
         legL: { grid: 'legSquat', dy: -1, dx: -1 }, legR: { grid: 'legSquat', dy: -1 },
-        armL: { dy: 0 }, armR: { dy: 0 },
+        // Elbows bent: both forearms hold the book's sides; the right hand lifts to turn the page.
+        armL: { rot: 0, fore: 270, fdy: 2 }, armR: { rot: 0, fore: 90, fdy: flip ? 0.5 : 2 },
         mid: (c, i) => {
           rect(c, i.tx, i.ty + 2 + (flip ? 1 : 0), 12, 7, '#1565c0'); rect(c, i.tx + 1, i.ty + 3 + (flip ? 1 : 0), 10, 5, '#1976d2');
           rect(c, i.tx + 3, i.ty + 4 + (flip ? 1 : 0), 6, 1, '#ffd54f');
           if (flip) rect(c, i.tx + 2, i.ty + 1, 8, 1, '#ffffff');
         },
       });
-      rect(ctx, info.tx - 1, info.ty + 6, 2, 2, PAL.S); rect(ctx, info.tx + 11, info.ty + 6, 2, 2, PAL.S); // thumbs
       rect(ctx, 64, 20, 2, 26, '#5d4037'); rect(ctx, 61, 15, 8, 5, '#ffcc80');           // floor lamp
     } },
 
@@ -1886,7 +1890,13 @@ LU.Sprite = (function () {
       const up = every(t, 500) === 0, k = arc((t % 500) / 500);
       const oy = STAND_Y + (up ? 0 : snap(1 + k)), tx = STAND_X + 2, ty = oy + 14, lift = snap(k * 1.5);
       rect(ctx, 18, FLOOR, 44, 1, '#4db6ac');
-      if (up) {
+      if (t % 6000 > 5000) {      // dumbbells down, a proud double-biceps flex
+        const pump = every(t, 250) * 0.5;
+        drawCharacter(ctx, STAND_X, STAND_Y, { face: 'smile', blink: blinkAt(t), headDy: pump,
+          armL: { x: STAND_X + 2 - 8, y: STAND_Y + 14 - 0.5 + pump, rot: 90, fore: 180 },
+          armR: { x: STAND_X + 2 + 12, y: STAND_Y + 14 - 0.5 + pump, rot: 270, fore: 180 } });
+        dumbbell(ctx, STAND_X - 6, FLOOR - 3); dumbbell(ctx, STAND_X + 18, FLOOR - 3);
+      } else if (up) {
         drawCharacter(ctx, STAND_X, oy, { face, armL: { x: tx - 8, y: ty + 1 - lift, rot: 90 }, armR: { x: tx + 12, y: ty + 1 - lift, rot: 270 } });
         dumbbell(ctx, tx - 10, ty - lift, true); dumbbell(ctx, tx + 19, ty - lift, true);
         if (every(t, 250)) rect(ctx, STAND_X + 17, oy + 1, 1, 2, PAL.T);
@@ -1926,8 +1936,8 @@ LU.Sprite = (function () {
       const strum = every(t, 180), tx = STAND_X + 2, ty = STAND_Y + 14;
       drawCharacter(ctx, STAND_X, STAND_Y, {
         face, blink: blinkAt(t), headDy: wave(t, 720, 1),              // nods along to the beat
-        armL: { x: tx - 8, y: ty, rot: 90 },
-        armR: { x: tx + 8, y: ty + 2 + strum },
+        armL: { x: tx - 8, y: ty, rot: 90 },                          // reaches along the neck
+        armR: { rot: 0, fore: 90, fdy: strum * 0.5 },                 // forearm across the body, strumming
         mid: (c, i) => {
           line(c, i.tx + 4, i.ty + 4, i.tx - 10, i.ty - 2, '#6d4c41'); line(c, i.tx + 4, i.ty + 5, i.tx - 10, i.ty - 1, '#8d6e63');
           rect(c, i.tx - 13, i.ty - 4, 4, 3, '#4e342e');
@@ -1996,9 +2006,10 @@ LU.Sprite = (function () {
     const droop = 2 + wave(t, 3200, 1), oy = STAND_Y + 4;                  // head slowly nods off and back
     const { tx, ty } = drawCharacter(ctx, STAND_X, oy, {
       face, headDy: droop, legL: { grid: 'legSquat', dy: -2, dx: -1 }, legR: { grid: 'legSquat', dy: -2 }, armL: { dy: 1 },
+      armR: { rot: 0, fore: 90, fdy: 1 },
     });
-    rect(ctx, tx + 12, ty + 7, 3, 4, '#263238');
-    rect(ctx, tx + 13, ty + 8, 1, 2, every(t, 400) ? '#80deea' : '#4dd0e1');
+    rect(ctx, tx + 8, ty + 2, 3, 4, '#263238');                         // phone, held at the chest
+    rect(ctx, tx + 9, ty + 3, 1, 2, every(t, 400) ? '#80deea' : '#4dd0e1');
     if (tv) {
       // The TV's light flickers over him as a soft glow, not a hard-edged box.
       const tvc = ['100,181,246', '239,83,80', '255,241,118', '129,199,132'][every(t, 700, 4)];
