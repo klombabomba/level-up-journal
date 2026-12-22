@@ -1,0 +1,28 @@
+/* S1 "Rail": the shop is a boutique rail; every item is a hang tag on a string, gently tilted. */
+.grid{display:block;padding:6px 10px 20px}
+.row{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding-top:34px;margin-bottom:10px}
+.rail{position:absolute;top:8px;left:-4px;right:-4px;height:10px;background:linear-gradient(#c98a4b 0 3px,#8b5524 3px 8px,#5c3816 8px)}
+.rail::before,.rail::after{content:'';position:absolute;top:-6px;width:8px;height:22px;background:#5c3816}
+.rail::before{left:0}.rail::after{right:0}
+.hang{position:relative;display:flex;flex-direction:column;align-items:center;transform:rotate(var(--r));transform-origin:50% -22px}
+.str{position:absolute;top:-26px;left:50%;width:2px;height:30px;background:#8b5524}
+.ht{width:100%;padding:20px 3px 0;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;font-size:16px;line-height:1}
+.ht img{width:60px;height:100px}
+.ht b{font-weight:400}
+.pz{display:flex;align-items:center;gap:3px;font-family:var(--pixel);font-size:7px}.pz img{width:11px;height:11px}
+.tier{align-self:stretch;margin-top:6px;padding:3px 0 9px;background:var(--t);color:#fff;font-family:var(--pixel);font-size:6px;letter-spacing:1px;text-shadow:1px 1px 0 rgba(0,0,0,.35)}
+.hang.sel .ht::before{box-shadow:inset 0 0 0 4px #d9761c}
+.hang.sel::after{content:'TRYING ON';position:absolute;top:-4px;right:-6px;z-index:3;font-family:var(--pixel);font-size:6px;color:#fff;background:#d9761c;padding:3px 4px;box-shadow:2px 2px 0 var(--onyx)}
+.none{width:60px;height:100px;display:grid;place-items:center;font-size:40px;color:var(--muted)}
+.hint{text-align:center;color:var(--muted);font-size:19px;margin-top:8px}
+.chests .crow{position:relative;display:grid;grid-template-columns:110px 1fr;align-items:end;gap:10px;padding:14px 4px 0;margin-bottom:22px}
+.shelf{position:absolute;left:-10px;right:-10px;bottom:-8px;height:12px;background:linear-gradient(#c98a4b 0 3px,#8b5524 3px 9px,#5c3816 9px)}
+.cimg{width:104px;height:122px;align-self:end}
+.str2{position:absolute;left:104px;top:40px;width:24px;height:2px;background:#8b5524}
+.ct{padding:16px 12px 12px 30px;transform:rotate(var(--r));transform-origin:0 30px}
+.ct .hole{left:10px;top:34px;margin:0}
+.ct h3{font-family:var(--pixel);font-weight:400;font-size:9px}
+.ct .pz{font-size:9px;margin:6px 0}.ct .pz img{width:14px;height:14px}
+.ct ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:0 8px;font-size:15px;margin-bottom:8px}
+.ct li::before{content:'';display:inline-block;width:8px;height:8px;margin-right:3px;background:var(--t)}
+.need{min-height:38px;font-size:7px}

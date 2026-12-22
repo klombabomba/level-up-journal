@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="tag.css">
+<style>
+
+.page{position:absolute;top:130px;left:12px;right:12px;bottom:110px;overflow:hidden}
+.title{display:flex;justify-content:space-between;align-items:baseline;color:var(--ink);margin:4px 4px 12px}
+.title h2{font-family:var(--pixel);font-weight:400;font-size:14px;letter-spacing:2px}
+.title span{color:var(--muted);font-size:19px}
+.strip{padding:16px 16px 14px}
+.strip .care{display:flex;justify-content:space-between}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:10px}
+.d{aspect-ratio:1;display:grid;place-items:center;font-size:16px;box-shadow:inset 0 0 0 2px var(--onyx);position:relative}
+.d.done{background:var(--green);color:#fff}
+.d.miss::before,.d.miss::after{content:'';position:absolute;left:4px;right:4px;top:50%;height:3px;background:var(--red);transform:rotate(45deg)}
+.d.miss::after{transform:rotate(-45deg)}
+.d.today{background:var(--onyx);color:var(--label)}
+.d.before{opacity:.35}
+.legend{display:flex;gap:14px;margin-top:10px;font-size:16px;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:-1px;box-shadow:inset 0 0 0 2px var(--onyx)}
+h3{font-family:var(--pixel);font-weight:400;font-size:10px;letter-spacing:2px;color:var(--ink);margin:20px 4px 10px}
+.entry{display:grid;grid-template-columns:62px 1fr;margin-bottom:12px;background:var(--label);box-shadow:3px 3px 0 var(--onyx)}
+.entry .dt{background:var(--onyx);color:var(--label);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--pixel);font-size:8px;gap:6px;border:3px solid var(--label)}
+.entry .dt b{font-size:16px;font-weight:400;color:#ffd08a}
+.entry .tx{padding:10px 12px}
+.entry .xp{float:right;font-family:var(--pixel);font-size:9px;color:#2e7d32}
+.entry p{font-size:19px;margin-top:4px}
+.entry .re{color:#2f5f74;font-style:italic}
+</style></head><body>
+<script src="icons.js"></script>
+<div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<header class="neck woven-dark"><img class="head" src="a/icon-192.png"><div class="who"><div class="lv">LV <b>02</b><span>40 / 150 XP</span></div><div class="seam"><i style="width:27%"></i></div></div><button class="ibtn"><svg><use href="#i-gear"/></svg></button><button class="ibtn"><img src="a/inventory.png"></button></header>
+<div class="page">
+ <div class="title"><h2>JOURNEY</h2><span>Tue, Dec 22</span></div>
+ <div class="tag strip woven stitch">
+  <div class="care"><span>LAST 14 DAYS</span><span>STREAK 3 DAYS</span></div>
+  <div class="days">
+   <div class="d before">W</div><div class="d before">T</div><div class="d before">F</div><div class="d before">S</div><div class="d done">S</div><div class="d done">M</div><div class="d miss">T</div>
+   <div class="d done">W</div><div class="d done">T</div><div class="d miss">F</div><div class="d done">S</div><div class="d done">S</div><div class="d done">M</div><div class="d today">T</div>
+  </div>
+  <div class="legend"><span><i style="background:var(--green)"></i>wrote</span><span><i style="background:var(--onyx)"></i>today</span><span style="color:var(--red)">✕ missed</span></div>
+ </div>
+ <h3>DIARY</h3>
+ <div class="entry"><div class="dt">DEC<b>21</b></div><div class="tx"><span class="care">Mon</span><span class="xp">+38 XP</span><p>Ran 30 min and studied 3 hours. Hard but proud.</p><p class="re">Buddy: That's a solid day. Rest well!</p></div></div>
+ <div class="entry"><div class="dt">DEC<b>20</b></div><div class="tx"><span class="care">Sun</span><span class="xp">+22 XP</span><p>Cooked for the family, read 20 pages.</p></div></div>
+</div>
+<nav class="nav woven-dark"><a><svg><use href="#i-home"/></svg><small>HOME</small></a><a class="on"><svg><use href="#i-map"/></svg><small>JOURNEY</small></a><a><svg><use href="#i-shop"/></svg><small>SHOP</small></a></nav>
+</body></html>

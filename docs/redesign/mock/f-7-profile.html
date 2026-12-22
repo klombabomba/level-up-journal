@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="tag.css"><style>
+
+.top{position:absolute;top:54px;left:12px;right:12px;padding:16px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+.size{width:84px;height:84px;background:var(--onyx);color:var(--label);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--pixel);font-size:8px;gap:8px}
+.size b{font-weight:400;font-size:26px;color:var(--gold)}
+.top h2{font-family:var(--pixel);font-weight:400;font-size:14px;display:flex;align-items:center;gap:10px}
+.top h2 img{width:36px;height:36px;background:var(--onyx)}
+.top .care{margin-top:8px}
+.top .seam{background:repeating-linear-gradient(90deg,#b9ad9a 0 6px,transparent 6px 10px)}
+.x{position:absolute;top:66px;right:24px;width:44px;height:44px;display:grid;place-items:center;background:var(--onyx);color:var(--label);z-index:2}
+.x svg{width:20px;height:20px;fill:currentColor}
+h3{position:absolute;top:212px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;color:var(--ink);font-family:var(--pixel);font-weight:400;font-size:10px;letter-spacing:2px}
+h3 a{font-family:var(--body);font-size:19px;letter-spacing:0;color:#d9761c;text-decoration:underline;padding:12px 0}
+.list{position:absolute;top:260px;left:12px;right:12px;display:flex;flex-direction:column;gap:10px}
+.sk{display:grid;grid-template-columns:80px 1fr auto;gap:4px 12px;align-items:center;padding:10px 14px 10px 10px;background:var(--label);border-left:8px solid var(--c);box-shadow:3px 3px 0 var(--onyx)}
+.sk .pic{grid-row:span 3;width:80px;height:56px;background:url(a/room.png) center 62%/200% auto;box-shadow:inset 0 0 0 2px var(--onyx)}
+.sk b{font-weight:400;font-size:21px}.sk .lvl{font-family:var(--pixel);font-size:8px}
+.sk .seam{grid-column:2/4;margin:0;background:repeating-linear-gradient(90deg,#b9ad9a 0 6px,transparent 6px 10px)}.sk .seam i{background:var(--c)}
+.sk small{grid-column:2/4;text-align:right;font-size:16px;color:var(--muted)}
+</style><link rel="stylesheet" href="oldhud.css"><style>
+.ptop{position:absolute;top:0;left:0;right:0;padding:58px 14px 12px;display:flex;align-items:center;gap:8px;background:#7a4a2e;border-bottom:4px solid #8b5524;color:#fff}
+.pav{width:48px;height:48px;background:#fffaf0;border:3px solid #8b5524;box-shadow:3px 3px 0 #8b5524;margin-right:6px}
+.pinfo{flex:1;min-width:0}.pinfo h2{font-family:var(--pixel);font-weight:400;font-size:14px;line-height:1.5}
+.plv{font-family:var(--pixel);font-size:10px;margin-top:4px;white-space:nowrap}.plv .pm{color:#f3dcc0}
+.pinfo .obar{height:12px;margin-top:6px}
+.px{width:52px;height:52px;display:grid;place-items:center;background:#8b5524;border:3px solid #5c3816;box-shadow:0 4px 0 #5c3816}.px svg{width:24px;height:24px;fill:#fff}
+h3{top:160px!important}.list{top:208px!important}
+</style></head><body><script src="icons.js"></script><div class="sb lt"><span>9:41</span><span>●●● ▮</span></div>
+<div class="ptop"><img class="pav" src="a/icon-192.png"><div class="pinfo"><h2>Buddy</h2><div class="plv"><span>LEVEL</span> 2 <span class="pm">40 / 150 XP</span></div><div class="obar"><i style="width:27%"></i></div></div><div class="px"><svg><use href="#i-x"/></svg></div></div>
+<h3>SKILLS <a>edit skills</a></h3>
+<div class="list">
+<div class="sk woven" style="--c:#d91424"><div class="pic"></div><b>Running</b><span class="lvl">LV 3</span><div class="seam"><i style="width:60%"></i></div><small>120 / 200 XP</small></div>
+<div class="sk woven" style="--c:#6ba4b8"><div class="pic"></div><b>Studying</b><span class="lvl">LV 2</span><div class="seam"><i style="width:35%"></i></div><small>52 / 150 XP</small></div>
+<div class="sk woven" style="--c:#e2a528"><div class="pic"></div><b>Cooking</b><span class="lvl">LV 1</span><div class="seam"><i style="width:15%"></i></div><small>15 / 100 XP</small></div>
+<div class="sk woven" style="--c:#e07a2b"><div class="pic"></div><b>Reading</b><span class="lvl">LV 1</span><div class="seam"><i style="width:8%"></i></div><small>8 / 100 XP</small></div>
+</div></body></html>

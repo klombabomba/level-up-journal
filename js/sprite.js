@@ -954,8 +954,8 @@ LU.Sprite = (function () {
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
     c.setTransform(k, 0, 0, k, Math.floor((canvas.width - lw * k) / 2), Math.floor((canvas.height - lh * k) / 2));
     // bg: a SpriteCook room picture (ui/shop-bg.png, ui/wardrobe-bg.png) behind him instead of the
-    // drawn closet. Its rug sits 2 pixels lower, so he and the stand move down 2 to stand on it.
-    const bg = closet && opts.bg && opts.bg.complete && opts.bg.naturalWidth ? opts.bg : null, dy = bg ? 2 : 0;
+    // drawn closet. Its rug's centre is 3 pixels lower, so he and the stand move down 3 to stand in it.
+    const bg = closet && opts.bg && opts.bg.complete && opts.bg.naturalWidth ? opts.bg : null, dy = bg ? 3 : 0;
     if (bg) c.drawImage(bg, 0, 0, lw, lh);
     else if (closet) {
       R(c, 0, 0, lw, 38, '#7a4a2e');                                        // back wall

@@ -191,6 +191,8 @@
     $('#skillsCount').textContent = `${i} / ${n}${i < n ? ' ▼ scroll' : ' ▲'}`;
   }
 
+  // Diary date tag: month over the day number, like a size label sewn on the left of each entry.
+  const dateTag = d => `<span class="h-tag">${LU.Days.label(d, { weekday: undefined, day: undefined })}<b>${LU.Days.label(d, { weekday: undefined, month: undefined })}</b></span>`;
   function renderHistory() {
     const items = [
       ...state.entries.map(e => ({ kind: 'entry', day: e.day, ts: e.ts, e })),
@@ -199,7 +201,7 @@
 
     $('#history').innerHTML = items.map(it => {
       if (it.kind === 'miss') {
-        return `<li class="miss"><div class="h-date">${LU.Days.label(it.day)}</div>
+        return `<li class="miss">${dateTag(it.day)}<div class="h-date">${LU.Days.label(it.day, { month: undefined, day: undefined })}</div>
           <div>Missed day — no entry. <b>−${it.m.xp} XP</b>${it.m.topicLoss ? `, skills −${it.m.topicLoss}` : ''} (${it.m.streak} in a row)</div></li>`;
       }
       const e = it.e;
@@ -207,7 +209,7 @@
         const t = G.topicById(state, a.topicId);
         return `<span class="chip">${esc(t ? t.name : a.topicId)} · ${G.fmtMinutes(a.minutes)} · ${signed(a.xp)}</span>`;
       }).join('') + (e.bonus ? `<span class="chip">Daily bonus · ${signed(e.bonus)}</span>` : '');   // so the chips add up to the total
-      return `<li><div class="h-date">${LU.Days.label(e.day)} · ${new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      return `<li>${dateTag(e.day)}<div class="h-date">${LU.Days.label(e.day, { month: undefined, day: undefined })} · ${new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           <span class="h-xp${e.total < 0 ? ' neg' : ''}">${signed(e.total)} XP</span></div>
         <p class="h-text">${esc(e.text)}</p>
         <div class="chips">${chips}</div>
@@ -862,7 +864,16 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   const tierColor = id => { const it = ITEM[id]; return it && it.slot !== 'skin' && (it.price > 0 || it.tier) ? CH.TIERS[CH.RANK[CH.tierOf(it)]].color : null; };
   // 0 Common .. 4 Unsellable, -1 for pieces with no rarity (free ones, skins, None).
   const tierRank = id => ['#9e9e9e', '#42a5f5', '#ab47bc', '#ffb300', '#e53935'].indexOf(tierColor(id));
-  function drawStage(t) { LU.Sprite.renderOutfit($('#wardStage'), tryOn, { closet: true, t, stand: tierColor(standId) }); }
+  // The room behind Buddy: SpriteCook's wooden clothes store in the shop, the wardrobe room otherwise
+  // (art/ui/*-raw.png, ids in spritecook-assets.json). Until a picture loads, the drawn closet shows.
+  // The *-stand.png copies have the cyan rug painted out, for when the rarity stand covers that spot.
+  const wardImg = src => Object.assign(new Image(), { src });
+  const WARD_BG = { shop: wardImg('ui/shop-bg.png'), wardrobe: wardImg('ui/wardrobe-bg.png') };
+  const WARD_BG_STAND = { shop: wardImg('ui/shop-bg-stand.png'), wardrobe: wardImg('ui/wardrobe-bg-stand.png') };
+  function drawStage(t) {
+    const stand = tierColor(standId);
+    LU.Sprite.renderOutfit($('#wardStage'), tryOn, { closet: true, t, stand, bg: (stand ? WARD_BG_STAND : WARD_BG)[wardMode] });
+  }
   function renderWardrobe() {
     $('#wardCoins').textContent = coins();
     $('#wardDiamonds').textContent = diamonds();
@@ -881,18 +892,26 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
       b.setAttribute('aria-selected', String((tryOn[wardSlot] || '') === it.id));
       const w = wardrobe(), isNew = won(it.id) && !(w.seen || []).includes(it.id);
       b.setAttribute('aria-label', `${it.name}${locked(it.id) ? ', win it at a level-up' : won(it.id) ? `, won at level ${w.won[it.id]}` : owns(it.id) ? '' : `, ${it.price} coins or ${E.diamondPrice(it.price)} diamonds`}${isNew ? ', new' : ''}${(wear[wardSlot] || '') === it.id ? ', wearing' : ''}`);
+      // Toy box: each piece is a figure in its own box. The band on top names the rarity (its colour too),
+      // the window shows Buddy wearing it, the price is a round sticker on the box.
+      const tier = b.dataset.tier ? CH.TIERS[CH.RANK[b.dataset.tier]] : null;
+      b.style.setProperty('--t', tier ? tier.color : '#c9a77a');
+      b.insertAdjacentHTML('beforeend', `<span class="toy-lid" aria-hidden="true">${!it.id ? 'Empty' : tier ? tier.name : 'Basic'}</span>`);
+      const win = document.createElement('span'); win.className = 'toy-win';
       if (it.id) {
         const cv = document.createElement('canvas'); cv.width = 96; cv.height = 160;
         LU.Sprite.renderOutfit(cv, Object.assign({}, tryOn, { [wardSlot]: it.id }));
-        b.appendChild(cv);
-      } else b.insertAdjacentHTML('beforeend', '<span class="ward-none" aria-hidden="true">∅</span>');
+        win.appendChild(cv);
+      } else win.insertAdjacentHTML('beforeend', '<span class="ward-none" aria-hidden="true">∅</span>');
+      b.appendChild(win);
+      const worn = (wear[wardSlot] || '') === it.id;
       b.insertAdjacentHTML('beforeend', locked(it.id)
-        ? `<span>${esc(it.name)}</span><span class="ward-lock"><img src="${ICON.lock}" alt="">Win at a level-up</span>`
-        : won(it.id) ? `<span>${esc(it.name)}</span><span class="ward-won">Lv ${w.won[it.id]}</span>`
-        : owns(it.id) ? `<span>${esc(it.name)}</span>`
-        : `<span>${esc(it.name)}</span><span class="ward-price"><span class="coin"></span>${it.price}<span class="diamond"></span><span class="dia-price">${E.diamondPrice(it.price)}</span></span>`);
+        ? `<span class="toy-name">${esc(it.name)}</span><span class="ward-lock"><img src="${ICON.lock}" alt="">Win at a level-up</span>`
+        : won(it.id) ? `<span class="toy-name">${esc(it.name)}</span><span class="ward-won">Lv ${w.won[it.id]}</span>`
+        : owns(it.id) ? `<span class="toy-name">${esc(it.name)}</span>${worn ? '' : '<span class="toy-own" aria-hidden="true">Owned</span>'}`
+        : `<span class="toy-name">${esc(it.name)}</span><span class="ward-price toy-sticker"><span class="coin"></span>${it.price}</span><span class="ward-price toy-dia"><span class="diamond"></span><span class="dia-price">${E.diamondPrice(it.price)}</span></span>`);
       if (isNew) b.insertAdjacentHTML('beforeend', `<img class="ward-new" src="${ICON['new-label']}" alt="">`);
-      if ((wear[wardSlot] || '') === it.id) b.insertAdjacentHTML('beforeend', '<span class="ward-check" aria-hidden="true">✓</span>');
+      if (worn) b.insertAdjacentHTML('beforeend', '<span class="toy-own toy-wearing" aria-hidden="true">Wearing</span>');
       grid.appendChild(b);
     }
     if (shop && !list.length) grid.insertAdjacentHTML('beforeend', '<p class="ward-hint">You have everything here! Look in another tab.</p>');
@@ -991,9 +1010,12 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
       card.className = 'ward-chest'; card.dataset.kind = c.id;
       const odds = CH.TIERS.map((t, i) => c.odds[i] ? `<li style="--t:${t.color}">${t.name} ${c.odds[i]}%</li>` : '').join('');
       const short = c.price - have;
-      card.innerHTML = `<div class="ward-chest-art"><img src="${chestArt(c.id)}" alt=""></div><h3>${esc(c.name)} <span class="ward-price"><span class="coin"></span>${c.price}</span></h3>
+      // A mystery box: the band on top, the chest in the window, the name, price, odds and button beside it.
+      card.innerHTML = `<div class="toy-lid" aria-hidden="true">Mystery box · ${esc(c.name.split(' ')[0])}</div>
+        <div class="ward-chest-art"><img src="${chestArt(c.id)}" alt=""></div>
+        <div class="ward-chest-info"><h3>${esc(c.name)}</h3><span class="ward-price"><span class="coin"></span>${c.price}</span>
         <ul class="ward-odds" aria-label="Odds">${odds}</ul>
-        <button class="ward-action" data-open="${c.id}" ${short > 0 ? 'disabled' : ''}>${short > 0 ? `Need ${short} more <span class="coin"></span>` : 'Open'}</button>`;
+        <button class="ward-action" data-open="${c.id}" ${short > 0 ? 'disabled' : ''}>${short > 0 ? `Need ${short} more <span class="coin"></span>` : 'Open'}</button></div>`;
       grid.appendChild(card);
     }
     grid.insertAdjacentHTML('beforeend', `<p class="ward-hint">Each chest gives one clothes piece. A piece you already have gives back ${CH.REFUND * 100}% of the price. A Legendary or better is sure within ${CH.CHEST.gold.pity} gold or ${CH.CHEST.diamond.pity} diamond chests.</p>`);

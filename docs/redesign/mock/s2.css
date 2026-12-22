@@ -1,0 +1,29 @@
+/* S2 "Toy box": every piece is a collectible figure in its own box, standing on wooden shelves.
+   Rarity is the box's colour band; the price is a sticker on the box. Chests are mystery boxes. */
+.grid{display:block;padding:10px 12px 20px;background:#f3e3c6}
+.shelfrow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 4px}
+.plank{height:14px;margin:0 -12px 16px;background:linear-gradient(#c98a4b 0 3px,#8b5524 3px 10px,#5c3816 10px);box-shadow:0 4px 0 rgba(92,56,22,.25)}
+.box{position:relative;display:flex;flex-direction:column;align-items:center;padding:0 0 8px;background:#e9b77a;box-shadow:inset 0 0 0 3px var(--onyx),inset -8px 0 0 #d19a5c;text-align:center;font-size:17px;line-height:1}
+.lid{align-self:stretch;height:26px;display:grid;place-items:center;background:var(--t);box-shadow:inset 0 0 0 3px var(--onyx);font-family:var(--pixel);font-size:7px;letter-spacing:1px;color:#fff;text-shadow:1px 1px 0 rgba(0,0,0,.4)}
+.win{width:78px;height:116px;margin:8px 0 6px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(255,255,255,.55) 0 18%,transparent 18% 30%,rgba(255,255,255,.35) 30% 36%,transparent 36%),#fffaf0;box-shadow:inset 0 0 0 3px var(--onyx)}
+.win img{width:66px;height:110px}
+.box b{font-weight:400;padding:0 6px;color:var(--ink)}
+.sticker{position:absolute;right:-8px;top:18px;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:2px;transform:rotate(12deg);background:#ff9f43;color:#fff;font-family:var(--pixel);font-size:8px;text-shadow:1px 1px 0 var(--onyx);box-shadow:0 0 0 3px var(--onyx),2px 3px 0 3px rgba(92,56,22,.3);line-height:1.2;text-align:center}
+.sticker img{width:11px;height:11px}
+.dia2{display:flex;align-items:center;gap:3px;margin-top:4px;font-family:var(--pixel);font-size:7px;color:#2f6f86}.dia2 img{width:11px;height:11px}
+.box.sel{box-shadow:inset 0 0 0 3px var(--onyx),inset -8px 0 0 #d19a5c,0 0 0 4px #ff9f43;transform:translateY(-6px)}
+.box.sel::after{content:'TRYING ON';position:absolute;bottom:-12px;left:50%;transform:translateX(-50%);font-family:var(--pixel);font-size:6px;color:#fff;background:#d9761c;padding:3px 5px;box-shadow:2px 2px 0 var(--onyx);white-space:nowrap}
+.own{margin-top:6px;font-family:var(--pixel);font-size:6px;color:#fff;background:var(--onyx);padding:3px 5px}
+.none{font-size:40px;color:var(--muted)}
+.hint{text-align:center;color:var(--muted);font-size:19px}
+.mbox{background:#e9b77a;box-shadow:inset 0 0 0 3px var(--onyx),inset -10px 0 0 #d19a5c;margin:0 4px}
+.mlid{height:28px;display:grid;place-items:center;background:var(--k);box-shadow:inset 0 0 0 3px var(--onyx);font-family:var(--pixel);font-size:8px;letter-spacing:1px;color:var(--ink)}
+.mbody{display:grid;grid-template-columns:100px 1fr;gap:10px;padding:10px 18px 12px 10px;align-items:center}
+.mwin{width:100px;height:104px;display:grid;place-items:center;background:#fffaf0;box-shadow:inset 0 0 0 3px var(--onyx)}
+.mwin img{width:80px;height:94px}
+.minfo h3{font-family:var(--pixel);font-weight:400;font-size:9px}
+.minfo .pz{display:flex;align-items:center;gap:4px;font-family:var(--pixel);font-size:9px;margin:6px 0}.minfo .pz img{width:14px;height:14px}
+.minfo ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:0 8px;font-size:15px;margin-bottom:8px}
+.minfo li::before{content:'';display:inline-block;width:8px;height:8px;margin-right:3px;background:var(--t);box-shadow:inset 0 0 0 1px var(--onyx)}
+.need{min-height:38px;font-size:7px}
+.chests .plank{margin-top:8px}

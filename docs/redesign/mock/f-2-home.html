@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="tag.css">
+<style>
+.room { position: absolute; top: 0; left: 0; width: 393px; height: 788px; }
+.bubble { position: absolute; left: 50%; top: 300px; transform: translateX(-50%); width: 300px; padding: 12px 16px 12px 16px;
+  background: var(--label); font-size: 21px; box-shadow: 4px 4px 0 var(--onyx); outline: 3px solid var(--onyx); }
+.bubble::after { content: ''; position: absolute; left: 50%; bottom: -12px; margin-left: -10px; border: 10px solid transparent; border-top-color: var(--onyx); border-bottom: 0; }
+.bubble .cap { font-size: 7px; color: var(--muted); display: block; margin-bottom: 4px; }
+.book { position: absolute; left: 20px; top: 512px; width: 352px; height: 195px; }
+.book > img.b { width: 352px; height: 195px; }
+.pg { position: absolute; top: 12.5px; height: 145px; overflow: hidden; }
+.pl { left: 22.5px; width: 142px; }
+.pr { left: 195px; width: 135px; display: flex; flex-direction: column; gap: 6px; padding: 2px 4px; }
+.date { font-size: 13px; color: #8c7a63; font-style: italic; padding-left: 12px; height: 15px; }
+.lines { font: italic 20px/21px var(--body); color: #a9a092; padding-left: 12px;
+  background: linear-gradient(90deg, transparent 8px, rgba(217,20,36,.45) 8px 10px, transparent 10px), repeating-linear-gradient(transparent 0 20px, rgba(139,85,36,.15) 20px 21px); height: 126px; }
+.pr .st { font: italic 17px/1.05 var(--body); color: var(--onyx); }
+.write { margin-top: auto; min-height: 34px; font-size: 8px; padding: 0 8px; width: 104px; box-shadow: 0 3px 0 var(--onyx); }
+.ai { align-self: flex-start; display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 10px; font-family: var(--pixel); font-size: 6px; letter-spacing: 1px; background: var(--onyx); color: #fff;
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%); }
+.ai i { width: 6px; height: 6px; background: #5fd07a; }
+.hand { position: absolute; left: 18px; top: 640px; width: 78px; height: 190px; }
+.pen { position: absolute; left: 276px; top: 640px; width: 118px; height: 148px; }
+</style><link rel="stylesheet" href="oldhud.css"></head><body>
+<script src="icons.js"></script>
+<div class="sb lt"><span>9:41</span><span>●●● ▮</span></div>
+<img class="room" src="a/room.png">
+<header class="ohud boxed"><img class="av" src="a/icon-192.png"><div class="lvl"><div class="row"><span class="lab">LEVEL</span><span class="num">1</span><span class="xp">0 / 100 XP</span></div><div class="obar"><i style="width:0%"></i></div></div><div class="ics"><div class="ic"><svg><use href="#i-gear"/></svg></div><div class="ic"><img src="a/inventory.png"></div></div></header>
+<div class="bubble woven"><span class="cap">Buddy says</span>Hey! What did you do today? Write it in the journal.</div>
+<div class="book">
+  <img class="b" src="a/nb-book.png">
+  <div class="pg pl"><div class="date">Tue, Dec 22</div><div class="lines">Dear diary… today I went for a run for 30 min and studied for 3 hours.</div></div>
+  <div class="pg pr"><div class="st">Waiting for today's entry</div><button class="btn write">WRITE ENTRY</button><span class="ai"><i></i>AI ONLINE</span></div>
+</div>
+<img class="hand" src="a/nb-hand-x4.png" style="width:78px;height:190px">
+<img class="pen" src="a/nb-pen-x4.png" style="width:118px;height:148px">
+<nav class="nav woven-dark"><a class="on"><svg><use href="#i-home"/></svg><small>HOME</small></a><a><svg><use href="#i-map"/></svg><small>JOURNEY</small></a><a><svg><use href="#i-shop"/></svg><small>SHOP</small></a></nav>
+</body></html>

@@ -724,3 +724,174 @@ body.gate { padding-bottom: env(safe-area-inset-bottom); }
 }
 .profile .gallery-top > .profile-info { flex: 1; min-width: 0; }
 .profile .profile-level { white-space: nowrap; }
+
+/* =====================================================================
+   REDESIGN "Hang Tag" (docs/redesign): the game's warm colours in streetwear-label shapes.
+   Panels are cream hang tags (cut top corners, punched hole, stitched edge); the shop is a wall
+   of toy boxes. Everything below only changes the look; remove this section to go back.
+   ===================================================================== */
+:root { --fold: #5c3816; --tan: #f3e3c6; --box: #e9b77a; --box-side: #d19a5c; --nile-dark: #2f6f86;
+  --woven: repeating-linear-gradient(0deg, rgba(0, 0, 0, .035) 0 1px, transparent 1px 3px); }
+
+/* ---- hang tag shape (sign-in card, Journey days, settings) ---- */
+.auth-card, .days-tag, .set-panel {
+  position: relative; border: 0; box-shadow: none; background-color: var(--paper); background-image: var(--woven);
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%, 0 14px);
+  outline: 2px dashed rgba(139, 85, 36, .45); outline-offset: -8px;
+}
+.auth-card::before, .days-tag::before, .set-panel::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  box-shadow: inset 0 0 0 3px var(--brown), inset 0 -6px 0 #f1dfc0;
+  background: linear-gradient(135deg, var(--brown) 0 12px, transparent 0) top left / 16px 16px no-repeat,
+              linear-gradient(225deg, var(--brown) 0 12px, transparent 0) top right / 16px 16px no-repeat;
+}
+.tag-hole { position: absolute; z-index: 2; top: 10px; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--brown); box-shadow: 0 0 0 2px #f1dfc0; }
+
+/* ---- sign-in: one big tag hanging on a string ---- */
+#view-auth { position: relative; padding-top: max(64px, calc(env(safe-area-inset-top) + 40px)); }
+#view-auth::before { content: ''; position: absolute; left: 50%; top: 0; width: 3px; height: calc(max(64px, calc(env(safe-area-inset-top) + 40px)) + 16px); margin-left: -1px; background: var(--brown); }
+.auth-card { padding: 34px 22px 18px; }
+.tag-size { position: absolute; z-index: 2; right: 16px; top: 22px; padding: 5px 6px; font-family: var(--pixel); font-size: 8px; text-transform: uppercase; color: var(--paper); background: var(--brown); }
+.auth-card .auth-hero { display: flex; align-items: center; gap: 14px; text-align: left; margin: 8px 0 16px; padding-bottom: 16px; border-bottom: 2px dashed rgba(139, 85, 36, .35); }
+.auth-card .auth-buddy { flex: none; width: 64px; height: 64px; border-width: 3px; box-shadow: none; }
+.auth-card .auth-title { margin: 0; font-size: 20px; line-height: 1.3; text-shadow: none; }
+.auth-card .auth-tag { margin: 4px 0 0; font-size: 19px; }
+.auth-card .auth-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.auth-form label { font-family: var(--pixel); font-size: 8px; letter-spacing: 1px; text-transform: uppercase; gap: 6px; }
+.auth-form input { font-family: var(--body); font-size: 21px; text-transform: none; letter-spacing: 0; }
+.auth-card .btn { min-height: 48px; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
+.tag-care { display: flex; justify-content: space-between; align-items: center; margin: 14px 0 0; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.tag-ar { padding: 1px 6px; font: 700 13px 'Segoe UI', Tahoma, sans-serif; color: var(--paper); background: var(--red); text-transform: none; }
+
+/* ---- bottom nav: a tan woven tape with a label under each icon ---- */
+.bottom-nav { background-color: var(--tan); background-image: var(--woven); }
+.nav-btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); }
+.nav-btn svg { width: 28px; height: 28px; }
+.nav-btn small { font-family: var(--pixel); font-size: 7px; letter-spacing: 1px; text-transform: uppercase; }
+.nav-btn[aria-current="page"] { background: none; box-shadow: none; color: var(--ink); }
+.nav-btn[aria-current="page"]::before { content: ''; position: absolute; top: -4px; left: 30%; right: 30%; height: 8px; background: var(--orange); }
+
+/* ---- Home: Buddy's words on a cream label, the AI badge is a small brown tag ---- */
+.bubble { background-color: var(--paper); background-image: var(--woven); border: 3px solid var(--brown); box-shadow: 4px 4px 0 var(--brown); }
+.bubble::after { background: var(--brown); }
+.nb-right .qwen-badge { border: 0; padding-left: calc(var(--nb-u) * 3); clip-path: polygon(calc(var(--nb-u) * 2) 0, 100% 0, 100% 100%, calc(var(--nb-u) * 2) 100%, 0 50%); }
+.qwen-badge.on { background: var(--brown); color: #fff; }
+.qwen-badge.on::before { content: ''; display: inline-block; width: .8em; height: .8em; margin-right: .5em; background: #5fd07a; }
+
+/* ---- Journey: page title, the 14 days on a stitched tag, diary entries with a date tag ---- */
+#view-map > .card { background: none; border: 0; box-shadow: none; padding: 4px 0 0; }
+#view-map .view-head h2 { letter-spacing: 2px; text-transform: uppercase; }
+.days-tag { padding: 22px 16px 14px; }
+.days-tag .section-title { margin: 0 0 10px; justify-content: space-between; font-family: var(--body); font-size: 17px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.days-tag .section-title .muted { font-size: 17px; }
+.days { grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.day { position: relative; font-size: 16px; background: var(--paper); border: 2px solid var(--brown); }
+.day.done { background: var(--green); color: #fff; }
+.day.today { background: var(--brown); color: var(--paper); outline: 0; }
+.day.miss { background: #fff; color: rgba(229, 83, 75, .45); }
+.day.miss::before, .day.miss::after { content: ''; position: absolute; left: 3px; right: 3px; top: 50%; height: 3px; margin-top: -1px; background: var(--red); transform: rotate(45deg); }
+.day.miss::after { transform: rotate(-45deg); }
+.day.before { opacity: .35; }
+.days-key { display: flex; gap: 14px; margin: 10px 0 0; font-size: 16px; color: var(--muted); }
+.days-key span::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; box-shadow: inset 0 0 0 2px var(--brown); }
+.days-key .k-done::before { background: var(--green); }
+.days-key .k-today::before { background: var(--brown); }
+.days-key .k-miss { color: var(--red); }
+.days-key .k-miss::before { content: '✕'; width: auto; height: auto; box-shadow: none; vertical-align: 0; }
+#view-map .section-title { letter-spacing: 2px; text-transform: uppercase; }
+.history { gap: 12px; }
+.history li { display: grid; grid-template-columns: 62px minmax(0, 1fr); column-gap: 12px; padding: 0 12px 10px 0; border: 0; background: var(--paper); box-shadow: 3px 3px 0 var(--brown); }
+.history li > :not(.h-tag) { grid-column: 2; }
+.h-tag { grid-row: 1 / span 6; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 0;
+  background: var(--brown); color: var(--paper); font-family: var(--pixel); font-size: 8px; text-transform: uppercase; }
+.h-tag b { font-weight: 400; font-size: 16px; color: #ffd08a; }
+.h-date { padding-top: 10px; font-size: 17px; letter-spacing: 1px; text-transform: uppercase; }
+.h-xp { font-family: var(--pixel); font-size: 9px; letter-spacing: 0; }
+.h-reply { color: var(--nile-dark); font-style: italic; }
+.history li.miss { background: #fff1f0; color: #b23a33; }
+.history li.miss .h-tag { background: var(--red); }
+.history li.muted { display: block; padding: 10px 12px; }
+
+/* ---- Settings: a "care instructions" tag ---- */
+.set-panel { padding: 40px 22px 18px; }
+.set-cap { margin: 0; font-family: var(--pixel); font-size: 12px; letter-spacing: 2px; text-transform: uppercase; }
+.set-title { position: static; transform: none; margin: 4px 0 6px; padding: 0; background: none; border: 0; box-shadow: none; text-shadow: none;
+  font-family: var(--body); font-size: 17px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); white-space: normal; }
+.switch::after { background: var(--brown); }
+.switch[aria-checked="true"]::after { background: #fff; }
+
+/* ---- Profile: the old brown header stays; skills become label strips with a coloured edge ---- */
+.ward-close, .ward-tab { background: var(--brown); border-color: var(--fold); box-shadow: 0 4px 0 var(--fold); }
+.ward-close:active, .ward-tab:active { box-shadow: 0 1px 0 var(--fold); }
+.ward-tab[aria-selected="true"] { background: var(--orange); border-color: var(--fold); box-shadow: 0 4px 0 var(--fold); }
+.profile .skills .section-title { letter-spacing: 2px; text-transform: uppercase; }
+.profile .skill-scroller { display: flex; flex-direction: column; gap: 10px; padding: 0 4px 6px 0; background: none; border: 0; box-shadow: none; }
+.profile .skill-scroller li { flex: none; height: auto; min-height: 78px; padding: 10px 14px 10px 10px; border-left: 8px solid var(--skill);
+  background-color: var(--paper); background-image: var(--woven); box-shadow: 3px 3px 0 var(--brown); }
+.profile .skill-scroller li + li { border-top: 0; }
+.profile .skill-scroller li.muted { border-left-color: var(--brown); }
+.profile .t-pic { border-color: var(--brown); box-shadow: none; }
+.profile .skill-scroller .bar { height: 10px; border: 0; background: repeating-linear-gradient(90deg, #d9c9ad 0 6px, transparent 6px 10px); }
+
+/* ---- Shop / Wardrobe: brown closet buttons, a hang-tag title, then a wall of toy boxes on shelves ---- */
+.ward { background: var(--tan); }
+.ward-title { padding: 20px 14px 8px; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--ink); text-shadow: none;
+  background-color: var(--paper); background-image: var(--woven); border: 0; box-shadow: none;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%, 0 10px); }
+.ward-title::before { content: ''; position: absolute; top: 7px; left: 50%; width: 9px; height: 9px; margin-left: -4px; border-radius: 50%; background: var(--brown); }
+.ward-title::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 3px var(--brown);
+  background: linear-gradient(135deg, var(--brown) 0 9px, transparent 0) top left / 12px 12px no-repeat, linear-gradient(225deg, var(--brown) 0 9px, transparent 0) top right / 12px 12px no-repeat; }
+.ward-coins { background: var(--brown); border: 0; padding-left: 12px; clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 50%); }
+.ward-action { background: var(--orange); border-color: var(--brown); box-shadow: 0 4px 0 var(--brown); text-shadow: 2px 2px 0 var(--brown); }
+.ward-action:active { box-shadow: 0 1px 0 var(--brown); }
+.ward-action-dia { background: var(--nile-dark); border-color: #173d4b; box-shadow: 0 4px 0 #173d4b; text-shadow: 2px 2px 0 #173d4b; }
+.ward-total-x { background: var(--brown); }
+
+.ward-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 10px; padding: 16px 14px calc(28px + env(safe-area-inset-bottom)); }
+.ward-item, .ward-item[aria-selected="true"] {
+  padding: 0 0 8px; gap: 0; background: var(--box); border: 0; font-size: 17px; text-align: center;
+  box-shadow: inset 0 0 0 3px var(--brown), inset -8px 0 0 var(--box-side);
+}
+.ward-item[data-tier] { border-bottom-width: 0; }
+/* the shelf plank under each box (they join up across a row) */
+.ward-item::before, .ward-chest::before { content: ''; position: absolute; z-index: -1; left: -8px; right: -8px; bottom: -20px; height: 12px;
+  background: linear-gradient(#c98a4b 0 3px, var(--brown) 3px 9px, var(--fold) 9px); }
+.toy-lid { align-self: stretch; height: 26px; display: grid; place-items: center; background: var(--t, #c9a77a); box-shadow: inset 0 0 0 3px var(--brown);
+  font-family: var(--pixel); font-size: 7px; letter-spacing: 1px; text-transform: uppercase; color: #fff; text-shadow: 1px 1px 0 rgba(0, 0, 0, .45); }
+.toy-win { width: 78px; max-width: calc(100% - 16px); height: 116px; margin: 8px 0 6px; display: grid; place-items: center; box-shadow: inset 0 0 0 3px var(--brown);
+  background: linear-gradient(135deg, rgba(255, 255, 255, .55) 0 18%, transparent 18% 30%, rgba(255, 255, 255, .35) 30% 36%, transparent 36%), var(--paper); }
+.toy-win canvas, .ward-item .toy-win canvas { width: 66px; height: 110px; }
+.ward-item .ward-none { width: auto; height: auto; }
+.toy-name { padding: 0 6px; color: var(--ink); line-height: 1; }
+.toy-sticker { position: absolute; z-index: 2; right: -8px; top: 18px; width: 46px; height: 46px; justify-content: center; gap: 2px; border-radius: 50%;
+  transform: rotate(12deg); background: var(--orange); color: #fff; font-size: 8px; text-shadow: 1px 1px 0 var(--brown); box-shadow: 0 0 0 3px var(--brown); }
+.toy-sticker .coin { width: 11px; height: 11px; }
+.toy-dia { margin-top: 4px; }
+.toy-dia .diamond { margin-left: 0; }
+.toy-own { margin-top: 6px; padding: 3px 5px; font-family: var(--pixel); font-size: 6px; text-transform: uppercase; color: #fff; background: var(--brown); }
+.toy-wearing { background: var(--orange-dark); }
+.ward-item[aria-selected="true"] { transform: translateY(-6px); box-shadow: inset 0 0 0 3px var(--brown), inset -8px 0 0 var(--box-side), 0 0 0 4px var(--orange); }
+.ward-item[aria-selected="true"]::before { bottom: -26px; }
+.ward.is-shop .ward-item[aria-selected="true"]::after { content: 'Trying on'; position: absolute; z-index: 2; bottom: -12px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  padding: 3px 5px; font-family: var(--pixel); font-size: 6px; text-transform: uppercase; color: #fff; background: var(--orange-dark); box-shadow: 2px 2px 0 var(--brown); }
+.ward-hint { margin-top: -10px; }
+
+/* ---- Chests: mystery boxes on the same shelves ---- */
+.ward-chest { position: relative; grid-template-columns: 100px minmax(0, 1fr); grid-template-rows: auto auto; gap: 10px; padding: 0 18px 12px 0;
+  background: var(--box); border: 0; box-shadow: inset 0 0 0 3px var(--brown), inset -10px 0 0 var(--box-side); }
+.ward-chest .toy-lid { grid-column: 1 / -1; height: 28px; font-size: 8px; color: var(--ink); text-shadow: none; background: var(--k); }
+.ward-chest[data-kind="silver"] { --k: #b0bec5; }
+.ward-chest[data-kind="gold"] { --k: #ffc928; }
+.ward-chest[data-kind="diamond"] { --k: #4fc3f7; }
+.ward-chest-art { grid-row: auto; margin-left: 10px; width: 100px; height: 104px; background: var(--paper); box-shadow: inset 0 0 0 3px var(--brown); }
+.ward-chest-art img, .ward-chest-art svg { width: 80px; height: 94px; }
+.ward-chest-info { min-width: 0; }
+.ward-chest-info h3 { font-size: 9px; color: var(--ink); }
+.ward-chest-info > .ward-price { margin: 6px 0; font-size: 9px; }
+.ward-chest-info > .ward-price .coin { width: 14px; height: 14px; }
+.ward-odds { margin-bottom: 8px; }
+.ward-odds li::before { box-shadow: inset 0 0 0 1px var(--brown); }
+.ward-chest .ward-action { min-height: 40px; font-size: 8px; }
+.ward-chest .ward-action:disabled { background: #fff; color: var(--ink); text-shadow: none; filter: none; opacity: 1; }
+.profile .skills .section-title, body.home .profile .skills .section-title { background: none; border: 0; box-shadow: none; padding: 0 4px; }
+.auth-card .auth-title { text-transform: uppercase; }

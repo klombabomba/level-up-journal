@@ -61,12 +61,13 @@
     <main>
       <!-- ============ Sign-in: the first screen when you aren't signed in ============ -->
       <section class="view" id="view-auth" aria-label="Sign in">
-        <div class="auth-hero">
-          <img class="auth-buddy" src="icons/icon-192.png" alt="" width="88" height="88">
-          <h1 class="auth-title">Level Up</h1>
-          <p class="auth-tag">a journal where your life is the game</p>
-        </div>
         <div class="card auth-card">
+          <span class="tag-hole" aria-hidden="true"></span><span class="tag-size" aria-hidden="true">Size 1</span>
+          <div class="auth-hero">
+            <img class="auth-buddy" src="icons/icon-192.png" alt="" width="88" height="88">
+            <div><h1 class="auth-title">Level Up</h1>
+            <p class="auth-tag">a journal where your life is the game</p></div>
+          </div>
           <div id="authPick" hidden>
             <h2 class="auth-h">Pick your username</h2>
             <p class="hint">It's your character's name and how you sign in. You can't change it later, and nobody else can take it.</p>
@@ -97,6 +98,7 @@
           </details>
           </div>
           <p class="hint acct-msg" id="acctMsg" role="alert"></p>
+          <p class="tag-care" aria-hidden="true"><span>100% you</span><span class="tag-ar" lang="ar">رايق</span><span>Made daily</span></p>
         </div>
         <p class="auth-skip" id="authSkipRow">
           <button class="link" id="skipAuth">Continue without an account</button>
@@ -144,8 +146,12 @@
       <section class="view" id="view-map" aria-label="Journey">
         <div class="card">
           <div class="view-head"><h2>Your journey</h2><span class="today" id="todayLabel"></span></div>
-          <div class="section-title">Last 14 days <span class="muted" id="streakInfo"></span></div>
-          <div class="days" id="days"></div>
+          <div class="days-tag">
+            <span class="tag-hole" aria-hidden="true"></span>
+            <div class="section-title">Last 14 days <span class="muted" id="streakInfo"></span></div>
+            <div class="days" id="days"></div>
+            <p class="days-key"><span class="k-done">wrote</span><span class="k-today">today</span><span class="k-miss">missed</span></p>
+          </div>
           <h3 class="section-title">Diary</h3>
           <ol class="history" id="history"></ol>
         </div>
@@ -252,6 +258,8 @@
   <!-- ============ Settings: a pop-up over the current page. Tap outside it to close. ============ -->
   <div class="set-overlay" id="settings" hidden>
         <div class="set-panel" role="dialog" aria-modal="true" aria-labelledby="setTitle" tabindex="-1">
+          <span class="tag-hole" aria-hidden="true"></span>
+          <p class="set-cap" aria-hidden="true">Care instructions</p>
           <h2 class="set-title" id="setTitle">Settings</h2>
           <div id="setMain">
             <ul class="set-list">
@@ -320,9 +328,9 @@
 
   <!-- ============ Bottom navigation ============ -->
   <nav class="bottom-nav" aria-label="Main">
-    <button class="nav-btn" data-view="home" aria-current="page" aria-label="Home" title="Home"><svg><use href="#i-home"/></svg></button>
-    <button class="nav-btn" data-view="map" aria-label="Journey: your days and diary" title="Journey"><svg><use href="#i-map"/></svg></button>
-    <button class="nav-btn" id="openShop" aria-haspopup="dialog" aria-label="Shop" title="Shop"><svg><use href="#i-shop"/></svg></button>
+    <button class="nav-btn" data-view="home" aria-current="page" aria-label="Home" title="Home"><svg><use href="#i-home"/></svg><small aria-hidden="true">Home</small></button>
+    <button class="nav-btn" data-view="map" aria-label="Journey: your days and diary" title="Journey"><svg><use href="#i-map"/></svg><small aria-hidden="true">Journey</small></button>
+    <button class="nav-btn" id="openShop" aria-haspopup="dialog" aria-label="Shop" title="Shop"><svg><use href="#i-shop"/></svg><small aria-hidden="true">Shop</small></button>
   </nav>
 
   <script src="js/config.js"></script>

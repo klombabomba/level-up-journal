@@ -1,0 +1,17 @@
+/* The game's OLD top bar, copied from css/style.css (the owner wants to keep it). */
+.ohud{position:absolute;z-index:20;top:50px;left:12px;right:12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:0 0 14px}
+.ohud.strip{left:0;right:0;padding:0 12px 14px;background:var(--bg)}
+.ohud .av{width:48px;height:48px;image-rendering:pixelated;background:#fffaf0;border:3px solid #8b5524;box-shadow:3px 3px 0 #8b5524}
+.ohud .lvl{padding-top:2px;min-width:0}
+.ohud.boxed .lvl{background:#fffaf0;border:3px solid #8b5524;box-shadow:3px 3px 0 #8b5524;padding:6px 8px}
+.ohud .row{display:flex;align-items:baseline;gap:10px}
+.ohud .lab{font-family:var(--pixel);font-size:11px;color:#3b2a1a}
+.ohud .num{font-family:var(--pixel);font-size:18px;color:#d9761c;text-shadow:2px 2px 0 #8b5524}
+.ohud .xp{margin-left:auto;color:#8c7660;font-size:17px;white-space:nowrap}
+.obar{height:14px;margin-top:4px;border:3px solid #8b5524;background:#f1dfc0}
+.obar i{display:block;height:100%;background:#ff9f43;background-image:linear-gradient(rgba(255,255,255,.35) 30%,transparent 30%)}
+.ohud .ics{display:flex;flex-direction:column;gap:2px}
+.ohud .ic{width:44px;height:44px;display:grid;place-items:center;border:3px solid transparent;color:#3b2a1a}
+.ohud.boxed .ic{background:#fffaf0;border-color:#8b5524;box-shadow:2px 2px 0 #8b5524}
+.ohud .ic svg{width:30px;height:30px;fill:currentColor;shape-rendering:crispEdges}
+.ohud .ic img{width:32px;height:32px;image-rendering:pixelated}

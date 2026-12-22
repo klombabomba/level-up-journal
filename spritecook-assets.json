@@ -1709,5 +1709,19 @@
     "asset_id": "d01b5b9c-abc3-4b2d-a1c7-d20391eaa908",
     "sha12": "a18293489383",
     "label": "rarity stand: display pedestal, redrawn by hand in js/sprite.js STAND (account dismount_spinning_divinity)"
+  },
+  "closet-reference": {
+    "asset_id": "9abbaed3-2315-4f2c-83b3-776d9e8e56d5",
+    "label": "old drawn closet with Buddy (reference upload)"
+  },
+  "wardrobe-bg": {
+    "asset_id": "1bd4c57d-2b08-472e-8ee8-7e081eefff10",
+    "sha12": "c155d33e80a9",
+    "label": "wardrobe room behind Buddy (ui/wardrobe-bg.png, cropped + shifted from art/ui/wardrobe-bg-raw.png)"
+  },
+  "shop-bg": {
+    "asset_id": "196c797b-4677-477b-a70c-7ab373e3bcce",
+    "sha12": "0671a6fe3138",
+    "label": "wooden clothes store behind Buddy (ui/shop-bg.png, cropped + shifted from art/ui/shop-bg-raw.png)"
   }
 }
