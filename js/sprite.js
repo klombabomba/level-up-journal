@@ -223,6 +223,13 @@ LU.Sprite = (function () {
 
   // Sleeved arms: the top n fine rows take the shirt's colours (PAL X/x/Y/Z), with a hem below.
   for (const n of [6, 11]) FINE['arm' + n] = FINE.arm.map((r, y) => (y < n ? r.replace(/O/g, 'Z').replace(/L/g, 'Y').replace(/[SH]/g, 'X').replace(/[sh]/g, 'x') : y === n ? r.replace(/[SHLsh]/g, 'Z') : r));
+  // Elbow: each arm also comes as an upper arm (fine rows 0-8) and a forearm (rows 7-15), each 5 px long
+  // with a rounded cap at the elbow, so they overlap 1 px there. drawCharacter uses them when a rig arm has `fore`.
+  for (const k of ['arm', 'arm6', 'arm11']) {
+    const g = FINE[k], cap = r => { const o = r.replace(/\./g, '')[0]; return '.' + o.repeat(6) + '.'; };
+    FINE[k + 'U'] = [...g.slice(0, 9), cap(g[8])];
+    FINE[k + 'F'] = [cap(g[8]), ...g.slice(7)];
+  }
 
   // 5x5 glyphs for the language-learning speech bubble.
   const GLYPHS = [
@@ -1006,6 +1013,21 @@ LU.Sprite = (function () {
   const layerFor = (ctx, part) => (artSink ? artSink(ctx, part) : ctx);
 
   /* ---------- Character (rig -> pixels) ---------- */
+  // Where a point (px, py) of an unrotated w x len part lands after blit's 90-degree clockwise turns.
+  const turnPt = (rot, px, py, w, len) => [[px, py], [len - py, px], [w - px, len - py], [py, w - px]][((rot / 90) % 4 + 4) % 4];
+  const DIR = [[0, 1], [-1, 0], [0, -1], [1, 0]];              // which way a turned part points
+  // An arm whose box top-left is (x, y). With arm.fore (the forearm's own turn) it bends at the elbow:
+  // the upper arm keeps `rot`, the forearm turns to `fore` and can shift by arm.fdx / arm.fdy.
+  function drawArm(ctx, arm, x, y, rot = 0, flip = false) {
+    if (arm.fore == null) { blit(ctx, armPart(), x, y, { rot, flip }); return; }
+    const q = ((rot / 90) % 4 + 4) % 4;
+    const [sx, sy] = turnPt(rot, 2, 0, 4, 8), shX = x + sx, shY = y + sy;    // shoulder
+    const elX = shX + DIR[q][0] * 4 + (arm.fdx || 0), elY = shY + DIR[q][1] * 4 + (arm.fdy || 0);
+    const [ux, uy] = turnPt(rot, 2, 0, 4, 5), [fx, fy] = turnPt(arm.fore, 2, 1, 4, 5);
+    blit(ctx, armPart() + 'U', shX - ux, shY - uy, { rot, flip });
+    blit(ctx, armPart() + 'F', elX - fx, elY - fy, { rot: arm.fore, flip });
+  }
+
   // Origin (ox, oy) = top-left of head. tx = ox+2; the 24-fine-wide torso box sits at (tx+1, oy+14).
   // Explicit armL.x values were laid out for the old, wider torso, so they get +2.
   function drawCharacter(ctx, ox, oy, rig) {
@@ -1040,10 +1062,10 @@ LU.Sprite = (function () {
     const aL = rig.armL || {}, aR = rig.armR || {}, al = off('armL'), ar = off('armR');
     // Resting arms hang straight down flush against the torso: shoulders level with the top
     // of the body, sharing its outline, hands at the hips.
-    if (!(al.hide ?? aL.hide)) blit(layerFor(ctx, 'arm L'), armPart(), (aL.x != null ? aL.x + 2 : tx - 1.5 + (aL.dx || 0)) + X('armL'), (aL.y != null ? aL.y : ty - 0.5 + (aL.dy || 0)) + Y('armL'),
-      { rot: al.rot ?? aL.rot, flip: al.flip ?? false });
-    if (!(ar.hide ?? aR.hide)) blit(layerFor(ctx, 'arm R'), armPart(), (aR.x != null ? aR.x : tx + 11.5 + (aR.dx || 0)) + X('armR'), (aR.y != null ? aR.y : ty - 0.5 + (aR.dy || 0)) + Y('armR'),
-      { rot: ar.rot ?? aR.rot, flip: ar.flip ?? true });
+    if (!(al.hide ?? aL.hide)) drawArm(layerFor(ctx, 'arm L'), aL, (aL.x != null ? aL.x + 2 : tx - 1.5 + (aL.dx || 0)) + X('armL'), (aL.y != null ? aL.y : ty - 0.5 + (aL.dy || 0)) + Y('armL'),
+      al.rot ?? aL.rot, al.flip ?? false);
+    if (!(ar.hide ?? aR.hide)) drawArm(layerFor(ctx, 'arm R'), aR, (aR.x != null ? aR.x : tx + 11.5 + (aR.dx || 0)) + X('armR'), (aR.y != null ? aR.y : ty - 0.5 + (aR.dy || 0)) + Y('armR'),
+      ar.rot ?? aR.rot, ar.flip ?? true);
     return info;
   }
 
@@ -1075,9 +1097,10 @@ LU.Sprite = (function () {
       armL = { x: tx - 3, y: top - 3 + wave(t, 3000, 0.5), rot: 270 };
       armR = { x: tx + 4 + snap(reach * 6), y: top - 3 - every(t, 140) * 0.5, rot: 90 };
     } else {
+      // Elbows at the desk: upper arms hang, forearms rest on the keyboard and the hands take turns tapping.
       const k = every(t, 170);
-      armL = { x: tx - 3, y: top - 3 - k, rot: 270 };
-      armR = { x: tx + 7, y: top - 3 - (1 - k), rot: 90 };
+      armL = { rot: 0, fore: 270, fdy: -k * 0.5 };
+      armR = { rot: 0, fore: 90, fdy: -(1 - k) * 0.5 };
     }
     const info = drawCharacter(ctx, STAND_X, oy, { face, blink: blinkAt(t), headDy: nod, armL, armR, hat: o.hat });
     if (!prop(ctx, 'desk', 40, DESK_TOP + 13)) desk(ctx, o.deskTop, o.deskFront);   // its top is at DESK_TOP, its front stands nearer us
@@ -1670,8 +1693,13 @@ LU.Sprite = (function () {
   const ANIMS = {
     idle: { label: 'Idle', scene: 'home', face: 'smile', draw(ctx, t, face) {
       // Slow breathing: the head rises and falls, the arms follow a moment later.
-      drawCharacter(ctx, STAND_X, STAND_Y, { face, blink: blinkAt(t), headDy: wave(t, 2600, 1),
-        armL: { dy: wave(t, 2600, 1, -0.08) }, armR: { dy: wave(t, 2600, 1, -0.12) } });
+      // Every 10 s he gives a little wave: the right arm lifts out, the forearm goes up and rocks.
+      const p = t % 10000, waving = p > 7200 && p < 8800, breath = wave(t, 2600, 1);
+      const armR = waving
+        ? { x: STAND_X + 2 + 12, y: STAND_Y + 14 - 0.5 + breath, rot: 270, fore: 180, fdx: every(t, 200) * 0.5 - 0.25 }
+        : { dy: wave(t, 2600, 1, -0.12) };
+      drawCharacter(ctx, STAND_X, STAND_Y, { face, blink: blinkAt(t), headDy: breath + (waving ? -0.5 : 0),
+        armL: { dy: wave(t, 2600, 1, -0.08) }, armR });
     } },
 
     lazy: { label: 'Being lazy', scene: 'livingroom', face: 'lazy', draw(ctx, t, face) { couchScene(ctx, t, face, false); } },
@@ -1842,9 +1870,11 @@ LU.Sprite = (function () {
 
     walking: { label: 'Walking', scene: 'outdoor', speed: 0.015, face: 'smile', draw(ctx, t, face) {
       // One stride every 1120 ms: each foot lifts in turn, arms swing opposite.
-      const c = Math.cos(t / 1120 * Math.PI * 2);
+      // The head trails the body's bounce by a moment, so the step has some weight.
+      const c = Math.cos(t / 1120 * Math.PI * 2), late = Math.cos((t - 140) / 1120 * Math.PI * 2);
       drawCharacter(ctx, STAND_X, STAND_Y - snap(Math.abs(c)), {
-        face, blink: blinkAt(t), legL: { dy: snap(-Math.max(0, c)) }, legR: { dy: snap(-Math.max(0, -c)) },
+        face, blink: blinkAt(t), headDy: snap(Math.abs(c) - Math.abs(late)),
+        legL: { dy: snap(-Math.max(0, c)) }, legR: { dy: snap(-Math.max(0, -c)) },
         armL: { dy: snap(c) }, armR: { dy: snap(-c) },
       });
       const bx = wrap(90 - t / 40, 110) - 15, by = 12 + Math.round(Math.sin(t / 300) * 2), wing = every(t, 200);
