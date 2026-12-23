@@ -555,16 +555,16 @@
 
   function renderResult(res) {
     const e = res.entry;
+    // Sits between the two hands under the notebook: just the XP, no extra words.
     const rows = e.activities.map(a => {
-      const t = G.topicById(state, a.topicId), b = a.breakdown;
-      return `<tr><td>${esc(t.name)}</td><td>${G.fmtMinutes(a.minutes)}${a.assumed ? ' <span class="muted">(assumed)</span>' : ''}</td>
-        <td><b>${signed(a.xp)}</b>${b.rarityLabel ? ` <span class="muted">${esc(b.rarityLabel)}</span>` : ''}</td></tr>`;
+      const t = G.topicById(state, a.topicId);
+      return `<li><span>${esc(t.name)} ${G.fmtMinutes(a.minutes)}</span><b>${signed(a.xp)}</b></li>`;
     }).join('');
     $('#result').hidden = false;
     $('#result').innerHTML = `
-      <div class="result-head">${signed(e.total)} XP <span class="muted">via ${e.source === 'qwen' ? 'AI' : 'offline reader'} · mood ${e.mood}${e.pendingAi ? ' · reply comes when you reconnect' : ''}</span></div>
-      ${rows ? `<table class="breakdown"><thead><tr><th>Skill</th><th>Time</th><th>XP</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
-      ${e.bonus ? `<p class="muted">+${e.bonus} daily journal bonus</p>` : ''}`;
+      <div class="result-head">${signed(e.total)} XP</div>
+      ${rows ? `<ul class="result-rows">${rows}</ul>` : ''}
+      ${e.bonus ? `<p class="muted">+${e.bonus} bonus</p>` : ''}`;
   }
 
   /* ---------------- Events ---------------- */
@@ -1414,11 +1414,12 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     b.style.setProperty('--tail-x', Math.min(b.offsetWidth - 18, Math.max(18, head.x - left)) + 'px');
   }
   if ('ResizeObserver' in window) new ResizeObserver(placeBubble).observe($('#bubble'));
+  let fallFrom = null, falling = false, fallTop = 0;            // last height in meters, if the fall sound played, where it began
   LU.Sprite.on((type, v) => {
     if (type === 'head') { head = v; placeBubble(); return; }
     if (type === 'grab') { tumble = 'fly'; LU.Sfx.play('grab'); buzz(15); say(pick(SAY.grab)); }
     else if (type === 'throw') { LU.Sfx.play('throw', v); if (v > 2.5) say(pick(SAY.throw)); }
-    else if (type === 'bonk') { LU.Sfx.play('bonk', v); buzz(Math.min(60, 10 + v * 8)); }
+    else if (type === 'bonk') { if (fallFrom == null) LU.Sfx.stopFall(); LU.Sfx.play('bonk', v); buzz(Math.min(60, 10 + v * 8)); }   // back in the room: the fall wind stops
     else if (type === 'smash') { LU.Sfx.play('bonk', v === 'paper' || v === 'foam' ? 2 : 6); buzz(60); }   // broke through the ceiling
     else if (type === 'patch') LU.Sfx.play('tap');                       // the ceiling being patched up, tap by tap
     else if (type === 'launch') { LU.Sfx.play('throw', 9); buzz(40); say(pick(SAY.launch), 1600); }
@@ -1426,8 +1427,16 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     else if (type === 'altitude') {                            // the meter while he's out of the room
       $('#altMeter').hidden = !v;
       if (v) { $('#altM').textContent = v.m; $('#altZone').textContent = v.zone; }
+      // Falling from high up: the sound plays once as he starts to drop from 6 m or more.
+      if (!v) { fallFrom = null; falling = false; }
+      else {
+        if (fallFrom != null && v.m < fallFrom && !falling && fallFrom >= 6) { falling = true; fallTop = fallFrom; LU.Sfx.play('fall'); }
+        if (falling) LU.Sfx.fallLevel(1 - v.m / fallTop);              // louder as the ground gets close
+        if (fallFrom == null || v.m > fallFrom) falling = false;      // going up again: ready for the next fall
+        fallFrom = v.m;
+      }
     }
-    else if (type === 'land') { tumble = 'down'; LU.Sfx.play('dizzy'); say(pick(SAY.land), 3000); }
+    else if (type === 'land') { LU.Sfx.stopFall(); tumble = 'down'; LU.Sfx.play('dizzy'); say(pick(SAY.land), 3000); }
     else if (type === 'getup') { tumble = null; LU.Sfx.play('getUp'); say(pick(SAY.getup)); }
   });
 

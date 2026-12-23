@@ -66,7 +66,8 @@
   };
   const ABOVE = 23, BELOW = 120, RIGHT = 9, LEFT = 14;   // front canvas reaches above (page turn), below and to the sides (arms) of the book
   const PEN_REST = [109, 52];                         // pen tip resting on the right page, bottom right
-  const HAND_AT = [6, BOOK.h - ART.hand.cut];          // Klomba's hand, pulled up onto the book: thumb on the page, palm out from under its bottom-left
+  const BOOK_EDGE = BOOK.h - 1;                       // the book's last row is see-through, so the hand starts one row up (no gap)
+  const HAND_AT = [6, BOOK_EDGE - ART.hand.cut];          // Klomba's hand, pulled up onto the book: thumb on the page, palm out from under its bottom-left
   const INK = '#1e3a8a';
   const REST_MS = 3000, TURN_MS = 420;
 
@@ -227,7 +228,7 @@
     // The hand holding the book (it keeps holding it through a page turn).
     if (skinned.hand) {
       // Over the book only the thumb shows; the rest of the hand is behind it and comes out below its edge.
-      const hx = HAND_AT[0], hy = HAND_AT[1] + bob, edge = BOOK.h + bob;
+      const hx = HAND_AT[0], hy = HAND_AT[1] + bob, edge = BOOK_EDGE + bob;
       fctx.save(); fctx.beginPath();
       fctx.rect(hx + ART.hand.thumbX, hy, ART.hand.w, ART.hand.h);              // the thumb, in front
       fctx.rect(hx - 50, edge, ART.hand.w + 100, BOOK.h + BELOW);                // below the book: all of it

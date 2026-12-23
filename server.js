@@ -74,7 +74,7 @@ const PROMPT = fs.readFileSync(path.join(ROOT, 'ai-prompt.txt'), 'utf8');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
-  '.webmanifest': 'application/manifest+json',
+  '.webmanifest': 'application/manifest+json', '.mp3': 'audio/mpeg',
 };
 // Only these files/folders are ever served.
 const PUBLIC_FILES = /^(index\.html|privacy\.html|manifest\.webmanifest|sw\.js|(css|js|icons|scenes|ui)\/[\w.-]+)$/;

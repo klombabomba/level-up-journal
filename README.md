@@ -3,6 +3,8 @@
 A pixel character (your "Buddy") represents you. Write what you did today; it gets parsed into activities,
 turned into XP, and the character changes pose and face to match. Skip a day and you lose XP.
 
+Changing the code, or an AI helping with it? Start with [CLAUDE.md](CLAUDE.md).
+
 ## Run it
 
 **Option A: just open it.** Double-click `index.html`. Everything works with the built-in rule parser.
@@ -39,7 +41,7 @@ Optional: `$env:QWEN_MODEL = "qwen-plus"`, and `$env:QWEN_BASE_URL` (default is 
 - Caps on AI replies: 5 per device, 20 per internet connection, 2000 for the whole app per day (all set with env
   vars). After that, entries still count; the offline reader replies instead.
 - Journals stay in each user's own browser. Entries are sent to the AI for a reply and never stored or logged.
-- Only `index.html`, `manifest.webmanifest`, `css/`, `js/` and `icons/` are served.
+- Only the app's pages, `sw.js`, `css/`, `js/`, `icons/`, `scenes/` and `ui/` are served.
 
 **Host it on Render (free plan):**
 1. Put this folder in a GitHub repository (`.gitignore` keeps `.env` and build output out).
@@ -85,6 +87,11 @@ needed: C# serves the files and talks to Qwen itself.
 | `js/parser.js` | Rule-based entry parser (keywords + durations + feelings); how it works is in the header comment |
 | `js/game.js` | XP formula, levels, missed-day penalties, which pose/face the character shows |
 | `js/sprite.js` | Pixel character parts, rig, 6 poses, 7 faces, scene, particles |
+| `js/skills-pack.js` | 32 more skills, each with its own animation and place |
+| `js/hd-scenes.js` | Scene pictures (files in `scenes/`), day and night |
+| `js/notebook.js` | The diary as a pixel notebook with two hands |
+| `js/economy.js`, `js/chests.js`, `js/rewards.js` | Coins and diamonds; item rarity and chests; clothes won by levelling up |
+| `js/sfx.js` | Sounds and music |
 | `js/qwen.js` | Optional AI parsing (validated JSON, timeouts, failure types) |
 | `js/net.js` | Connection monitor: online / slow / waking / offline / no AI |
 | `js/cloud.js` | Optional account (Google, email or username + password) and cloud sync through Supabase |

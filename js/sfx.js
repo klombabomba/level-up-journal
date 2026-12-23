@@ -1,7 +1,8 @@
 /* =====================================================================
- * Chiptune sound effects, synthesized live with the Web Audio API.
- * No audio files: every sound is a few oscillators / noise bursts with
- * pitch sweeps and envelopes. Tweak the recipes in SOUNDS below.
+ * Sound effects: real instruments recorded in LMMS (ui/sfx-sprite.mp3, made by
+ * scripts/make-sfx.py). Until that file is loaded, or if it is missing, each sound
+ * falls back to its synth recipe in SOUNDS below (oscillators and noise bursts).
+ * The background song is ui/music-rayig.mp3.
  * Mute state is remembered per browser.
  * ===================================================================== */
 LU.Sfx = (function () {
@@ -72,7 +73,7 @@ LU.Sfx = (function () {
     primary: () => { arp([523, 659, 784, 1047], 0.045, { vol: 0.17 }); noise({ dur: 0.25, vol: 0.06, f0: 3000, f1: 9000, delay: 0.1, type: 'highpass' }); },
     danger: () => { tone({ type: 'sawtooth', f0: 220, f1: 90, dur: 0.25, vol: 0.18 }); tone({ type: 'square', f0: 233, f1: 95, dur: 0.25, vol: 0.1 }); },
     error: () => { tone({ type: 'square', f0: 180, dur: 0.08, vol: 0.18 }); tone({ type: 'square', f0: 140, dur: 0.12, vol: 0.18, delay: 0.09 }); },
-    type: () => tone({ type: 'square', f0: 1800 + Math.random() * 600, dur: 0.015, vol: 0.04 }),
+    type: () => noise({ dur: 0.05, vol: 0.025, f0: 3200, q: 0.8 }),                        // a soft pen scratch
 
     // Game events
     coin: () => { tone({ f0: 988, dur: 0.07, vol: 0.2 }); tone({ f0: 1319, dur: 0.25, vol: 0.2, delay: 0.07 }); },
@@ -144,7 +145,57 @@ LU.Sfx = (function () {
     squeak: () => tone({ type: 'sine', f0: 1400, f1: 2400, dur: 0.09, vol: 0.12 }),
     dizzy: () => [0, 0.16, 0.32].forEach(d => { tone({ type: 'sine', f0: 2200, f1: 2800, dur: 0.07, vol: 0.09, delay: d }); tone({ type: 'sine', f0: 2600, f1: 2000, dur: 0.06, vol: 0.07, delay: d + 0.07 }); }),
     getUp: () => arp([392, 523, 659], 0.06, { type: 'triangle', vol: 0.18 }),
+    fall: () => { tone({ type: 'sine', f0: 1400, f1: 500, dur: 1.2, vol: 0.1 }); noise({ dur: 1.4, vol: 0.06, f0: 500, f1: 1400, q: 0.9 }); },
   };
+
+  /* ---------- Recorded sounds: real instruments from LMMS (scripts/make-sfx.py), all in one file.
+   * ui/sfx-sprite.json says where each sound starts and how long it is. Until the file is
+   * ready (or if it fails) the synth recipes above play instead. ---------- */
+  let spriteBytes = null, sprite = null, spriteMap = null, spriteDecoding = false;
+  try {
+    Promise.all([fetch('ui/sfx-sprite.json').then(r => r.json()), fetch('ui/sfx-sprite.mp3').then(r => r.arrayBuffer())])
+      .then(([map, bytes]) => { spriteMap = map; spriteBytes = bytes; decodeSprite(); })
+      .catch(() => { /* offline without the file: keep the synth */ });
+  } catch (e) { /* no fetch */ }
+  // Decoded right away, before the first tap, so even the first click sounds recorded.
+  // An offline context needs no tap; its buffer plays fine in the live one.
+  function decodeSprite() {
+    if (sprite || spriteDecoding || !spriteBytes) return;
+    const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const ctx = ac || (Off ? new Off(2, 1, 44100) : null);
+    if (!ctx) return;
+    spriteDecoding = true;
+    const done = buf => { sprite = buf; spriteBytes = null; }, fail = () => { spriteDecoding = false; };
+    const p = ctx.decodeAudioData(spriteBytes.slice(0), done, fail);
+    if (p && p.catch) p.catch(fail);
+  }
+  const clampRank = r => Math.max(0, Math.min(4, r | 0));
+  // Which recorded sound a call plays, how loud (0..1) and at what speed (pitch).
+  function pick(name, arg) {
+    const wobble = 0.97 + Math.random() * 0.06;                  // a little different every time
+    switch (name) {
+      case 'reveal': return [name + clampRank(arg), 1, 1];
+      case 'tierTap': return [name + clampRank(arg), 1, 1];
+      case 'chestOpen': return [arg ? 'chestOpenBig' : 'chestOpen', 1, 1];
+      case 'bonk': { const k = Math.min(1, (+arg || 0) / 6); return [k > 0.55 ? 'bonkHard' : 'bonk', 0.5 + 0.5 * k, wobble]; }
+      case 'throw': { const v = +arg || 0; return [v > 4 ? 'throwHard' : 'throw', Math.min(1, 0.5 + v * 0.06), wobble]; }
+      case 'type': return ['pen' + (Math.random() * 3 | 0), 1, 0.92 + Math.random() * 0.16];   // one of three pen scratches
+      case 'click': case 'tab': case 'tap': case 'grab': case 'chestShake': case 'squeak': return [name, 1, wobble];
+      default: return [name, 1, 1];
+    }
+  }
+  function playRecorded(name, arg) {
+    const a = audio(); if (!a) return false;
+    decodeSprite();
+    if (!sprite || a.state === 'closed') return false;       // on the first tap it starts as the audio wakes
+    const [key, vol, rate] = pick(name, arg), spot = spriteMap[key];
+    if (!spot) return false;
+    const s = a.createBufferSource(), g = a.createGain();
+    s.buffer = sprite; s.playbackRate.value = rate; g.gain.value = vol;
+    s.connect(g); g.connect(master);
+    s.start(a.currentTime, spot[0], spot[1]);
+    return true;
+  }
 
   let lastPlay = {};
   function play(name, arg) {
@@ -152,58 +203,109 @@ LU.Sfx = (function () {
     const now = performance.now();
     if (lastPlay[name] && now - lastPlay[name] < 35) return;     // avoid stacking the same sound
     lastPlay[name] = now;
-    try { SOUNDS[name](arg); } catch (e) { /* audio not available */ }
+    try { if (!playRecorded(name, arg)) SOUNDS[name](arg); } catch (e) { /* audio not available */ }
+    if (name === 'fall') startFallWind();
+  }
+
+  /* Falling from the sky: wind that loops until he lands. fallLevel(0..1) makes it louder as the
+   * ground gets close; stopFall() fades it out (the game calls it when he hits the ground). */
+  let fallSrc = null, fallGain = null, fallTimer = 0;
+  function startFallWind() {
+    const a = audio(), spot = spriteMap && spriteMap.fallWind;
+    if (muted || !a || !sprite || !spot) return;
+    stopFall(0.05);
+    const s = a.createBufferSource(), g = a.createGain(), t = a.currentTime;
+    s.buffer = sprite; s.loop = true; s.loopStart = spot[0]; s.loopEnd = spot[0] + spot[1];
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 1.2);
+    s.connect(g); g.connect(master); s.start(t, spot[0]);
+    fallSrc = s; fallGain = g;
+    clearTimeout(fallTimer); fallTimer = setTimeout(() => stopFall(), 90000);   // never forever
+  }
+  function fallLevel(k) {
+    if (!fallGain) return;
+    k = Math.max(0, Math.min(1, +k || 0));
+    fallGain.gain.setTargetAtTime(0.2 + 0.3 * k, ac.currentTime + 1.2, 0.3);
+  }
+  function stopFall(fade = 0.25) {
+    clearTimeout(fallTimer);
+    if (!fallSrc) return;
+    const s = fallSrc, g = fallGain, t = ac.currentTime;
+    fallSrc = fallGain = null;
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+    g.gain.linearRampToValueAtTime(0, t + fade);
+    try { s.stop(t + fade + 0.05); } catch (e) { /* already stopped */ }
   }
 
   function setMuted(m) {
     muted = !!m;
+    if (muted) stopFall();
     try { localStorage.setItem(KEY, muted ? '1' : '0'); } catch (e) { /* ignore */ }
   }
 
-  /* ---------- Background music: a short chiptune loop, scheduled ahead on the audio clock ---------- */
+  /* ---------- Background music: "Rayig", a calm lo-fi loop (ui/music-rayig.mp3, made in LMMS by
+   * scripts/make-music.py). It loops with no seam on the audio clock. ---------- */
   const MUSIC_KEY = 'levelup.music';
+  const SONG = { src: 'ui/music-rayig.mp3', loop: 48 };     // loop length in seconds
   let musicOn = true;
   try { musicOn = localStorage.getItem(MUSIC_KEY) !== '0'; } catch (e) { /* storage blocked */ }
-  // One step = an eighth note. 0 = rest. Lead on a soft triangle, bass on a quiet square.
-  const LEAD = [523, 0, 659, 0, 784, 0, 659, 0, 587, 0, 698, 0, 880, 0, 698, 0,
-    523, 0, 659, 0, 784, 0, 1047, 0, 988, 0, 784, 0, 587, 0, 0, 0];
-  const BASS = [131, 0, 0, 0, 196, 0, 0, 0, 147, 0, 0, 0, 220, 0, 0, 0,
-    131, 0, 0, 0, 196, 0, 0, 0, 196, 0, 0, 0, 247, 0, 0, 0];
-  const STEP = 0.24;
-  let musicTimer = null, musicGain = null, nextAt = 0, stepNo = 0;
-  function note(f, t, type, vol, dur) {
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.type = type; o.frequency.value = f;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(musicGain);
-    o.start(t); o.stop(t + dur + 0.02);
-  }
-  function tick() {
-    if (ac.state !== 'running') return;                     // wait for the first tap
-    if (nextAt < ac.currentTime) nextAt = ac.currentTime + 0.05;
-    while (nextAt < ac.currentTime + 0.3) {
-      const i = stepNo % LEAD.length;
-      if (LEAD[i]) note(LEAD[i], nextAt, 'triangle', 0.5, STEP * 1.8);
-      if (BASS[i]) note(BASS[i], nextAt, 'square', 0.15, STEP * 3);
-      nextAt += STEP; stepNo++;
-    }
+  let musicGain = null, songBuf = null, songLoad = null, songSrc = null, songStart = 0, playing = false;
+  function loadSong(a) {
+    if (!songLoad) songLoad = fetch(SONG.src).then(r => r.arrayBuffer())
+      .then(b => new Promise((ok, no) => a.decodeAudioData(b, ok, no)))
+      .then(buf => {
+        // MP3 adds a few silent samples at the start; begin the loop at the first sound.
+        const d = buf.getChannelData(0); let i = 0;
+        while (i < d.length && Math.abs(d[i]) < 1e-4) i++;
+        songStart = i / buf.sampleRate; songBuf = buf; return buf;
+      }).catch(() => { songLoad = null; });
+    return songLoad;
   }
   function resumeMusic() {
-    if (!musicOn || musicTimer || document.hidden) return;
+    if (!musicOn || playing || document.hidden) return;
     try {
       const a = audio(); if (!a) return;
-      if (!musicGain) { musicGain = a.createGain(); musicGain.gain.value = 0.22; musicGain.connect(master); }
-      musicTimer = setInterval(tick, 100); tick();
-    } catch (e) { /* audio not available */ }
+      if (!musicGain) { musicGain = a.createGain(); musicGain.gain.value = 0.7; musicGain.connect(master); }
+      playing = true;
+      loadSong(a).then(buf => {
+        if (!buf) { playing = false; return; }                // load failed: the next tap tries again
+        if (!playing || songSrc) return;
+        const s = a.createBufferSource();
+        s.buffer = buf; s.loop = true;
+        s.loopStart = songStart; s.loopEnd = Math.min(buf.duration, songStart + SONG.loop);
+        s.connect(musicGain);
+        const t = a.currentTime + 0.05;                     // fade in softly
+        musicGain.gain.cancelScheduledValues(t); musicGain.gain.setValueAtTime(0.0001, t);
+        musicGain.gain.exponentialRampToValueAtTime(0.7, t + 1.5);
+        s.onended = () => {                                  // it loops forever; if it stops anyway, start again
+          if (songSrc !== s) return;
+          songSrc = null; playing = false; resumeMusic();
+        };
+        s.start(t, songStart); songSrc = s;
+      });
+    } catch (e) { playing = false; /* audio not available */ }
   }
-  function pauseMusic() { clearInterval(musicTimer); musicTimer = null; }
+  function pauseMusic() {
+    playing = false;
+    if (songSrc) { const s = songSrc; songSrc = null; try { s.stop(); } catch (e) { /* already stopped */ } }
+  }
   function setMusic(on) {
     musicOn = !!on;
     try { localStorage.setItem(MUSIC_KEY, musicOn ? '1' : '0'); } catch (e) { /* ignore */ }
     if (musicOn) resumeMusic(); else pauseMusic();
   }
 
-  return { play, setMuted, isMuted: () => muted, setMusic, musicOn: () => musicOn, resumeMusic, pauseMusic, SOUNDS: Object.keys(SOUNDS) };
+  // Any tap or key starts the music if it is not playing yet (browsers need one first).
+  document.addEventListener('pointerdown', () => resumeMusic(), true);
+  document.addEventListener('keydown', () => resumeMusic(), true);
+
+  // Writing in the journal: a calm pen scratch as you type (not more than about 11 a second).
+  let lastPen = 0;
+  document.addEventListener('input', e => {
+    if (!e.target || !e.target.matches || !e.target.matches('textarea')) return;
+    const now = performance.now();
+    if (now - lastPen < 90) return;
+    lastPen = now; play('type');
+  });
+
+  return { play, stopFall, fallLevel, setMuted, isMuted: () => muted, setMusic, musicOn: () => musicOn, resumeMusic, pauseMusic, SOUNDS: Object.keys(SOUNDS) };
 })();
