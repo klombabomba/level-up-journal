@@ -59,20 +59,25 @@ Deno.serve(async (req) => {
     return reply(400, WRONG, origin);
   };
 
+  // A made-up username and a real one must take the same time to answer, or the
+  // reply's speed itself tells an attacker which usernames exist. So this always
+  // makes the same call to Supabase Auth, real email or not.
+  const DUMMY_EMAIL = 'no-such-player@levelup.invalid';
   const { data: profile } = await admin.from('profiles').select('id').eq('username', username).maybeSingle();
-  if (!profile) return fail();
-  const { data: found } = await admin.auth.admin.getUserById(profile.id);
-  const email = found?.user?.email;
-  if (!email) return fail();
+  let email: string | undefined;
+  if (profile) {
+    const { data: found } = await admin.auth.admin.getUserById(profile.id);
+    email = found?.user?.email;
+  }
 
   const r = await fetch(`${URL_}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: ANON_KEY },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email: email || DUMMY_EMAIL, password }),
   });
   const s = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    if (s.error_code === 'email_not_confirmed') return reply(400, { error: 'Please confirm your email first (check your inbox).' }, origin);
+  if (!r.ok || !email) {
+    if (email && s.error_code === 'email_not_confirmed') return reply(400, { error: 'Please confirm your email first (check your inbox).' }, origin);
     return fail();
   }
   return reply(200, {
