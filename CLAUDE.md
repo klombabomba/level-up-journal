@@ -113,6 +113,6 @@ Update this section when it changes.
 - **Live on `main`:** the notebook diary, Hang Tag redesign, toy box shop, rarity stand, and Buddy's new head and elbows.
 - **Also live since 23 December 2026:** the short XP result box, the fix for the gap at the left hand, the recorded sounds, the "Rayig" song, the falling wind sound, and this guide. The Android app was rebuilt with them on 24 December 2026 (debug build, not phone-tested).
 - **Waiting on the owner:** a phone test of the notebook.
-- **Live since 24 December 2026 (not phone-tested, not in the Android app yet):** the inventory page (opens from the profile, beside the wardrobe) and the streak leaderboard in the profile. The leaderboard shows other players only after `supabase/migrations/20261224000000_streak_leaderboard.sql` is run in Supabase; until then it says it is not open yet. That file has not been tested on a real database. Notes: vault, `workspace/features/`.
+- **Live since 24 December 2026 (also in the Android debug build of that day, not phone-tested):** the inventory page (opens from the profile, beside the wardrobe) and the streak leaderboard in the profile. The leaderboard's database function (`supabase/migrations/20261224000000_streak_leaderboard.sql`) was run in Supabase the same day. Notes: vault, `workspace/features/`.
 - **To check:** the halo may not show on Buddy (reported, not confirmed).
 - **Ideas, not built:** premium subscription, player-made clothes.
