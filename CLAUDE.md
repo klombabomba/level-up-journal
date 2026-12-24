@@ -95,7 +95,7 @@ The same web files ship three ways: the website, the Android app (Capacitor, cop
 - **Line endings are mixed** (CRLF and LF). Keep what the file already has, so the diff stays small.
 - **iPhone screen height.** `100svh` stops short when Safari's bars hide. The floor is painted on `body.home` so it reaches the bottom.
 - **AI art tools ignore the size you ask for.** Shrinking a picture to a tiny size loses its outline, so small things such as the stand are redrawn by hand as pixel maps. Check credits before generating, and record SpriteCook assets in `spritecook-assets.json`.
-- **Chest prices.** The code (400, 1,000, 2,500) is newer than the vault's economy note (800, 2,000, 5,000). Already opened chests keep the price they were bought at.
+- **Chest prices.** Silver 400, gold 1,000, diamond 2,500, the same in `js/chests.js` and the vault's economy note: change both together. Chests opened before 12 December 2026 cost 800, 2,000 and 5,000 and keep that price, so don't remove `OLD_PRICE`.
 - **Secrets.** Never commit or print `.env` or `client_secret_*.json`. The Supabase key in the code is the public one.
 
 ## Checking a change
