@@ -11,6 +11,10 @@ services:
     envVars:
       - key: PUBLIC
         value: "1"
+      # Render serves the site through Cloudflare, so the visitor's address is in Cloudflare's header.
+      # Without this, players can share one address and one daily AI limit.
+      - key: BEHIND_CLOUDFLARE
+        value: "1"
       - key: NODE_VERSION
         value: "22"
       - key: OPENROUTER_API_KEY

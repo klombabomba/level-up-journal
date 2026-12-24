@@ -134,12 +134,19 @@ const usage = { day: utcDay(), device: new Map(), ip: new Map(), last: new Map()
 function rollDay() {
   if (usage.day !== utcDay()) { usage.day = utcDay(); usage.device.clear(); usage.ip.clear(); usage.last.clear(); usage.total = 0; }
 }
-// Behind a host's proxy, use the IP the proxy saw: Cloudflare's header, else the LAST X-Forwarded-For
-// entry (the one the host added). The first entry can be faked by the visitor.
+// Behind a host's proxy, use the IP the proxy saw: the LAST X-Forwarded-For entry (the
+// one the host added — the first entry can be faked by the visitor). Cloudflare's own
+// CF-Connecting-IP header is trusted too, but only when BEHIND_CLOUDFLARE=1 says this
+// deployment actually sits behind Cloudflare: otherwise that header is just more text
+// a visitor can set themselves, and trusting it would let anyone claim a fresh IP on
+// every request and dodge the per-IP daily cap.
+const BEHIND_CLOUDFLARE = env.BEHIND_CLOUDFLARE === '1';
 function clientIp(req) {
   if (PUBLIC) {
-    const cf = req.headers['cf-connecting-ip'];
-    if (cf) return String(cf).trim();
+    if (BEHIND_CLOUDFLARE) {
+      const cf = req.headers['cf-connecting-ip'];
+      if (cf) return String(cf).trim();
+    }
     const fwd = req.headers['x-forwarded-for'];
     if (fwd) return String(fwd).split(',').pop().trim();
   }
@@ -211,8 +218,13 @@ function buildMessages(body) {
   if (!text || !topics.length) return null;
   // A few short lines the page builds from the journal (streak, skill levels, recent entries).
   const memory = (Array.isArray(body.memory) ? body.memory : []).slice(0, 14).map(l => '- ' + clean(l, 220)).filter(l => l.length > 2);
-  const system = PROMPT.replace('{{NAME}}', name).replace('{{SKILLS}}', topics.join('\n'))
-    .replace('{{MEMORY}}', memory.length ? memory.join('\n') : '(nothing yet: this is one of their first entries)');
+  // A function replacer (not a string) is used so a journal name/skill/memory line
+  // containing "$&", "$'", "$`" etc. is inserted literally and can't splice other
+  // parts of this template into the prompt (String.replace treats a string
+  // replacement's $-sequences as special, even though the matched text never came
+  // from this string).
+  const system = PROMPT.replace('{{NAME}}', () => name).replace('{{SKILLS}}', () => topics.join('\n'))
+    .replace('{{MEMORY}}', () => (memory.length ? memory.join('\n') : '(nothing yet: this is one of their first entries)'));
   return [{ role: 'system', content: system }, { role: 'user', content: text }];
 }
 
