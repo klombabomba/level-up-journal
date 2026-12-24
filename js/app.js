@@ -26,7 +26,7 @@
   // Writes can fail (storage full or blocked). Say so loudly, once per session.
   let warnedSave = false;
   // Settings changes are stamped with a time, so cloud sync knows which device changed them last.
-  const settingsSig = () => JSON.stringify([state.name, state.topics, state.tuning, state.useQwen, state.autoSkills]);
+  const settingsSig = () => JSON.stringify([state.name, state.topics, state.tuning, state.useQwen, state.autoSkills, !!state.hideRank]);
   let lastSettingsSig = settingsSig();
 
   // Signed in with a chosen username: that username IS the character's name, and it can't be changed.
@@ -65,12 +65,7 @@
   let bubbleText = null, bubbleGone = false, bubbleTimer;
   /* The header's avatar is Buddy's own head, in what he wears now (skin, hair, hat, glasses):
    * drawn on his game pixels, cropped to the head, and redrawn when the outfit changes. */
-  let avatarKey = '';
-  function renderAvatar() {
-    const img = $('.hud .avatar'), wear = (state.wardrobe && state.wardrobe.wear) || {};
-    const key = JSON.stringify(wear);
-    if (!img || key === avatarKey) return;
-    avatarKey = key;
+  function headPicture(wear) {
     const k = 4, cv = document.createElement('canvas'); cv.width = 24 * k; cv.height = 40 * k;
     LU.Sprite.renderOutfit(cv, wear, {});
     const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, neck = 23 * k;
@@ -78,12 +73,21 @@
     for (let y = 0; y < neck; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3]) {
       top = Math.min(top, y); left = Math.min(left, x); right = Math.max(right, x + 1);
     }
-    if (right <= left) return;
+    if (right <= left) return '';
     const side = Math.max(right - left, neck + 2 * k - top) + 2 * k;          // square, a pixel of room around
     const out = document.createElement('canvas'); out.width = out.height = side;
     const oc = out.getContext('2d'); oc.imageSmoothingEnabled = false;
     oc.drawImage(cv, Math.round((left + right - side) / 2), top - k, side, side, 0, 0, side, side);
-    img.src = $('#profileAvatar').src = out.toDataURL();              // the profile shows it too
+    return out.toDataURL();
+  }
+  let avatarKey = '';
+  function renderAvatar() {
+    const img = $('.hud .avatar'), wear = (state.wardrobe && state.wardrobe.wear) || {};
+    const key = JSON.stringify(wear);
+    if (!img || key === avatarKey) return;
+    avatarKey = key;
+    const src = headPicture(wear);
+    if (src) img.src = $('#profileAvatar').src = src;              // the profile shows it too
   }
   // The avatar is as tall as the level box beside it, and square.
   if ('ResizeObserver' in window) new ResizeObserver(() => {
@@ -627,7 +631,10 @@
     profileOpener = document.activeElement;
     profilePane.hidden = false;
     hud.querySelectorAll('.avatar, .hud-level').forEach(b => b.setAttribute('aria-expanded', 'true'));
+    const items = INV.collection(state, ITEMS);
+    $('#profileItems').textContent = `${items.have} / ${items.total}`;
     renderTopics();
+    loadBoard();
     $('#closeProfile').focus();
   }
   function closeProfile() {
@@ -643,6 +650,64 @@
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProfile(); } });
   }
   $('#closeProfile').addEventListener('click', closeProfile);
+
+  /* ---------------- Streak leaderboard ----------------
+   * How many days in a row everybody has journaled. The profile shows the top 3 and your own row;
+   * "see all" opens the full list. Needs an account and a connection: without them your own streak
+   * still shows, with a line that says why the others don't. */
+  let boardAll = [], boardRows = null, boardFor = null, boardAsk = 0;
+  const rankRow = r => `<li class="${r.me ? 'me' : ''}" data-place="${r.place || ''}"><span class="rank-n">${r.place || '-'}</span>`
+    + `<img class="rank-head-pic" alt="" width="34" height="34" hidden><span class="rank-name">${esc(r.username)}${r.me ? ' <small>you</small>' : ''}</span>`
+    + `<span class="rank-days"><svg aria-hidden="true"><use href="#i-flame"/></svg><span>${r.streak}<span class="rank-unit"> day${r.streak === 1 ? '' : 's'}</span></span></span></li>`;
+  // Another player's outfit comes from their own journal: keep only real pieces in their right place.
+  const safeWear = w => Object.fromEntries(['skin', 'hat', 'glasses', 'shirt'].map(s => [s, w && w[s]]).filter(([s, id]) => typeof id === 'string' && Object.hasOwn(ITEM, id) && ITEM[id].slot === s));
+  // Each player's own Buddy beside their name (your own row: what he wears now).
+  function drawHeads(list, rows) {
+    list.querySelectorAll('.rank-head-pic').forEach((img, i) => {
+      const r = rows[i], src = r && headPicture(r.me ? wardrobe().wear : safeWear(r.wear));
+      if (src) { img.src = src; img.hidden = false; }
+    });
+  }
+  function renderBoard(msg) {
+    const rows = boardRows || [], mine = rows.find(r => r.me);
+    const own = { place: 0, username: state.name, streak: G.journalStreak(state), me: true };
+    const top = rows.slice(0, 3);
+    if (!top.some(r => r.me)) top.push(mine || own);
+    $('#rankTop').innerHTML = top.map(rankRow).join('');
+    drawHeads($('#rankTop'), top);
+    boardAll = mine ? rows : [...rows, own];                                 // drawn when the list opens
+    $('#openBoard').hidden = !rows.length;
+    $('#rankMsg').textContent = msg || '';
+  }
+  async function loadBoard() {
+    const ask = ++boardAsk, uid = LU.Cloud.signedIn() ? LU.Cloud.userId() : null;
+    if (boardFor !== uid) { boardRows = null; boardFor = uid; }              // never show another account's board
+    if (!uid) return renderBoard('Sign in (Settings) to compete with other players.');
+    if (!navigator.onLine) return renderBoard('Connect to the internet to see the other players.');
+    renderBoard(boardRows ? '' : 'Loading the other players…');
+    try {
+      const rows = await LU.Cloud.leaderboard(G.today(state));
+      if (ask !== boardAsk) return;
+      boardRows = Array.isArray(rows) ? rows : [];
+      renderBoard(state.hideRank ? "You're hidden. Settings can show you to the others again." : boardRows.length ? '' : 'Nobody has a streak yet. Be the first!');
+    } catch (e) {
+      if (ask === boardAsk) renderBoard(e.status === 404 ? 'The leaderboard is not open yet.' : "Can't load the other players right now.");
+    }
+  }
+  function openBoard() {
+    $('#rankAll').innerHTML = boardAll.map(rankRow).join('');
+    $('#board').hidden = false; $('#rankAll').scrollTop = 0;
+    drawHeads($('#rankAll'), boardAll);
+    LU.Sfx.play('open');
+    $('#closeBoard').focus();
+  }
+  function closeBoard() {
+    if ($('#board').hidden) return;
+    $('#board').hidden = true;
+    $('#openBoard').focus();
+  }
+  $('#openBoard').addEventListener('click', openBoard);
+  $('#closeBoard').addEventListener('click', closeBoard);
 
   function showView(name) {
     view = VIEWS.includes(name) ? name : 'home';
@@ -708,6 +773,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   /* ---------------- Settings: music, SFX, notifications, vibration ---------------- */
   // (prefs are loaded next to toast() above.)
   const PREF = {
+    rank: { get: () => !state.hideRank, set: on => { fresh(); state.hideRank = !on; save(); } },
     music: { get: () => LU.Sfx.musicOn(), set: on => LU.Sfx.setMusic(on) },
     sfx: { get: () => !LU.Sfx.isMuted(), set: on => LU.Sfx.setMuted(!on) },
     notify: { get: () => prefs.notify, set: on => { prefs.notify = on; if (!on) closeToast(); } },
@@ -790,11 +856,13 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     if (!setOverlay.hidden) { closeSettings(); return true; }
     if (!$('#prize').hidden) { closePrize(false); return true; }
     if (!$('#wardrobe').hidden) { closeWardrobe(); return true; }
+    if (!$('#inventory').hidden) { backInventory(); return true; }
     if (!$('#gallery').hidden) { closeGallery(); return true; }
+    if (!$('#board').hidden) { closeBoard(); return true; }
     if (!profilePane.hidden) { closeProfile(); return true; }
     return false;
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSettings(); closeWardrobe(); closeGallery(); closeProfile(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSettings(); if (!$('#inventory').hidden) return backInventory(); if (!$('#board').hidden) return closeBoard(); closeWardrobe(); closeGallery(); closeProfile(); } });
 
   /* ---------------- Animation gallery ----------------
    * Write just "skills" in the journal and send it: no entry is saved, and a page opens with
@@ -998,6 +1066,132 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     if (tierRank(standId) >= 0) LU.Sfx.play('tierTap', tierRank(standId));
     renderWardrobe();
   });
+  /* ---------------- Inventory ----------------
+   * Opened from the profile. Everything the player owns, with its rarity and where it came from (rules: js/inventory.js).
+   * It only shows: clothes are put on in the wardrobe. The line at the bottom opens the second
+   * view, "Still to collect", with the missing pieces as grey shadows. */
+  const INV = LU.Inventory, inv = $('#inventory'), invBtn = $('#openInventory'), invOver = $('#invOver');
+  let invTab = 'all', invSort = 'rarity', invMissing = false, invPick = null, invTimer = null, invTodo = [], invCardOpener = null;
+  const stampGot = () => { if (INV.stamp(state, ITEMS)) save(); };
+  const invTier = it => { const r = INV.rank(it); return r < 0 ? { name: 'Basic', color: '#c9a77a' } : CH.TIERS[r]; };
+  // A piece on its own. Its picture may still be loading: then it returns false and is tried again.
+  function drawPiece(cv, id, shadow) {
+    const w = cv.width, h = cv.height, c = cv.getContext('2d');
+    LU.Sprite.renderItem(cv, id);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+    const px = c.getImageData(0, 0, w, h).data;
+    let any = false;
+    for (let i = 3; i < px.length; i += 4) if (px[i]) { any = true; break; }
+    if (any && shadow) { c.globalCompositeOperation = 'source-in'; c.fillStyle = '#b3aa9f'; c.fillRect(0, 0, w, h); }
+    c.restore();
+    return any;
+  }
+  // Only the cards on screen (and the next rows): drawing all 200 at once froze the page for a second.
+  function drawPieces() {
+    const grid = $('#invGrid'), end = grid.scrollTop + grid.clientHeight + 260, start = grid.scrollTop - 260;
+    const near = new Set(invTodo.filter(([cv]) => {
+      const card = cv.closest('.ward-item');
+      return !card || (card.offsetTop < end && card.offsetTop + card.offsetHeight > start);
+    }));
+    invTodo = invTodo.filter(job => job[0].isConnected && !(near.has(job) && drawPiece(...job)));
+  }
+  function drawInvStage() {
+    if (!invMissing) LU.Sprite.renderOutfit($('#invStage'), wardrobe().wear, { closet: true, t: performance.now(), bg: WARD_BG.wardrobe });
+  }
+  function renderInventory() {
+    const grid = $('#invGrid'), n = INV.collection(state, ITEMS), left = n.total - n.have;
+    const list = invMissing ? INV.missing(state, ITEMS, invTab) : INV.list(state, ITEMS, invTab, invSort);
+    inv.classList.toggle('is-missing', invMissing);
+    $('#invTitle').textContent = invMissing ? 'Still to collect' : 'Inventory';
+    $('#closeInventory').setAttribute('aria-label', invMissing ? 'Back to the inventory' : 'Close inventory');
+    $('#invLeft').textContent = left ? `${left} ${left === 1 ? 'piece is' : 'pieces are'} waiting for you. Find them in the shop, in chests and at level-ups.` : 'You have every piece!';
+    $('#invCoins').textContent = coins(); $('#invDiamonds').textContent = diamonds();
+    const today = E.today(state, G.today(state));
+    $('#invToday').textContent = `${today.coins}/${today.cap} today`;
+    document.querySelectorAll('.inv-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === invTab)));
+    $('#invCount').textContent = `${list.length} ${list.length === 1 ? 'piece' : 'pieces'}`;
+    $('#invSort').textContent = `Sort: ${invSort}`;
+    $('#invCollNum').textContent = `${n.have} / ${n.total}`;
+    $('#invCollFill').style.width = `${n.total ? n.have / n.total * 100 : 0}%`;
+    grid.innerHTML = ''; grid.scrollTop = 0; invTodo = [];
+    for (const it of list) {
+      const tier = invTier(it), from = INV.source(state, it).tag, b = document.createElement(invMissing ? 'div' : 'button');
+      b.className = 'ward-item' + (invMissing ? ' inv-miss' : ''); b.dataset.id = it.id;
+      b.style.setProperty('--t', tier.color);
+      if (!invMissing) b.setAttribute('aria-label', `${it.name}, ${tier.name}, from: ${from}`);
+      b.innerHTML = `<span class="toy-lid" aria-hidden="true">${invMissing ? '?' : tier.name}</span><span class="toy-win"><canvas width="152" height="144" aria-hidden="true"></canvas></span>`
+        + `<span class="toy-name">${esc(it.name)}</span>${invMissing ? '' : `<span class="inv-src" data-from="${from}">${from}</span>`}`;
+      grid.appendChild(b);
+      invTodo.push([b.querySelector('canvas'), it.id, invMissing]);
+    }
+    if (!list.length) grid.innerHTML = invMissing ? '<p class="ward-hint">You have everything here!</p>'
+      : '<div class="inv-empty"><p>Nothing here yet</p><button class="ward-action" data-shop>Go to the shop</button></div>';
+    drawPieces(); drawInvStage();
+  }
+  function openInventory() {
+    closeSettings();
+    stampGot();
+    invTab = 'all'; invMissing = false;
+    inv.hidden = false; invBtn.setAttribute('aria-expanded', 'true');
+    renderInventory();
+    clearInterval(invTimer); invTimer = setInterval(() => { drawInvStage(); if (invTodo.length) drawPieces(); }, 120);   // he blinks
+    LU.Sfx.play('open');
+    $('#closeInventory').focus();
+  }
+  function closeInventory() {
+    if (inv.hidden) return;
+    closeInvCard();
+    inv.hidden = true; invBtn.setAttribute('aria-expanded', 'false');
+    clearInterval(invTimer); invTimer = null; invTodo = [];
+    $('#invGrid').innerHTML = '';
+    invBtn.focus();
+  }
+  // X, Escape and the phone's back button: close the big card, then "Still to collect", then the page.
+  function backInventory() {
+    if (!invOver.hidden) closeInvCard();
+    else if (invMissing) { invMissing = false; renderInventory(); $('#invColl').focus(); }
+    else closeInventory();
+  }
+  function openInvCard(id, opener) {
+    const it = ITEM[id]; if (!it) return;
+    const tier = invTier(it), day = INV.gotDay(state, it);
+    invPick = id; invCardOpener = opener;
+    invOver.style.setProperty('--t', tier.color);
+    $('#invPopName').textContent = it.name; $('#invPopTier').textContent = tier.name;
+    $('#invPopFrom').textContent = INV.source(state, it).label;
+    $('#invPopDate').textContent = day == null ? '-' : LU.Days.label(day, { weekday: undefined, month: 'long', year: 'numeric' });
+    invOver.hidden = false;
+    if (!drawPiece($('#invPopPic'), id)) invTodo.push([$('#invPopPic'), id, false]);
+    if (INV.rank(it) >= 0) LU.Sfx.play('tierTap', INV.rank(it)); else LU.Sfx.play('chip');
+    $('#invPopWear').focus();
+  }
+  function closeInvCard() {
+    if (invOver.hidden) return;
+    invOver.hidden = true; invPick = null;
+    if (invCardOpener && invCardOpener.isConnected) invCardOpener.focus();
+  }
+  function invToShop() {
+    const slot = invTab === 'all' ? 'hat' : invTab;
+    closeInventory(); closeProfile(); wardSlot = slot; openWardrobe('shop');
+  }
+  invBtn.addEventListener('click', openInventory);
+  $('#closeInventory').addEventListener('click', backInventory);
+  document.querySelectorAll('.inv-tab').forEach(b => b.addEventListener('click', () => { invTab = b.dataset.tab; LU.Sfx.play('chip'); renderInventory(); }));
+  $('#invSort').addEventListener('click', () => { invSort = INV.SORTS[(INV.SORTS.indexOf(invSort) + 1) % INV.SORTS.length]; LU.Sfx.play('chip'); renderInventory(); });
+  $('#invColl').addEventListener('click', () => { invMissing = true; LU.Sfx.play('open'); renderInventory(); $('#closeInventory').focus(); });
+  $('#invShopBtn').addEventListener('click', invToShop);
+  $('#invGrid').addEventListener('scroll', () => { if (invTodo.length) drawPieces(); }, { passive: true });
+  $('#invGrid').addEventListener('click', e => {
+    if (e.target.closest('[data-shop]')) return invToShop();
+    const b = e.target.closest('.ward-item');
+    if (b && !invMissing) openInvCard(b.dataset.id, b);
+  });
+  invOver.addEventListener('click', e => { if (e.target === invOver) closeInvCard(); });
+  $('#invPopWear').addEventListener('click', () => {
+    const it = ITEM[invPick]; if (!it) return;
+    closeInventory(); closeProfile(); wardSlot = it.slot; openWardrobe('wardrobe');
+  });
+
   /* Chests (shop only): bought with coins, each gives one clothes piece. The odds are on the card.
    * Opening shakes the chest, then the "New clothes!" pop-up shows the piece and its tier. */
   const chestArt = (kind, open) => CH.ART[kind][open ? 'open' : 'closed'];   // SpriteCook pixel art (js/chests.js)
@@ -1027,6 +1221,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     fresh();
     const rec = CH.open(state, kind, ITEMS);
     if (!rec) return;
+    INV.stamp(state, ITEMS);
     save();
     document.querySelectorAll('[data-open]').forEach(b => { b.disabled = true; });
     playChestOpen(rec, () => {
@@ -1082,6 +1277,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     const w = wardrobe();
     w.wear = Object.assign({}, w.wear, { [it.slot]: it.id });
     w.at = Date.now();
+    INV.stamp(state, ITEMS);
     save(); renderCharacter();
     tryOn[it.slot] = it.id; wardPick = null;
     LU.Sfx.play('coin'); buzz(30);
@@ -1110,6 +1306,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
     fresh();
     const level = G.overallLevel(state).level;
     const got = R.check(wardrobe(), level);
+    INV.stamp(state, ITEMS);
     save();
     payDaily();
     if (!got.length) return;
@@ -1157,7 +1354,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   prize.addEventListener('click', e => { if (e.target === prize) closePrize(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closePrize(false); });
   // A journal that has never had a reward level gets one now (current level + 2..5).
-  R.schedule(wardrobe(), G.overallLevel(state).level); save();
+  R.schedule(wardrobe(), G.overallLevel(state).level); INV.stamp(state, ITEMS); save();
 
   // Browsers only play sound after the first tap: start the music then, pause it while the app is hidden.
   document.addEventListener('pointerdown', () => LU.Sfx.resumeMusic(), { once: true });
@@ -1252,7 +1449,7 @@ OK = it takes XP away when you write it. Cancel = it earns XP.`);
   // Sync runs by itself. Settings shows "Sign out" while signed in, and "Sign in" in guest mode.
   function renderAccount() {
     const inAcct = LU.Cloud.signedIn();
-    $('#signOut').hidden = !inAcct;
+    $('#signOut').hidden = $('#rankRow').hidden = !inAcct;
     $('#deleteAccount').hidden = !inAcct;
     $('#signInLink').hidden = inAcct;
   }

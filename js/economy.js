@@ -101,6 +101,13 @@ LU.Economy = (function () {
     return out;
   }
 
+  // Coins journalled today and today's cap (both doubled for new players), for the inventory page.
+  function today(state, day) {
+    const w = ensure(state), R = rules(state), x = day < state.createdDay + RULES.NEW_PLAYER_DAYS ? 2 : 1;
+    const xp = state.entries.reduce((t, e) => t + (e.day === day && e.ts >= w.since ? Math.max(0, e.total || 0) : 0), 0);
+    return { coins: Math.min(R.dayCap * x, Math.floor((xp * x) / R.perXp)), cap: R.dayCap * x };
+  }
+
   let priceOf = () => 0;                             // set by the game: (id) => coin price
   const setPrices = fn => { priceOf = fn; };
 
@@ -147,5 +154,5 @@ LU.Economy = (function () {
     };
   }
 
-  return { RULES, levelCoins, diamondPrice, ensure, notePeak, login, breakdown, balance, buy, total, merge, setPrices };
+  return { RULES, levelCoins, diamondPrice, ensure, notePeak, login, today, breakdown, balance, buy, total, merge, setPrices };
 })();

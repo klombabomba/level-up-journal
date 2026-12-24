@@ -34,6 +34,7 @@ Plain HTML, CSS and JavaScript: no framework, no bundler. Every file adds to one
 | Coins and diamonds | `js/economy.js` (`RULES`) |
 | Rarity tiers, chest prices, odds, pity | `js/chests.js` |
 | Clothes won by levelling up | `js/rewards.js` |
+| Inventory rules: owned, from where, when | `js/inventory.js` |
 | Buddy, clothes (`ITEMS`), animations (`ANIMS`), rooms, ragdoll, flight | `js/sprite.js` |
 | 32 more skills with their animations | `js/skills-pack.js` |
 | Scene pictures, day, night and tall | `js/hd-scenes.js`, files in `scenes/` |
@@ -111,6 +112,7 @@ Update this section when it changes.
 
 - **Live on `main`:** the notebook diary, Hang Tag redesign, toy box shop, rarity stand, and Buddy's new head and elbows.
 - **Also live since 23 December 2026:** the short XP result box, the fix for the gap at the left hand, the recorded sounds, the "Rayig" song, the falling wind sound, and this guide. The Android app was rebuilt with them on 24 December 2026 (debug build, not phone-tested).
-- **Waiting on the owner:** a phone test of the notebook, and whether the inventory page replaces the wardrobe or sits beside it.
+- **Waiting on the owner:** a phone test of the notebook.
+- **Live since 24 December 2026 (not phone-tested, not in the Android app yet):** the inventory page (opens from the profile, beside the wardrobe) and the streak leaderboard in the profile. The leaderboard shows other players only after `supabase/migrations/20261224000000_streak_leaderboard.sql` is run in Supabase; until then it says it is not open yet. That file has not been tested on a real database. Notes: vault, `workspace/features/`.
 - **To check:** the halo may not show on Buddy (reported, not confirmed).
 - **Ideas, not built:** premium subscription, player-made clothes.

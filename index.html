@@ -24,6 +24,8 @@
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="M7 0h2v3H7zM7 13h2v3H7zM0 7h3v2H0zM13 7h3v2h-3zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2zM5 3h6v1h1v1h1v6h-1v1h-1v1H5v-1H4v-1H3V5h1V4h1zM7 6h2v1h1v2H9v1H7V9H6V7h1z"/></symbol>
     <symbol id="i-folder" viewBox="0 0 16 16"><path class="ic-out" d="M1 2h6v1h8v12H1z"/><path class="ic-fill" d="M2 6h12v8H2z"/><path class="ic-hi" d="M2 3h4v1h8v1H2z"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 8 8"><path fill="#e5534b" d="M3 0h1v1h1v1h1v1h1v4H6v1H2V7H1V4h1V3h1z"/><path fill="#ffc928" d="M4 3h1v2h1v2H5v1H3V7H2V5h1V4h1z"/></symbol>
+    <symbol id="i-hanger" viewBox="0 0 16 16"><path fill="currentColor" d="M6 0h4v1H6zM5 1h2v1H5zM9 1h2v1H9zM9 2h2v1H9zM8 3h2v1H8zM7 4h2v1H7zM7 5h2v1H7zM6 6h4v1H6zM5 7h2v1H5zM9 7h2v1H9zM4 8h2v1H4zM10 8h2v1H10zM3 9h2v1H3zM11 9h2v1H11zM2 10h2v1H2zM12 10h2v1H12zM1 11h2v1H1zM13 11h2v1H13zM0 12h2v1H0zM14 12h2v1H14zM0 13h16v1H0zM1 14h14v1H1z"/></symbol>
     <symbol id="i-home" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="M7 1h2v1h1v1h1v1h1v1h1v1h1v1h1v2h-2v6H3V9H1V7h1V6h1V5h1V4h1V3h1V2h1zM5 8v5h2v-3h2v3h2V8h-1V7H9V6H7v1H6v1z"/></symbol>
     <symbol id="i-map" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="M0 3h1V2h4v1h1v1h4V3h1V2h4v1h1v11h-1v1h-4v-1h-1v-1H6v1H5v1H1v-1H0zM2 4v9h3v-1h1V4zM10 4v8h1v1h3V4zM7 5v7h2V5z"/></symbol>
     <symbol id="i-shop" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="M5 1h6v1h1v3h3v10H1V5h3V2h1zM6 3v2h4V3zM3 7v6h10V7h-1v1h-2V7H6v1H4V7z"/></symbol>
@@ -52,7 +54,7 @@
       </div>
       <div class="hud-icons">
         <button class="icon-btn" id="openSettings" aria-haspopup="dialog" aria-label="Settings" title="Settings"><svg><use href="#i-gear"/></svg></button>
-        <button class="icon-btn" id="openWardrobe" aria-haspopup="dialog" aria-label="Wardrobe" title="Wardrobe"><img class="inv-icon" src="icons/inventory.png" width="48" height="48" alt=""><img class="new-dot" id="wardDot" width="12" height="12" alt="" hidden></button>
+        <button class="icon-btn" id="openWardrobe" aria-haspopup="dialog" aria-label="Wardrobe" title="Wardrobe"><svg><use href="#i-hanger"/></svg><img class="new-dot" id="wardDot" width="12" height="12" alt="" hidden></button>
       </div>
     </header>
 
@@ -211,6 +213,14 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v1h1v1h1v1h2V4h1V3h1V2h3v3h-1v1h-1v1h-1v2h1v1h1v1h1v3h-3v-1h-1v-1h-1v-1H7v1H6v1H5v1H2v-3h1v-1h1V9h1V7H4V6H3V5H2z"/></svg>
       </button>
     </div>
+    <div class="profile-row">
+      <button class="profile-items" id="openInventory" aria-haspopup="dialog"><img src="icons/inventory.png" width="48" height="48" alt=""><span>Items</span><b id="profileItems"></b><svg viewBox="0 0 8 8" aria-hidden="true"><path d="M2 0h2v1h1v1h1v1h1v2H6v1H5v1H4v1H2V6h1V5h1V3H3V2H2z"/></svg></button>
+      <section class="rank" aria-labelledby="rankTitle">
+        <div class="rank-head"><h3 id="rankTitle">Leaderboard</h3><button class="link section-link" id="openBoard" aria-haspopup="dialog" hidden>see all</button></div>
+        <ol class="rank-list" id="rankTop"></ol>
+        <p class="rank-msg" id="rankMsg" role="status"></p>
+      </section>
+    </div>
     <section class="skills" aria-labelledby="skillsTitle">
       <div class="section-title">
         <span id="skillsTitle">Skills</span>
@@ -275,6 +285,8 @@
                 <button class="switch" role="switch" id="reminderSwitch" aria-checked="false" aria-labelledby="lblReminder"></button></li>
               <li><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v14H5zM1 5h1v6H1zM14 5h1v6h-1zM3 4h1v8H3zM12 4h1v8h-1z"/><path class="set-ic-hole" d="M6 3h4v9H6z"/></svg>
                 <span id="lblVibrate">Vibration</span><button class="switch" role="switch" data-pref="vibrate" aria-labelledby="lblVibrate"></button></li>
+              <li id="rankRow" hidden><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4v12H6zM1 7h4v7H1zM11 5h4v9h-4z"/></svg>
+                <span id="lblRank">Show me on the leaderboard</span><button class="switch" role="switch" data-pref="rank" aria-labelledby="lblRank"></button></li>
               <li><svg class="set-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v1H5zM3 2h2v1H3zM11 2h2v1h-2zM2 3h1v2H2zM13 3h1v2h-1zM1 5h1v6H1zM14 5h1v6h-1zM2 11h1v2H2zM13 11h1v2h-1zM3 13h2v1H3zM11 13h2v1h-2zM5 14h6v1H5zM7 2h2v12H7zM2 7h12v2H2zM5 3h1v10H5zM10 3h1v10h-1z"/></svg>
                 <button class="set-row-btn" id="openLanguage"><span>Language</span><span class="set-value">English <span aria-hidden="true">›</span></span></button></li>
             </ul>
@@ -295,11 +307,58 @@
               <p>Your journal is saved on this device. If you sign in, it is also synced to your account so you can use it on other devices.</p>
               <p>When AI replies are on, each entry is sent to the AI to write a reply. It is not stored on the server.</p>
               <p>Your username is your character's name and can't be changed.</p>
+              <p>Other signed-in players can see your username, your Buddy and your streak on the leaderboard, never your entries. You can switch this off in Settings.</p>
               <p><a id="privacyLink" href="https://level-up-journal.onrender.com/privacy.html" target="_blank" rel="noopener">Full privacy policy</a></p>
             </div>
             <button class="link set-terms" data-set-back>‹ back</button>
           </div>
         </div>
+  </div>
+
+  <!-- ============ Streak leaderboard: every player's days in a row (opened from the profile) ============ -->
+  <div class="gallery board" id="board" role="dialog" aria-modal="true" aria-labelledby="boardTitle" hidden>
+    <div class="gallery-top">
+      <h2 id="boardTitle">Streak leaderboard</h2>
+      <button class="ward-close gallery-close" id="closeBoard" aria-label="Close leaderboard"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v1h1v1h1v1h2V4h1V3h1V2h3v3h-1v1h-1v1h-1v2h1v1h1v1h1v3h-3v-1h-1v-1h-1v-1H7v1H6v1H5v1H2v-3h1v-1h1V9h1V7H4V6H3V5H2z"/></svg></button>
+    </div>
+    <p class="rank-tip">Write every day to climb. Miss a day and your streak starts again.</p>
+    <ol class="rank-list" id="rankAll" tabindex="0" aria-label="Players by streak"></ol>
+  </div>
+
+  <!-- ============ Inventory: everything the player owns, and what is still to collect ============ -->
+  <div class="ward inv" id="inventory" role="dialog" aria-modal="true" aria-labelledby="invTitle" hidden>
+    <div class="ward-top">
+      <h2 class="ward-title" id="invTitle">Inventory</h2>
+      <button class="ward-close" id="closeInventory" aria-label="Close inventory"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3v1h1v1h1v1h2V4h1V3h1V2h3v3h-1v1h-1v1h-1v2h1v1h1v1h1v3h-3v-1h-1v-1h-1v-1H7v1H6v1H5v1H2v-3h1v-1h1V9h1V7H4V6H3V5H2z"/></svg></button>
+      <canvas id="invStage" width="384" height="416" aria-label="Buddy in what he is wearing"></canvas>
+      <p class="inv-left" id="invLeft"></p>
+    </div>
+    <div class="inv-money" id="invMoney">
+      <div><span class="coin" aria-hidden="true"></span><b id="invCoins">0</b><span class="sr-only">coins</span><small id="invToday"></small></div>
+      <div><span class="diamond" aria-hidden="true"></span><b id="invDiamonds">0</b><span class="sr-only">diamonds</span></div>
+    </div>
+    <div class="inv-tabs" id="invTabs" role="tablist" aria-label="Clothes">
+        <button class="inv-tab" role="tab" data-tab="all">All</button>
+        <button class="inv-tab" role="tab" data-tab="hat" aria-label="Hats and hair"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3h6v1h1v4h2v2H2V8h2V4h1z"/></svg></button>
+        <button class="inv-tab" role="tab" data-tab="glasses" aria-label="Glasses"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5h6v1h2V5h6v5h-1v1h-3v-1h-1V7H7v3H6v1H3v-1H2V7H1zM3 7v2h3V7zm7 0v2h3V7z"/></svg></button>
+        <button class="inv-tab" role="tab" data-tab="skin" aria-label="Skin tone"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v1h1v1h1v6h-1v2h-1v1H9v1H7v-1H5v-1H4V9H3V3h1V2h1zM6 5v2h1V5zm3 0v2h1V5zM6 9v1h4V9z"/></svg></button>
+        <button class="inv-tab" role="tab" data-tab="shirt" aria-label="Shirts"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2h2v1h2V2h2l4 3-2 3-1-1v7H4V7L3 8 1 5z"/></svg></button>
+        <button class="inv-tab" role="tab" data-tab="pants" aria-label="Shorts"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v2l1 7h-5L8 8l-1 4H2l1-7z"/></svg></button>
+        <button class="inv-tab" role="tab" data-tab="shoes" aria-label="Shoes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h4v1h2v1h2v1h3v1h2v3H1V6h1z"/></svg></button>
+    </div>
+    <div class="inv-sort"><span id="invCount"></span><button id="invSort"></button></div>
+    <div class="ward-grid" id="invGrid"></div>
+    <button class="inv-coll" id="invColl"><span>Collection</span><b id="invCollNum"></b><i aria-hidden="true"><i id="invCollFill"></i></i></button>
+    <div class="inv-shop" id="invShop"><button class="ward-action" id="invShopBtn">Go to the shop</button></div>
+    <div class="inv-over" id="invOver" hidden>
+      <div class="inv-pop" role="dialog" aria-modal="true" aria-labelledby="invPopName">
+        <div class="inv-big"><canvas id="invPopPic" width="460" height="292" aria-hidden="true"></canvas></div>
+        <h3 id="invPopName"></h3>
+        <span class="inv-tier" id="invPopTier"></span>
+        <dl><div><dt>From</dt><dd id="invPopFrom"></dd></div><div><dt>Got it on</dt><dd id="invPopDate"></dd></div></dl>
+        <button class="ward-action" id="invPopWear">Wear it in wardrobe</button>
+      </div>
+    </div>
   </div>
 
   <!-- ============ "New clothes!" pop-up: a level-up won a wardrobe piece ============ -->
@@ -344,6 +403,7 @@
   <script src="js/rewards.js"></script>
   <script src="js/economy.js"></script>
   <script src="js/chests.js"></script>
+  <script src="js/inventory.js"></script>
   <script src="js/skills-pack.js"></script>
   <script src="js/hd-art.js"></script>
   <script src="js/hd-scenes.js"></script>

@@ -189,6 +189,10 @@ LU.Cloud = (function () {
   // New revision number, or null when someone else saved first.
   const push = (doc, rev) => rest('rpc/push_journal', { method: 'POST', body: JSON.stringify({ p_doc: doc, p_rev: rev }) });
 
+  // Everybody's streak: [{ place, username, streak, me, wear }], best first. Counted in the database from
+  // the synced journals (supabase/migrations/*_streak_leaderboard.sql); no diary text is shared.
+  const leaderboard = today => rest('rpc/streak_leaderboard', { method: 'POST', body: JSON.stringify({ p_today: today }) });
+
   // What goes to the cloud: everything except per-device test settings.
   function toDoc(state) {
     const doc = LU.Store.clone(state);
@@ -226,7 +230,7 @@ LU.Cloud = (function () {
     out.penalizedThrough = Math.max(checked(local), checked(remote));
 
     const settings = (remote.settingsUpdatedAt || 0) > (local.settingsUpdatedAt || 0) ? remote : local;
-    for (const k of ['name', 'topics', 'tuning', 'useQwen', 'autoSkills']) if (settings[k] !== undefined) out[k] = LU.Store.clone(settings[k]);
+    for (const k of ['name', 'topics', 'tuning', 'useQwen', 'autoSkills', 'hideRank']) if (settings[k] !== undefined) out[k] = LU.Store.clone(settings[k]);
     // Which skill packs the topics already went through travels with the topics (see Store.upgrade).
     if (settings.topics !== undefined) out.skillPack = settings.skillPack || 0;
     out.settingsUpdatedAt = Math.max(local.settingsUpdatedAt || 0, remote.settingsUpdatedAt || 0);
@@ -245,6 +249,7 @@ LU.Cloud = (function () {
       wear: LU.Store.clone(worn.wear || wa.wear || wb.wear || { skin: 'peach' }),
       at: Math.max(wa.at || 0, wb.at || 0),
       won: wonAll,
+      got: LU.Inventory ? LU.Inventory.mergeGot(wa.got, wb.got) : Object.assign({}, wb.got || {}, wa.got || {}),   // when each piece came in
       seen: [...new Set([...(wa.seen || []), ...(wb.seen || [])])],
       nextReward: Math.max(wa.nextReward || 0, wb.nextReward || 0) || undefined,
     };
@@ -264,7 +269,7 @@ LU.Cloud = (function () {
     userId: () => session && session.user && session.user.id,
     signUp, signIn, signInWithGoogle, finishRedirect, signOut, deleteAccount,
     accessToken: () => (session ? token().catch(() => null) : Promise.resolve(null)), username, profile, claimUsername,
-    pull, push, toDoc, merge,
+    pull, push, toDoc, merge, leaderboard,
     onChange: fn => subs.push(fn),
     reloadSession: () => { session = readSession(); emit(); },
   };
