@@ -75,6 +75,33 @@
   const box = document.getElementById('entry');
   const back = document.getElementById('nbBack'), front = document.getElementById('nbFront');
   const bctx = back.getContext('2d'), fctx = front.getContext('2d');
+
+  // A hidden twin of the text box: it lays out the same text with the same font, padding and
+  // width, so the caret's true line and spot come from the browser's own wrapping. Counting
+  // letters instead drifts further off with every line, until the pen leaves the words and the
+  // wrong page is shown. Fixed, so a long entry never makes the page itself taller.
+  const HIDE = 'position:fixed; visibility:hidden; pointer-events:none; top:0; left:-9999px; margin:0; border:0; white-space:pre-wrap; overflow-wrap:break-word;';
+  const mirror = document.createElement('div');
+  mirror.setAttribute('aria-hidden', 'true'); mirror.style.cssText = HIDE;
+  document.body.appendChild(mirror);
+  let inset = 0, seen = null;                          // inset: iPhone's own extra space inside a textarea
+  function syncMirror(cs) {
+    const probe = document.createElement('textarea');
+    probe.tabIndex = -1; probe.setAttribute('aria-hidden', 'true'); probe.style.cssText = HIDE + 'height:0; min-height:0; overflow:hidden; resize:none;';
+    for (const el of [mirror, probe]) for (const p of ['fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'fontVariant',
+      'letterSpacing', 'wordSpacing', 'lineHeight', 'textTransform', 'textIndent', 'tabSize', 'direction', 'wordBreak', 'lineBreak'])
+      el.style[p] = cs[p];
+    // Safari on iPhone keeps 3 px free on each side of a textarea's text, whatever the CSS says, so its
+    // lines wrap sooner than the twin's. Seen by whether ten letters still fit with 2 px to spare.
+    probe.style.padding = '0'; probe.style.boxSizing = 'border-box';
+    probe.style.width = Math.ceil(charW * 10) + 2 + 'px'; probe.value = 'mmmmmmmmmm';
+    document.body.appendChild(probe);
+    inset = probe.scrollHeight > lineH * 1.5 ? 3 : 0;
+    probe.remove();
+    mirror.style.boxSizing = 'border-box'; mirror.style.width = box.clientWidth + 'px';
+    mirror.style.padding = `${padT}px ${parseFloat(cs.paddingRight) + inset}px 0 ${padL + inset}px`;
+    seen = null;
+  }
   const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const img = {};
@@ -110,6 +137,7 @@
     padL = parseFloat(cs.paddingLeft); padT = parseFloat(cs.paddingTop);
     measure.font = `${cs.fontStyle} ${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
     charW = measure.measureText('mmmmmmmmmm').width / 10 || fs * 0.4;
+    syncMirror(cs);
     // The text box fills the rest of the left page, a whole number of lines tall.
     const free = box.parentElement.clientHeight - box.offsetTop;   // the page is the text box's offsetParent
     perPage = Math.max(2, Math.floor((free - padT) / lineH));
@@ -144,7 +172,21 @@
 
   /* ---------- Typing ---------- */
   let lastInput = -1e9, lastKey = -1e9, shownPage = -1, turn = null, turns = 0;
-  const caret = () => caretSpot(box.value.slice(0, box.selectionEnd == null ? box.value.length : box.selectionEnd), cols);
+  // The caret's real line, and its spot in CSS px from the text box's left edge, read from the twin.
+  // Measured again only when the text, the caret or the layout changed.
+  function caret() {
+    const text = box.value, end = box.selectionEnd == null ? text.length : box.selectionEnd;
+    if (seen && seen.text === text && seen.end === end) return seen;
+    const marker = document.createElement('span'), rest = text.slice(end);
+    // The marker holds the text after the caret, so words wrap as they do in the box. At the very end it
+    // stays empty (any letter there could wrap to a line of its own), except after a new line, which
+    // needs something on it to exist.
+    marker.textContent = rest || (text.endsWith('\n') ? '\u200b' : '');
+    mirror.textContent = text.slice(0, end); mirror.appendChild(marker);
+    const max = mirror.clientWidth - parseFloat(mirror.style.paddingRight || 0);   // spaces hang off the end of a full line
+    seen = { text, end, line: Math.max(0, Math.round((marker.offsetTop - padT) / lineH)), left: Math.min(marker.offsetLeft, max) };
+    return seen;
+  }
   box.addEventListener('input', () => { lastInput = lastKey = performance.now(); });
   box.addEventListener('focus', () => { lastInput = performance.now(); });
   document.addEventListener('selectionchange', () => { if (document.activeElement === box) lastInput = performance.now(); });
@@ -167,7 +209,7 @@
   // Tick drawn next to Write entry, in art pixels relative to the right page.
   const TICK = [[120, 9], [122, 12], [127, 4]];
   LU.Notebook.tick = () => { tickAt = performance.now(); };
-  LU.Notebook.state = () => ({ page: shownPage, perPage, cols, lineH, u, turning: !!turn, turns });
+  LU.Notebook.state = () => ({ page: shownPage, line: caret().line, left: caret().left, inset, perPage, cols, lineH, u, turning: !!turn, turns });
 
   function penTarget(now) {
     if (now - tickAt < 1300) {                      // drawing the tick
@@ -177,7 +219,7 @@
     }
     if (document.activeElement === box && now - lastInput < REST_MS) {
       const s = caret(), r = box.getBoundingClientRect(), n = nb.getBoundingClientRect();
-      const x = (r.left - n.left + padL + s.col * charW) / u;
+      const x = (r.left - n.left + s.left) / u;
       const y = (r.top - n.top + padT + (s.line % perPage) * lineH + lineH * 0.8) / u;
       return [x, y, true];
     }

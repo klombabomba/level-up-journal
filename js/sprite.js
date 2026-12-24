@@ -2291,14 +2291,43 @@ LU.Sprite = (function () {
   // its height) meets the floor and the top of the screen is covered, then the whole of it slides off room
   // pixels to the left and repeats end to end.
   let hdSlide = null;
-  const backdrop = (c, img, tall, info, slide) => { if (c !== rctx) return false; hdPic = img; hdTall = tall || null; tallInfo = info || null; hdSlide = slide || null; return true; };
-  const mirrors = new WeakMap();
-  function mirrored(p) {                                     // the picture, then itself flipped: a strip that tiles
-    if (mirrors.has(p)) return mirrors.get(p);
-    const m = Object.assign(document.createElement('canvas'), { width: p.width * 2, height: p.height }), g = m.getContext('2d');
-    g.drawImage(p, 0, 0); g.translate(p.width * 2, 0); g.scale(-1, 1); g.drawImage(p, 0, 0);
-    mirrors.set(p, m);
-    return m;
+  const backdrop = (c, img, tall, info, slide) => { if (c !== rctx) return false; hdPic = cleanEdges(img); hdTall = tall ? cleanEdges(tall) : null; tallInfo = info || null; hdSlide = slide || null; return true; };
+  // Some pictures were cropped with a dark line left on an edge (office: a black right column). Those
+  // lines (up to 3 px) are painted over with the clean pixels beside them, so they never show or spread.
+  const cleaned = new WeakMap();
+  function cleanEdges(p) {
+    if (cleaned.has(p)) return cleaned.get(p);
+    const w = p.width, h = p.height, c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(p, 0, 0);
+    const mean = (x, y, sw, sh) => { const d = g.getImageData(x, y, sw, sh).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] + d[i + 1] + d[i + 2]; return n / d.length; };
+    const lines = at => {                                    // how many lines from this edge are border
+      const m = [0, 1, 2, 3, 4, 5].map(at);
+      let n = 0; while (n < 3 && m[n] < 0.65 * Math.max(...m.slice(n, n + 3))) n++;
+      return n;
+    };
+    const l = lines(i => mean(i, 0, 1, h)), r = lines(i => mean(w - 1 - i, 0, 1, h)), b = lines(i => mean(0, h - 1 - i, w, 1));
+    for (let i = 0; i < l; i++) g.drawImage(c, 2 * l - 1 - i, 0, 1, h, i, 0, 1, h);
+    for (let i = 0; i < r; i++) g.drawImage(c, w - 2 * r + i, 0, 1, h, w - 1 - i, 0, 1, h);
+    for (let i = 0; i < b; i++) g.drawImage(c, 0, h - 2 * b + i, w, 1, 0, h - 1 - i, w, 1);
+    const out = l || r || b ? c : p;
+    cleaned.set(p, out);
+    return out;
+  }
+  // Picture p at x, y, w, h (whole page pixels), carried on to x0..x1 and down to y1 by its own mirror
+  // image: the sides reflect the picture, the bottom reflects its floor (from row ff, a fraction of its
+  // height) back and forth. Stretching the edge pixels instead smears them into streaks.
+  function drawExtended(g, p, x, y, w, h, x0, x1, y1, ff) {
+    const pw = p.width, ph = p.height, f0 = Math.min(ph - 1, Math.round(ph * ff)), bh = Math.max(1, Math.round((ph - f0) * h / ph));
+    const col = (i, sy, sh, dy, dh, up) => {                  // copy i across: odd copies are mirrored
+      g.save(); g.translate(i % 2 ? x + (i + 1) * w : x + i * w, up ? dy + dh : dy); g.scale(i % 2 ? -1 : 1, up ? -1 : 1);
+      g.drawImage(p, 0, sy, pw, sh, 0, 0, w, dh); g.restore();
+    };
+    g.save(); g.beginPath(); g.rect(x0, y, x1 - x0, Math.max(h, y1 - y)); g.clip();
+    for (let i = Math.floor((x0 - x) / w); x + i * w < x1; i++) {
+      col(i, 0, ph, y, h, false);
+      for (let j = 0, dy = y + h; dy < y1; j++, dy += bh) col(i, f0, ph - f0, dy, bh, j % 2 === 0);
+    }
+    g.restore();
   }
   // A panorama p, w x h page pixels per copy with its top at y, slid left by off, repeated to cover
   // the strip from x0, cw wide.
@@ -2308,15 +2337,14 @@ LU.Sprite = (function () {
     for (let x = x0 - o; x < x0 + cw; x += w) g.drawImage(p, Math.floor(x), y, Math.ceil(w) + 1, h);
     g.restore();
   }
-  // Draw picture p over x, y, w, h on the page; below row gf (fraction of its height) it is slid
-  // left by off page pixels, wrapping round.
-  function drawSliding(g, p, x, y, w, h, off, gf) {
-    g.drawImage(p, x, y, w, h);
-    if (!off || gf == null) return;
-    const m = mirrored(p), o = ((off % (2 * w)) + 2 * w) % (2 * w), gy = Math.round(y + h * gf);
-    g.save(); g.beginPath(); g.rect(x, gy, w, y + h - gy); g.clip();
-    g.drawImage(m, x - o, y, 2 * w, h); g.drawImage(m, x - o + 2 * w, y, 2 * w, h);
-    g.restore();
+  // Below a panorama that ends above y1: its ground (from row ff) reflected back and forth, sliding along with it.
+  function drawPanoFloor(g, p, x0, cw, y, w, h, off, ff, y1) {
+    const f0 = Math.round(y + h * ff), end = Math.round(y + h), bh = Math.max(1, end - f0);
+    for (let j = 0, dy = end; dy < y1; j++, dy += bh) {
+      g.save(); g.beginPath(); g.rect(x0, dy, cw, Math.min(bh, y1 - dy)); g.clip();
+      if (j % 2) g.translate(0, dy - f0); else { g.translate(0, dy + end); g.scale(1, -1); }
+      drawPano(g, p, x0, cw, y, w, h, off); g.restore();
+    }
   }
   const tallOn = () => !!(hdTall && tallInfo && TOP >= TALL_MIN);
   function tallRect() {                                      // where it goes, in logical rows from the top of the screen
@@ -3002,16 +3030,6 @@ LU.Sprite = (function () {
       else if (TOP && SCENE_DECO[anim.scene] && !(hdSlide && hdSlide.pano)) SCENE_DECO[anim.scene](rctx, t, env);
       if (night && anim.scene !== 'bedroom') { rctx.fillStyle = 'rgba(20,10,50,.15)'; rctx.fillRect(X0, -TOP, VW, H + TOP + BOT); }
       carveCeiling(rctx, t);
-      // Hand the floor's last row to the page, which continues it down behind the rest of Home.
-      const fk = anim.scene + night + tallOn() + !!hdPic;            // again once its picture has loaded
-      if (fk !== floorKey) {
-        floorKey = fk;
-        const f = document.createElement('canvas'); f.width = VW; f.height = 1;
-        const fp = tallOn() ? hdTall : hdPic;
-        if (fp) f.getContext('2d').drawImage(fp, 0, fp.height - 1, fp.width, 1, 0, 0, VW, 1);
-        else f.getContext('2d').drawImage(rcvs, 0, (TOP + H + BOT - 1) * SCALE, VW * SCALE, 1, 0, 0, VW, 1);
-        emit('floor', f.toDataURL());
-      }
       // 2. Physics, then the camera follows him up.
       if (rag) stepRagdoll();
       updateCamera();
@@ -3047,28 +3065,34 @@ LU.Sprite = (function () {
           const end = (TOP + H + BOT - cam + sy) * k;
           if (top > y0) { vctx.fillStyle = skyOf(p); vctx.fillRect(sx * k, y0, w, top - y0 + 1); }   // sky above it
           drawPano(vctx, p, sx * k, w, top, dw, dh, hdSlide.off * k);
-          if (top + dh < end) vctx.drawImage(p, 0, ph - 1, pw, 1, sx * k, top + dh - 1, w, end - top - dh + 1);   // its last row, down
+          drawPanoFloor(vctx, p, sx * k, w, top, dw, dh, hdSlide.off * k, (1 + hdSlide.feet) / 2, end);   // only the ground's lower half: no path or road repeating
         } else if (tallOn()) {                                 // phone: the tall picture, floor to ceiling
-          const r = tallRect(), tp = hdTall, ty = (r.y + sy - cam) * k, th = r.h * k;
-          drawSliding(vctx, tp, (r.x + sx) * k, ty, r.w * k, th, hdSlide && hdSlide.off * k, hdSlide && hdSlide.tall);
-          if (r.x > 0) {                                       // narrower than the room: stretch its edge columns over the sides
-            const gw = Math.ceil(r.x * k) + 1;
-            vctx.drawImage(tp, 0, 0, 1, tp.height, sx * k, ty, gw, th);
-            vctx.drawImage(tp, tp.width - 1, 0, 1, tp.height, (r.x + r.w + sx) * k - 1, ty, gw, th);
-          }
-          const end = (TOP + H + BOT - cam + sy) * k;          // short of the bottom: continue its last row
-          if (ty + th < end) vctx.drawImage(tp, 0, tp.height - 1, tp.width, 1, Math.min(r.x, 0) * k + sx * k, ty + th, Math.max(r.w, VW) * k, end - ty - th);
+          const r = tallRect(), ty = Math.round((r.y + sy - cam) * k), tx = Math.round((r.x + sx) * k);
+          drawExtended(vctx, hdTall, tx, ty, Math.round(r.w * k), Math.round(r.h * k),
+            sx * k, sx * k + w, Math.round((TOP + H + BOT - cam + sy) * k), tallInfo.feet);
           if (sky && craters.length) {                         // a broken ceiling shows the sky, not the picture
             vctx.save(); vctx.beginPath();
             for (const [cx, cy, cw, ch] of craters) vctx.rect((cx - X0 + sx) * k, (cy + TOP + sy - cam) * k, cw * k, ch * k);
             vctx.clip(); vctx.drawImage(skyC, 0, 0, view.width, view.height); vctx.restore();
           }
         } else {
-          if (BOT) vctx.drawImage(p, 0, ph - 1, pw, 1, x, y + h, w, BOT * k);
-          drawSliding(vctx, p, x, y, w, h, hdSlide && hdSlide.off * k, hdSlide && hdSlide.day);
+          drawExtended(vctx, p, x, y, w, h, x, x + w, y + h + BOT * k, FLOOR / H);
         }
       }
       if (hdPic && sky) sampleEdge(sy - cam, night);           // what the sky has to continue from
+      // Hand the floor to the page, which carries it on below the canvas (an iPhone's screen can be taller than
+      // the height it reports): the bottom rows mirrored, then as they are, so it joins on and repeats cleanly.
+      const fk = [anim.scene, night, tallOn(), !!hdPic, TOP, BOT, D].join();   // again once its picture has loaded
+      if (fk !== floorKey && !cam && !sx && !sy && !rag) {
+        floorKey = fk;
+        const fh = Math.max(1, Math.min(BOT, 20)) * SCALE * D, vw = view.width, fy = view.height - fh;
+        const f = document.createElement('canvas'); f.width = vw; f.height = 2 * fh;
+        const fg = f.getContext('2d'); fg.imageSmoothingEnabled = false;
+        const put = () => { fg.drawImage(view, 0, fy, vw, fh, 0, 0, vw, fh); fg.drawImage(rcvs, 0, fy / D, vw / D, fh / D, 0, 0, vw, fh); };
+        fg.save(); fg.translate(0, fh); fg.scale(1, -1); put(); fg.restore();
+        fg.save(); fg.translate(0, fh); put(); fg.restore();
+        emit('floor', f.toDataURL());
+      }
       vctx.drawImage(cvs, 0, 0, view.width, view.height);
       trackHead(cam);
       // The altitude counter (shown by the page) changes once per whole meter.

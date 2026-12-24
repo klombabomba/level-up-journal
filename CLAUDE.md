@@ -94,7 +94,9 @@ The same web files ship three ways: the website, the Android app (Capacitor, cop
 - **A new public folder** must be added in `server.js` (`PUBLIC_FILES` and `APP_DIRS`), `scripts/build-app.js` and `desktop/LevelUp.Desktop/LevelUp.Desktop.csproj`. A new file type also needs an entry in `TYPES` in `server.js`.
 - **Don't pack pictures into scripts.** That once made a 10 MB file that slowed every start.
 - **Line endings are mixed** (CRLF and LF). Keep what the file already has, so the diff stays small.
-- **iPhone screen height.** `100svh` stops short when Safari's bars hide. The floor is painted on `body.home` so it reaches the bottom.
+- **iPhone screen height.** `100svh` stops short when Safari's bars hide. The floor is painted on `body.home` so it reaches the bottom. That floor is a tile made by `js/sprite.js` from the canvas's bottom rows, and it starts at `--scene-h`.
+- **Never stretch a picture's edge pixels to fill a gap.** It smears into streaks, or a black strip if the edge is dark. `drawExtended` mirrors the picture instead, and `cleanEdges` hides dark border lines.
+- **iPhone text boxes** keep 3 px of hidden space on each side of the text, so lines wrap sooner than the CSS says. The notebook finds the caret with a hidden copy of the text box that allows for it (`caret()` in `js/notebook.js`). Don't go back to counting letters.
 - **AI art tools ignore the size you ask for.** Shrinking a picture to a tiny size loses its outline, so small things such as the stand are redrawn by hand as pixel maps. Check credits before generating, and record SpriteCook assets in `spritecook-assets.json`.
 - **Chest prices.** Silver 400, gold 1,000, diamond 2,500, the same in `js/chests.js` and the vault's economy note: change both together. Chests opened before 12 December 2026 cost 800, 2,000 and 5,000 and keep that price, so don't remove `OLD_PRICE`.
 - **Secrets.** Never commit or print `.env` or `client_secret_*.json`. The Supabase key in the code is the public one.
