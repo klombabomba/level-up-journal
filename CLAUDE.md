@@ -110,7 +110,7 @@ The same web files ship three ways: the website, the Android app (Capacitor, cop
 Update this section when it changes.
 
 - **Live on `main`:** the notebook diary, Hang Tag redesign, toy box shop, rarity stand, and Buddy's new head and elbows.
-- **Committed on `main`, not pushed yet:** the short XP result box, the fix for the gap at the left hand, the recorded sounds, the "Rayig" song, the falling wind sound, and this guide. The Android app hasn't been rebuilt with them.
+- **Also live since 23 December 2026:** the short XP result box, the fix for the gap at the left hand, the recorded sounds, the "Rayig" song, the falling wind sound, and this guide. The Android app was rebuilt with them on 24 December 2026 (debug build, not phone-tested).
 - **Waiting on the owner:** a phone test of the notebook, and whether the inventory page replaces the wardrobe or sits beside it.
 - **To check:** the halo may not show on Buddy (reported, not confirmed).
 - **Ideas, not built:** premium subscription, player-made clothes.
